@@ -1,0 +1,119 @@
+name: LOTNEXO H10 protected acceptance
+
+on:
+  push:
+    tags: [p094-lotnexo-h10-160]
+
+concurrency:
+  group: lotnexo-h10-160
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
+      github.ref == 'refs/tags/p094-lotnexo-h10-160' &&
+      github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ALLOW_PAID_AI: '0'
+      ENABLE_LIVE_PUBLISH: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Export runtime, blind JPEGs and previously approved documents
+        run: |
+          set -euo pipefail
+          pilot="$RUNNER_TEMP/h10-prepare"
+          mkdir -m 700 -p "$pilot/runtime"
+          mapfile -t sources < <(git ls-files '*.py' ':!test_*.py' ':!holdout10_review.py')
+          git archive "$GITHUB_SHA" -- "${sources[@]}" requirements.txt catalogue_identifiers.json static workspace_web \
+            | tar -x -C "$pilot/runtime"
+          for file in lotnexo-holdout10-plan.json lotnexo-holdout10-blind.zip lotnexo-live6-approved-primary-text.json; do
+            path="test_artifacts/recognition/$file"
+            install -D -m 600 "$path" "$pilot/runtime/$path"
+          done
+          tar -czf "$pilot/runtime.tar.gz" -C "$pilot" runtime
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lotnexo-h10-blind-runtime
+          path: ${{ runner.temp }}/h10-prepare/runtime.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  execute:
+    needs: prepare
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment: p094-vision-pilot
+    permissions:
+      contents: write
+    env:
+      ALLOW_PAID_AI: '0'
+      ENABLE_LIVE_PUBLISH: '0'
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lotnexo-h10-blind-runtime
+          path: ${{ runner.temp }}/lotnexo-h10
+      - name: Validate the isolated runtime without credentials
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-h10"
+          tar -xzf runtime.tar.gz
+          python3 -m venv .venv
+          timeout 180s .venv/bin/python -m pip install -q -r runtime/requirements.txt
+          if ! tesseract --list-langs 2>/dev/null | grep -Fxq eng; then
+            sudo timeout 80s apt-get update -qq
+            sudo timeout 90s apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
+          fi
+          tesseract --list-langs | grep -Fx eng
+          timeout 25s env -u PYTHONPATH .venv/bin/python runtime/holdout10_acceptance.py --validate-isolated
+      - name: Verify model access, token counting and read-only eBay taxonomy
+        env:
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-h10"
+          timeout 90s env -u PYTHONPATH .venv/bin/python runtime/holdout10_acceptance.py --preflight preflight.json
+      - name: Reserve this approval exactly once in GitHub
+        id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref="${GITHUB_REF}-reserved"
+          recorded=$(timeout 25s gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="$ref" -f sha="$GITHUB_SHA" --jq '.object.sha')
+          test "$recorded" = "$GITHUB_SHA"
+          printf 'sha=%s\n' "$recorded" >> "$GITHUB_OUTPUT"
+      - name: Execute the blind test within $1.60 and record each response
+        env:
+          LOTNEXO_H10_RESERVED: ${{ steps.reserve.outputs.sha }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-h10"
+          timeout 40m env -u PYTHONPATH .venv/bin/python runtime/holdout10_acceptance.py --execute results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: lotnexo-h10-evidence
+          path: |
+            ${{ runner.temp }}/lotnexo-h10/preflight.json
+            ${{ runner.temp }}/lotnexo-h10/stop.json
+            ${{ runner.temp }}/lotnexo-h10/results/*.json
+          retention-days: 30
+          if-no-files-found: ignore

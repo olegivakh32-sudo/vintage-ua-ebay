@@ -212,14 +212,19 @@ class Live6Budget(StageBudget):
     verify_public_catalogue = True
     verify_hold_reopen = True
     cohort = PHOTO_COUNTS
+    stage_name = 'LIVE6'
+    blind_sha = ARCHIVE_SHA
+    reference_sha = REFERENCE_SHA
+    total_cap = CAP
     historical_spend = Decimal(0)
     new_spend_limit = CAP
 
     def __init__(self, destination, revision, taxonomy_token=None):
-        phase = {'lots': list(self.cohort), 'photo_counts': self.cohort, 'blind_sha256': ARCHIVE_SHA}
+        phase = {'lots': list(self.cohort), 'photo_counts': self.cohort, 'blind_sha256': self.blind_sha}
         self.taxonomy_token = taxonomy_token
-        super().__init__({'stages': {'LIVE6': phase}, 'algorithm_revision': revision,
-                          'reference_sha256': REFERENCE_SHA}, destination, stage='LIVE6', cap=CAP)
+        super().__init__({'stages': {self.stage_name: phase}, 'algorithm_revision': revision,
+                          'reference_sha256': self.reference_sha}, destination, stage=self.stage_name,
+                         cap=self.total_cap)
         self.sequence = [(lot, step) for lot in self.cohort for step in STEPS]
         self.state['authenticated_model'] = TERRA
         self.state['models'] = sorted(RATES)
@@ -259,8 +264,8 @@ class Live6Budget(StageBudget):
         if (original.get('model') != model or original.get('reasoning') != {'effort': effort}
                 or original.get('max_output_tokens') != output or original.get('max_tool_calls', 0) != searches
                 or len(original['input']) != 1 or original['input'][0].get('role') != 'user'
-                or not 1 <= images <= (1 if step == 'details' else PHOTO_COUNTS[lot])
-                or (step == 'photos' and images != PHOTO_COUNTS[lot])
+                or not 1 <= images <= (1 if step == 'details' else self.cohort[lot])
+                or (step == 'photos' and images != self.cohort[lot])
                 or (step == 'details' and self.details_used() >= MAX_SUPPLEMENTS)):
             self.stop('UNAPPROVED_REQUEST_SHAPE')
         payload = {'model': model, 'reasoning': {'effort': effort}, 'input': original['input'],
@@ -464,29 +469,35 @@ def preflight(secret, output, revision):
     elif os.environ.get('GITHUB_REF') == FINAL_RESEARCH_TAG:
         report.update(final_photo_checkpoint()[2])
     try:
-        available = model_metadata(secret, tuple(RATES))
-        report['models'] = available
-        with requests.Session() as session:
-            for model, info in available.items():
-                if info.get('http_status') != 200 or info.get('returned_model') != model:
-                    raise StopRun('MODEL_UNAVAILABLE')
-                response = session.post(API + '/responses/input_tokens',
-                                        headers={'Authorization': 'Bearer ' + secret},
-                                        json={'model': model, 'input': 'Authorization preflight'},
-                                        timeout=(4, 20), allow_redirects=False)
-                count = response.json().get('input_tokens') if response.status_code == 200 else None
-                if type(count) is not int or count <= 0:
-                    raise StopRun('TOKEN_COUNT_UNAVAILABLE')
-                report['token_count'][model] = count
-        report['taxonomy'] = production_taxonomy(connect=True)
-        if not taxonomy_ready(report['taxonomy']):
-            raise StopRun('EBAY_TAXONOMY_ACCESS_UNAVAILABLE')
+        unmetered_access(secret, report)
         report['status'] = 'AUTHORIZED_UNMETERED'
     except StopRun as error:
         report['reason'] = str(error)
         raise
     finally:
         durable_report(output, report)
+
+
+def unmetered_access(secret, report):
+    available = model_metadata(secret, tuple(RATES))
+    report['models'] = available
+    if set(available) != set(RATES):
+        raise StopRun('MODEL_UNAVAILABLE')
+    with requests.Session() as session:
+        for model, info in available.items():
+            if info.get('http_status') != 200 or info.get('returned_model') != model:
+                raise StopRun('MODEL_UNAVAILABLE')
+            response = session.post(API + '/responses/input_tokens',
+                                    headers={'Authorization': 'Bearer ' + secret},
+                                    json={'model': model, 'input': 'Authorization preflight'},
+                                    timeout=(4, 20), allow_redirects=False)
+            count = response.json().get('input_tokens') if response.status_code == 200 else None
+            if type(count) is not int or count <= 0:
+                raise StopRun('TOKEN_COUNT_UNAVAILABLE')
+            report['token_count'][model] = count
+    report['taxonomy'] = production_taxonomy(connect=True)
+    if not taxonomy_ready(report['taxonomy']):
+        raise StopRun('EBAY_TAXONOMY_ACCESS_UNAVAILABLE')
 
 
 def taxonomy_ready(report):
