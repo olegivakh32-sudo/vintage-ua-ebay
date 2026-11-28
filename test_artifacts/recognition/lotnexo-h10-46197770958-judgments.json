@@ -1,0 +1,102 @@
+{
+  "H10-01": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Final Table lamp matches the frozen table or reading lamp label. Exact Turtleback museum record was not retrieved."
+    }
+  },
+  "H10-02": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "The final Graphing calculator type matches the reference."
+    },
+    "brand": {
+      "verdict": "CORRECT",
+      "evidence": "TEXAS INSTRUMENTS is visible on photo 1 and retained in the draft."
+    },
+    "model": {
+      "verdict": "CORRECT",
+      "evidence": "TI-84 Plus Silver Edition is visible on photo 1 and retained in the draft."
+    },
+    "primary_source": {
+      "verdict": "UNCONFIRMED",
+      "evidence": "The only cited manual was a third-party mirror at captainmath.net. An official source tied to the item was not returned."
+    }
+  },
+  "H10-04": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Prayer rug matches the photo-verified Cleveland object 1945.166."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Exact catalogue record 1945.166 was returned and retained as CATALOGUE_REFERENCE."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The draft retains c. 1800s from the exact record."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "Catalogue note retains Overall 102.9 x 127 cm from the exact record."
+    }
+  },
+  "H10-05": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Side chair matches the photo-verified Cleveland object 1982.4."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Exact catalogue record 1982.4 was returned and retained as CATALOGUE_REFERENCE."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The draft retains c. 1900 from the exact record."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "Catalogue note retains Overall 96.5 x 46.1 x 49.5 cm from the exact record."
+    }
+  },
+  "H10-06": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Final Game controller matches the visually evidenced and frozen broad type. Exact manufacturer and model are unconfirmed; frozen Nintendo/RVL-036 attribution is disputed after independent document review."
+    }
+  },
+  "H10-07": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Sitar matches the photo-verified Cleveland object 1918.346."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Exact catalogue record 1918.346 was returned and retained as CATALOGUE_REFERENCE."
+    },
+    "material": {
+      "verdict": "CORRECT",
+      "evidence": "The documented material list in the card matches the catalogue."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The draft retains c. 1850 from the exact record."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "Catalogue note retains Overall 95.2 x 15.3 cm from the exact record."
+    }
+  },
+  "H10-08": {
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Exact parent catalogue record 1929.566 returned from research as a print URL. Its provenance is retained in research; the pair did not reach a saved card."
+    }
+  },
+  "H10-09": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Final Spoon type matches the frozen label. The search did not return the exact museum item 1917.338."
+    }
+  }
+}

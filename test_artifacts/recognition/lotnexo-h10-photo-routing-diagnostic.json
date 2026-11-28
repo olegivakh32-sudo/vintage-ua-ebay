@@ -1,0 +1,53 @@
+{
+  "lot": "H10-10",
+  "photo": "01.jpg",
+  "photo_sha256": "e36aa2fc2bfc383af755cede14bbce3f9c32ccd4c24d3c8e3ec76e1068dac21b",
+  "subject_reference_used_for_diagnostic": false,
+  "recognition_code_changed": false,
+  "source_dimensions_px": [
+    1127,
+    893
+  ],
+  "detector_dimensions_px": [
+    420,
+    333
+  ],
+  "detector_hints": {
+    "H10-10-01.jpg": "display",
+    "image.jpg": "display",
+    "": "display"
+  },
+  "ruler_ticks": false,
+  "dark_glyphs_direct": true,
+  "light_glyphs_inverted": false,
+  "trigger_components_original_ltrb": [
+    [
+      266,
+      456,
+      384,
+      646
+    ],
+    [
+      682,
+      448,
+      794,
+      636
+    ],
+    [
+      802,
+      442,
+      910,
+      628
+    ]
+  ],
+  "trigger_component_heights_detector_px": [
+    72,
+    71,
+    70
+  ],
+  "generic_controls": {
+    "striped decoration": "display",
+    "outlined blocks": "display",
+    "plain background": null
+  }
+}
