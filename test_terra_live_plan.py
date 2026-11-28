@@ -12,7 +12,7 @@ import requests
 from acceptance_stage import sha
 from ai_pilot import PilotLimits, run
 from s1_acceptance import StopRun, run_lots
-from terra_live_plan import (API, ARCHIVE_SHA, CAP, FINAL_LOT, FINAL_RESERVE, FINAL_TAG, LUNA, PRIOR_SPEND, TERRA,
+from terra_live_plan import (API, ARCHIVE_SHA, CAP, FINAL_LOT, FINAL_RESERVE, FINAL_TAG, LUNA, PRIOR_SPEND, REPOSITORY, TERRA,
                              Live6Budget, Live6Continuation, Live6FinalLot,
                              approved_environment, continuation_checkpoint, main, paid_checkpoint, preflight,
                              sealed_photos, validate)
@@ -23,6 +23,74 @@ from visual_protocol import VISUAL_TEXT
 
 
 class TerraLive6Tests(unittest.TestCase):
+    def test_final_lot_runs_from_preflight_to_hold_with_only_two_generation_requests(self):
+        visual = deepcopy(VISUAL)
+        visual['photos'].append(visual['photos'][0] | {'photo': 2})
+        kind = visual['facts']['object_type']
+        visual['scope']['components'] = [{'role': 'PRODUCT', 'label': kind, 'photos': [1, 2], 'quantity': 1}]
+        generation = []
+        tree = {'categoryTreeId': '0', 'categoryTreeVersion': '134'}
+        environment = {
+            'GITHUB_REPOSITORY': REPOSITORY, 'GITHUB_REF': FINAL_TAG, 'GITHUB_SHA': 'a' * 40,
+            'GITHUB_RUN_ATTEMPT': '1', 'LOTNEXO_LIVE6_RESERVED': 'a' * 40,
+            'ALLOW_PAID_AI': '0', 'ENABLE_LIVE_PUBLISH': '0', 'LOTNEXO_LIVE6_APPROVED_USD': str(CAP),
+            'P094_PILOT_OPENAI_API_KEY': 'fixture-only', 'VINTAGE_EBAY_TAXONOMY_TOKEN': 'fixture-only',
+        }
+
+        def transport(session, method, url, **kwargs):
+            self.assertFalse(kwargs['allow_redirects'])
+            if method.lower() == 'get':
+                if url.startswith(API + '/models/'):
+                    return response({'id': url.rsplit('/', 1)[1]})
+                self.assertTrue(url.startswith('https://api.ebay.com/commerce/taxonomy/v1/'))
+                if url.endswith('/get_default_category_tree_id'):
+                    return response(tree)
+                if url.endswith('/get_category_suggestions'):
+                    return response({'categorySuggestions': [{
+                        'category': {'categoryId': '30097', 'categoryName': kind},
+                        'categoryTreeNodeAncestors': [{'categoryName': 'Collectibles', 'categoryTreeNodeLevel': 1}],
+                        'categoryTreeNodeLevel': 2,
+                    }]})
+                self.assertTrue(url.endswith('/get_item_aspects_for_category'))
+                return response({'aspects': [{'localizedAspectName': 'Type', 'aspectConstraint': {'aspectRequired': True}}]})
+            self.assertEqual(method.lower(), 'post')
+            if url == API + '/responses/input_tokens':
+                return response({'input_tokens': 1500})
+            self.assertEqual(url, API + '/responses')
+            request = kwargs['json']
+            step = 'research' if request.get('tools') else 'photos'
+            self.assertEqual(request['model'], TERRA)
+            images = [part['image_url'] for part in request['input'][0]['content'] if part['type'] == 'input_image']
+            self.assertIn(len(images), {2} if step == 'photos' else {1, 2})
+            self.assertTrue(all(url.startswith('data:image/jpeg;') for url in images))
+            generation.append(step)
+            return response(self.provider(request, visual if step == 'photos' else RESEARCH,
+                                          searches=int(step == 'research')))
+
+        with (TemporaryDirectory() as temporary, patch.dict('os.environ', environment),
+              patch.dict('sys.modules', {'app': m}), patch.object(m, 'OPENAI_API_KEY', None),
+              patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
+              patch.object(requests.Session, 'request', autospec=True, side_effect=transport)):
+            root = Path(temporary)
+            with patch('sys.argv', ['terra_live_plan.py', '--preflight', str(root / 'preflight.json')]):
+                self.assertEqual(main(), 0)
+            self.assertEqual(generation, [])
+            output = root / 'results'
+            with patch('sys.argv', ['terra_live_plan.py', '--execute', str(output)]):
+                self.assertEqual(main(), 0)
+            self.assertEqual(generation, ['photos', 'research'])
+            ledger = json.loads((output / 'run.json').read_text())
+            self.assertEqual({row['lot'] for row in ledger['attempts']}, {FINAL_LOT})
+            self.assertEqual(ledger['previous_spend_usd'], '0.285221')
+            self.assertEqual(Decimal(ledger['metered_usd']), Decimal('0.01450'))
+            self.assertEqual(ledger['unsettled_reserve_usd'], '0')
+            self.assertEqual([file.name for file in output.glob('*-card.json')], [f'{FINAL_LOT}-card.json'])
+            card = json.loads((output / f'{FINAL_LOT}-card.json').read_text())
+            self.assertEqual(card['stage_http'], {'visual': 200, 'research': 200, 'draft': 200})
+            self.assertTrue(card['review_card']['hold_reopened'])
+            self.assertEqual(card['draft']['category_review']['status'], 'TAXONOMY_CHECKED')
+            self.assertFalse(card['admitted'])
+
     def test_final_lot_seals_prior_spend_and_rejects_previous_lots_before_transport(self):
         checkpoint = continuation_checkpoint()
         self.assertEqual(checkpoint['previous_spend_usd'], '0.285221')
