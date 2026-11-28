@@ -180,6 +180,8 @@ def _assess_claims(records, source_urls, photo_count, source_host, require_model
             status = 'HYPOTHESIS' if reasons else 'CORROBORATED_REFERENCE'
         decision.update(status=status, photos=photos)
         entry = dict(field=field, value=value, photos=photos, references=sources, contradictions=conflicts, status=status)
+        if field in MEASUREMENTS:
+            entry['specimen_basis'] = scope
         alternatives = record.get('alternatives')
         if isinstance(alternatives, list):
             notes = [text.strip()[:300] for text in alternatives[:8] if isinstance(text, str) and text.strip()]

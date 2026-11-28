@@ -53,6 +53,7 @@ from catalog_policy import (
     LEGACY_MARKETPLACE,
     PARTS_CONDITION_CLAIM,
     CategoryAmbiguityError,
+    CategoryReviewFailure,
     TaxonomyTree,
     catalog_key,
     category_purpose_supported,
@@ -3314,24 +3315,28 @@ def _product_evidence_for_review(analysis, identification, market, items, seller
 def _completed_sale_review(review):
     configured = os.environ.get('VINTAGE_VERIFIED_SALES_FILE')
     records = []
+    source_status = 'VERIFIED_SALES_SOURCE_NOT_CONFIGURED'
     if configured:
+        source_status = 'VERIFIED_SALES_SOURCE_INVALID'
         try:
             with Path(configured).open('rb') as source:
                 raw = source.read(2_000_001)
-            records = json.loads(raw) if len(raw) <= 2_000_000 else []
-            if not isinstance(records, list) or len(records) > 10000:
-                records = []
+            document = json.loads(raw) if len(raw) <= 2_000_000 else None
+            if isinstance(document, list) and len(document) <= 10000:
+                records = document
+                source_status = 'VERIFIED_SALES_SOURCE_LOADED'
         except (OSError, ValueError):
-            records = []
+            pass
     evidence = review['fields']
     model = (review.get('model_marking') or {}).get('code') or evidence_value(evidence, 'model', DIRECT)
     brand = evidence_value(evidence, 'brand', DIRECT)
     identity = f'{brand} {model}' if brand and model and not model.casefold().startswith(brand.casefold()) else model
-    return completed_sale_valuation(records, {
+    result = completed_sale_valuation(records, {
         'identity': identity,
         'condition': evidence_value(evidence, 'condition', {'SELLER_VERIFIED'}),
         'completeness': evidence_value(evidence, 'completeness', {'SELLER_VERIFIED'}),
     }, as_of=kyiv_today())
+    return result | {'source_status': source_status}
 
 
 def _hold_category_review(draft, market):
@@ -3345,10 +3350,20 @@ def _hold_category_review(draft, market):
         proposal.update(category_id=category, category_name=name)
         valid, note = _p057_category_snapshot_check(proposal)
         if valid and proposal.get('category_tree_version'):
-            return status | {'status': 'TAXONOMY_CHECKED', 'id': category, 'path': proposal['category_path'],
-                             'tree_id': proposal['category_tree_id'], 'version': proposal['category_tree_version']}
-        return status | {'reason': note or 'TAXONOMY_TREE_VERSION_MISSING'}
-    except (RuntimeError, ValueError, requests.RequestException):
+            missing = proposal.get('category_missing_aspects', [])
+            return status | {'status': 'TAXONOMY_INCOMPLETE' if missing else 'TAXONOMY_CHECKED',
+                             'id': category, 'path': proposal['category_path'], 'tree_id': proposal['category_tree_id'],
+                             'version': proposal['category_tree_version'], 'missing_aspects': missing}
+        return status | {'reason': 'TAXONOMY_SNAPSHOT_REJECTED' if note else 'TAXONOMY_TREE_VERSION_MISSING'}
+    except CategoryReviewFailure as error:
+        return status | {'reason': error.reason} | ({'http_status': error.http_status} if error.http_status else {})
+    except CategoryAmbiguityError:
+        return status | {'reason': 'TAXONOMY_AMBIGUOUS'}
+    except requests.RequestException:
+        return status | {'reason': 'TAXONOMY_TRANSPORT_ERROR'}
+    except ValueError:
+        return status | {'reason': 'TAXONOMY_RESPONSE_FORMAT'}
+    except RuntimeError:
         return status | {'reason': 'TAXONOMY_MATCH_UNAVAILABLE'}
 
 
@@ -5418,18 +5433,18 @@ def _p026_combined_research_engine(label, analysis, items, used_indices, structu
     paired = route == PAIRED_RESEARCH_ROUTE
     if paired:
         model, effort, tool_limits = 'gpt-6.1-terra', 'low', {'max_tool_calls': 2}
-        search_strategy = ('A similar silhouette, material, date or decoration cannot identify a unique specimen. '
-                           'Match its inventory number or distinctive physical evidence to the original record. '
-                           'Inspect the edge, mounting hardware and borders in the numbered views. Test whether a '
-                           'frame is secondary to the object and whether a fragment preserves original edges, '
-                           'repeated borders, suspension or attachment evidence. Search each physical discriminator '
-                           'before using a broad type label. Compare proportion, shape and motif arrangement with '
-                           'the complete record. Look up technical data by literal code and then read the original '
-                           'specification table. Quote the named axis or weight basis from the same source; keep '
-                           'case-only, installed, equipped and packed variants separate. If only analogues remain, '
-                           'keep exact source and attributes unknown. Use the second tool call only for a new '
-                           'discriminator, a missing primary source, or a supported market query. Do not repeat '
-                           'queries or fetch pages already inspected.\n')
+        search_strategy = ('A type label alone cannot identify a unique specimen. '
+                           'Search literal inventory/model codes or a combination of two unusual visible clues. '
+                           'Compare exact records by mark, profile, motif placement, mounting hardware and finished edges. '
+                           'If the first hits are analogues or a primary page is inaccessible, use the second call '
+                           'for an unused clue and a distinct function, catalogue index, or accession on its official '
+                           'site. Avoid anchoring the second search to the first proposed material, date or type. '
+                           'Check whether reproduced images are mirrored and whether the pictured object is a '
+                           'fragment or attachment. Give the mismatching clue for the closest rejected candidate. '
+                           'Report an exact candidate only with identifiable matching details. When a literal code '
+                           'establishes the product, read the original specification table and preserve its axis '
+                           'names and bare, equipped or packed basis. Only use the remaining search for sales if '
+                           'the required identity is supported. Do not repeat queries.\n')
     elif route == 'hybrid':
         if _hybrid_catalogue_route(matches, photo_facts, barcodes, structure):
             model, effort, tool_limits = _visual_recognition_model(), 'low', {'max_tool_calls': 2}
@@ -11866,16 +11881,23 @@ def _live_aspect_metadata_violations(token, category_id, aspects):
 def _p092_choose_complete_category(token,draft,candidates):
     rejected=[]
     selected = None
-    base = _current_aspects(draft)
+    hold = draft.get('hold_preview') is True
+    base = {} if hold else _current_aspects(draft)
+    incomplete = []
     for candidate in candidates:
         _,cid,name,_,path=candidate
         if selected and (object_words(name) != object_words(selected[2]) or
                          catalog_key(path) == catalog_key(selected[4])):
             continue
-        enriched=_enrich_recommended_aspects(token,cid,draft,base)
-        resolved,_=_fill_required_aspects(token,cid,draft,enriched)
-        resolved=_sanitize_country_aspects(draft,resolved)
-        resolved=_sanitize_identity_aspects(draft,resolved)
+        if hold:
+            # HOLD reports evidence already present, without adding the
+            # seller-only publication defaults or converting missing facts.
+            resolved = draft.get('item_specifics', {})
+        else:
+            enriched=_enrich_recommended_aspects(token,cid,draft,base)
+            resolved,_=_fill_required_aspects(token,cid,draft,enriched)
+            resolved=_sanitize_country_aspects(draft,resolved)
+            resolved=_sanitize_identity_aspects(draft,resolved)
         resolved=_sanitize_aspect_cardinality(token,cid,resolved)
         missing=_p092_missing_required(token,cid,resolved)
         if not missing:
@@ -11885,8 +11907,15 @@ def _p092_choose_complete_category(token,draft,candidates):
             selected = candidate
             continue
         rejected.append(name+': '+', '.join(missing))
+        if hold:
+            incomplete.append((candidate, missing))
     if selected:
         return selected
+    if len(incomplete) == 1:
+        candidate, draft['category_missing_aspects'] = incomplete[0]
+        return candidate
+    if incomplete:
+        raise CategoryAmbiguityError('Multiple semantic categories have unresolved required aspects.')
     raise RuntimeError('CATEGORY SAFETY STOP — no compatible category with complete required facts. '+ '; '.join(rejected[:10]))
 
 
@@ -11894,7 +11923,8 @@ def _current_category(token,title,draft=None):
     """Choose a live eBay category from the primary object type, not incidental title features."""
     primary=_draft_primary_type(draft,title)
     if not _category_core_tokens(primary):
-        raise RuntimeError('CATEGORY SAFETY STOP — primary object type is ambiguous: '+repr(primary))
+        raise CategoryReviewFailure('TAXONOMY_PRIMARY_TYPE_AMBIGUOUS',
+                                    'CATEGORY SAFETY STOP — primary object type is ambiguous: '+repr(primary))
     tl=str(primary or title or '').casefold()
     if any(k in tl for k in ('photo enlarger','photographic enlarger','darkroom enlarger','enlargement equipment')):
         if draft is not None:
@@ -11922,17 +11952,26 @@ def _current_category(token,title,draft=None):
         queries.append(str(title)[:120])
     suggestions=[]
     seen=set()
+    statuses=[]
     for q in queries[:4 if primary in ("Automobile Picture Cards", "Collectible Paper Insert Lot") or _p081_family(primary) in ("insignia","paper") else 2]:
         sr=_lot002_request('GET',f'https://api.ebay.com/commerce/taxonomy/v1/category_tree/{tree}/get_category_suggestions',headers=_current_headers(token),params={'q':q},timeout=30)
+        statuses.append(sr.status_code)
         if sr.status_code!=200:
             continue
-        for s in (sr.json() or {}).get('categorySuggestions') or []:
+        response = sr.json()
+        entries = response.get('categorySuggestions', []) if isinstance(response, dict) else None
+        if not isinstance(entries, list) or any(not isinstance(entry, dict)
+                                                or not isinstance(entry.get('category'), dict) for entry in entries):
+            raise CategoryReviewFailure('TAXONOMY_SUGGESTION_FORMAT', 'Invalid eBay category suggestions.')
+        for s in entries:
             cat=s.get('category') or {}
             cid=str(cat.get('categoryId') or '')
             if cid and cid not in seen:
                 seen.add(cid); suggestions.append(s)
     if not suggestions:
-        raise RuntimeError('eBay returned no category suggestion for the primary item type/title.')
+        raise CategoryReviewFailure('TAXONOMY_SUGGESTION_HTTP' if 200 not in statuses else 'TAXONOMY_NO_SUGGESTIONS',
+                                    'eBay returned no category suggestion for the primary item type/title.',
+                                    http_status=statuses[0] if statuses and 200 not in statuses else None)
 
     candidates=[]; rejected=[]
     primary_cf=str(primary or "").casefold()
@@ -11989,7 +12028,8 @@ def _current_category(token,title,draft=None):
         candidates.append((score,cid,cname,semantic_note,path))
 
     if not candidates:
-        raise RuntimeError(
+        raise CategoryReviewFailure(
+            'TAXONOMY_CANDIDATES_REJECTED',
             'CATEGORY SAFETY STOP — eBay suggestions did not semantically match the primary item type '
             + repr(primary) + '. Rejected: ' + '; '.join(rejected[:8])
         )
@@ -12119,11 +12159,12 @@ def _load_category_tree(token, marketplace_id=LEGACY_MARKETPLACE):
         return cache[key]
     tree=_lot002_request('GET','https://api.ebay.com/commerce/taxonomy/v1/get_default_category_tree_id',headers=_current_headers(token),params={'marketplace_id':marketplace},timeout=30)
     if tree.status_code!=200:
-        raise RuntimeError(f'Category tree lookup failed: HTTP {tree.status_code}: {tree.text[:1500]}')
+        raise CategoryReviewFailure('TAXONOMY_TREE_HTTP', f'Category tree lookup failed: HTTP {tree.status_code}',
+                                    http_status=tree.status_code)
     try:
         scope = TaxonomyTree.from_response(marketplace, tree.json())
     except ValueError as error:
-        raise RuntimeError(str(error)) from error
+        raise CategoryReviewFailure('TAXONOMY_TREE_FORMAT', str(error)) from error
     cache[key] = scope
     return scope
 
@@ -12137,10 +12178,12 @@ def _current_aspect_metadata(token, category_id, *, marketplace_id=LEGACY_MARKET
         return cache[key]
     r=_lot002_request('GET',f'https://api.ebay.com/commerce/taxonomy/v1/category_tree/{scope.tree_id}/get_item_aspects_for_category',headers=_current_headers(token),params={'category_id':str(category_id)},timeout=30)
     if r.status_code!=200:
-        raise RuntimeError(f'Item specifics lookup failed: HTTP {r.status_code}: {r.text[:2000]}')
-    aspects = (r.json() or {}).get('aspects')
-    if not isinstance(aspects, list):
-        raise RuntimeError('eBay did not return valid aspect metadata.')
+        raise CategoryReviewFailure('TAXONOMY_ASPECTS_HTTP', f'Item specifics lookup failed: HTTP {r.status_code}',
+                                    http_status=r.status_code)
+    document = r.json()
+    aspects = document.get('aspects') if isinstance(document, dict) else None
+    if not isinstance(aspects, list) or any(not isinstance(row, dict) for row in aspects):
+        raise CategoryReviewFailure('TAXONOMY_ASPECTS_FORMAT', 'eBay did not return valid aspect metadata.')
     cache[key] = aspects
     return aspects
 

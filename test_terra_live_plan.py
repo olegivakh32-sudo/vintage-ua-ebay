@@ -12,8 +12,10 @@ import requests
 from acceptance_stage import sha
 from ai_pilot import PilotLimits, run
 from s1_acceptance import StopRun, run_lots
-from terra_live_plan import (API, CAP, LUNA, PRIOR_SPEND, TERRA, Live6Budget, Live6Continuation,
-                             approved_environment, main, paid_checkpoint, preflight, sealed_photos, validate)
+from terra_live_plan import (API, ARCHIVE_SHA, CAP, FINAL_LOT, FINAL_RESERVE, FINAL_TAG, LUNA, PRIOR_SPEND, TERRA,
+                             Live6Budget, Live6Continuation, Live6FinalLot,
+                             approved_environment, continuation_checkpoint, main, paid_checkpoint, preflight,
+                             sealed_photos, validate)
 from test_blind_live_pilot import RECOGNITION, response
 from test_mobile import m
 from test_s1_acceptance import RESEARCH, VISUAL
@@ -21,6 +23,45 @@ from visual_protocol import VISUAL_TEXT
 
 
 class TerraLive6Tests(unittest.TestCase):
+    def test_final_lot_seals_prior_spend_and_rejects_previous_lots_before_transport(self):
+        checkpoint = continuation_checkpoint()
+        self.assertEqual(checkpoint['previous_spend_usd'], '0.285221')
+        self.assertEqual(checkpoint['new_lots'], [FINAL_LOT])
+        self.assertEqual(FINAL_RESERVE, Decimal('1.02689'))
+        with TemporaryDirectory() as temp:
+            result = Path(temp)
+            allowed = Live6FinalLot(result / 'allowed', 'a' * 40)
+            denied = Live6FinalLot(result / 'denied', 'a' * 40)
+            original = {'model': TERRA, 'reasoning': {'effort': 'low'}, 'max_output_tokens': 2000,
+                        'text': VISUAL_TEXT, 'input': [{'role': 'user', 'content': [
+                            {'type': 'input_image', 'image_url': 'fixture'}] * 2}]}
+            self.assertEqual(allowed.sequence, [(FINAL_LOT, step) for step in ('photos', 'research', 'details')])
+            allowed.bind(FINAL_LOT, original)
+            allowed.state['free_input_count'] = {'lot': FINAL_LOT, 'step': 'photos', 'input_tokens': 8000}
+            self.assertIn('next', allowed.progress())
+            allowed.cap = Decimal('0.3')
+            self.assertEqual(allowed.progress(), {'stop': 'APPROVED_BUDGET_EXCEEDED'})
+            with self.assertRaisesRegex(StopRun, 'DUPLICATE_OR_OUT_OF_ORDER'):
+                denied.bind('TL-405', original)
+            self.assertEqual(denied.attempts, [])
+            receipt = checkpoint | {
+                'status': 'AUTHORIZED_UNMETERED', 'revision': 'a' * 40, 'budget_usd': str(CAP),
+                'blind_sha256': ARCHIVE_SHA, 'token_count': {TERRA: 3, LUNA: 3},
+                'taxonomy': {'taxonomy': 'OK', 'marketplace': 'EBAY_US', 'tree_id': '0', 'tree_version': '134'},
+            }
+            (result / 'preflight.json').write_text(json.dumps(receipt))
+            photos = {lot: [lot] for lot in ('TL-401', 'TL-402', 'TL-403', 'TL-404', 'TL-405', FINAL_LOT)}
+            with (patch('sys.argv', ['terra_live_plan.py', '--execute', str(result / 'execute')]),
+                  patch.dict('os.environ', {'GITHUB_REF': FINAL_TAG}), patch.dict('sys.modules', {'app': Mock()}),
+                  patch('terra_live_plan.approved_environment', return_value=('a' * 40, 'fixture')),
+                  patch('terra_live_plan.sealed_photos', return_value=photos),
+                  patch('terra_live_plan.production_taxonomy_token', return_value='fixture'),
+                  patch('terra_live_plan.production_taxonomy', return_value=receipt['taxonomy']),
+                  patch('terra_live_plan.run_lots') as execute):
+                self.assertEqual(main(), 0)
+                self.assertIsInstance(execute.call_args.args[0], Live6FinalLot)
+                self.assertEqual(execute.call_args.args[1], {FINAL_LOT: photos[FINAL_LOT]})
+
     def test_archived_web_search_telemetry_and_missing_fields(self):
         with (ZipFile(RECOGNITION / 'lotnexo-n12-46069966723-evidence.zip') as archive,
               TemporaryDirectory() as temporary):

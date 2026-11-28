@@ -28,12 +28,19 @@ REFERENCE_SHA = '3e64c8f6b7c96c8c38663e172d58088faf501df8bd9f395c697ef741d3f9c02
 PHOTO_COUNTS = {f'TL-{lot}': 1 if lot <= 404 else 2 for lot in range(401, 407)}
 TAG = 'refs/tags/p094-lotnexo-live6'
 CONTINUATION_TAG = TAG + '-continuation'
+FINAL_TAG = TAG + '-tl406'
 PRIOR_RUN = 46138015708
 PRIOR_REVISION = '0bdd73e3d94a0d79886a0cf3435aeb2f5f4cedda'
 PRIOR_ARCHIVE = ARTIFACTS / f'lotnexo-live6-{PRIOR_RUN}-evidence.zip'
 PRIOR_SHA = '0ba2677ae1ca8f01d6c2cf8941b3f1a215e258a676d4cb00d382767848c1f23f'
 PRIOR_SPEND = Decimal('0.004749')
 PAID_STEP = ('TL-401', 'photos')
+CONTINUATION_RUN = 46144438332
+CONTINUATION_REVISION = '36e7fbd171bf5ac27af5e40e401dae697397da86'
+CONTINUATION_ARCHIVE = ARTIFACTS / f'lotnexo-live6-{CONTINUATION_RUN}-evidence.zip'
+CONTINUATION_SHA = '73cebc776e509cab31f2bd8ca99de193d2b4c4e0fcd81a7ffee4c019fdd162a6'
+CONTINUATION_SPEND = Decimal('0.285221')
+FINAL_LOT = 'TL-406'
 REPOSITORY = 'olegivakh32-sudo/vintage-ua-ebay'
 TERRA = 'gpt-6.1-terra'
 LUNA = 'gpt-6-luna'
@@ -94,6 +101,7 @@ def quote():
 
 
 CAP = Decimal(quote()['max_run_usd'])
+FINAL_RESERVE = sum(Decimal(step['reserve_per_request_usd']) for step in quote()['steps'].values())
 
 
 def paid_checkpoint(path=PRIOR_ARCHIVE):
@@ -110,6 +118,33 @@ def paid_checkpoint(path=PRIOR_ARCHIVE):
             or completed['status'] != 'completed'):
         raise StopRun('PAID_CHECKPOINT_INVALID')
     return attempts[0], completed
+
+
+def continuation_checkpoint(path=CONTINUATION_ARCHIVE):
+    if sha(path) != CONTINUATION_SHA:
+        raise StopRun('CONTINUATION_ARCHIVE_CHECKSUM_MISMATCH')
+    completed_lots = list(PHOTO_COUNTS)[:-1]
+    with ZipFile(path) as archive:
+        ledger = json.loads(archive.read('results/run.json'))
+        attempts = ledger['attempts']
+        completed = [row for row in attempts if row['status'] == 'COMPLETE']
+        spend = sum(Decimal(row['metered_usd']) for row in completed)
+        expected = [(lot, step) for lot in completed_lots for step in ('photos', 'research')]
+        if (ledger['algorithm_revision'] != CONTINUATION_REVISION or ledger['blind_sha256'] != ARCHIVE_SHA
+                or ledger['status'] != 'STOPPED' or ledger['reason'] != 'TOKEN_COUNT_OUTSIDE_APPROVAL'
+                or Decimal(ledger['metered_usd']) != spend or spend != CONTINUATION_SPEND
+                or Decimal(ledger['unsettled_reserve_usd']) != 0 or not completed[0].get('reused')
+                or [(row['lot'], row['step']) for row in completed] != expected
+                or any(row['lot'] == FINAL_LOT or row['status'] not in {'COMPLETE', 'SKIPPED'} for row in attempts)):
+            raise StopRun('CONTINUATION_CHECKPOINT_INVALID')
+        for lot in completed_lots:
+            card = json.loads(archive.read(f'results/{lot}-card.json'))
+            review = card['review_card']
+            if card['lot'] != lot or review['draft_status'] != 'HOLD' or review['hold_reopened'] is not True:
+                raise StopRun('CONTINUATION_HOLD_NOT_RESTORED')
+    return {'previous_run': CONTINUATION_RUN, 'paid_archive_sha256': CONTINUATION_SHA,
+            'previous_spend_usd': str(spend), 'max_additional_usd': str(FINAL_RESERVE),
+            'new_lots': [FINAL_LOT]}
 
 
 def sealed_photos(root):
@@ -143,13 +178,16 @@ def validate():
 class Live6Budget(StageBudget):
     verify_public_catalogue = True
     verify_hold_reopen = True
+    cohort = PHOTO_COUNTS
+    historical_spend = Decimal(0)
+    new_spend_limit = CAP
 
     def __init__(self, destination, revision, taxonomy_token=None):
-        phase = {'lots': list(PHOTO_COUNTS), 'photo_counts': PHOTO_COUNTS, 'blind_sha256': ARCHIVE_SHA}
+        phase = {'lots': list(self.cohort), 'photo_counts': self.cohort, 'blind_sha256': ARCHIVE_SHA}
         self.taxonomy_token = taxonomy_token
         super().__init__({'stages': {'LIVE6': phase}, 'algorithm_revision': revision,
                           'reference_sha256': REFERENCE_SHA}, destination, stage='LIVE6', cap=CAP)
-        self.sequence = [(lot, step) for lot in PHOTO_COUNTS for step in STEPS]
+        self.sequence = [(lot, step) for lot in self.cohort for step in STEPS]
         self.state['authenticated_model'] = TERRA
         self.state['models'] = sorted(RATES)
         self.state['taxonomy_mode'] = 'APP_TOKEN' if taxonomy_token else 'UNAVAILABLE'
@@ -220,7 +258,7 @@ class Live6Budget(StageBudget):
             return {'stop': 'TOKEN_COUNT_OUTSIDE_APPROVAL'}
         reserve = cost(model, billable_input(size, output, searches), output, searches)
         spent = sum(Decimal(row.get('metered_usd', '0')) for row in self.attempts)
-        if spent + reserve > self.cap:
+        if spent + reserve > self.new_spend_limit or self.historical_spend + spent + reserve > self.cap:
             return {'stop': 'APPROVED_BUDGET_EXCEEDED'}
         return {'next': {'reserve_usd': str(reserve)}}
 
@@ -312,9 +350,22 @@ class Live6Continuation(Live6Budget):
         return restored
 
 
+class Live6FinalLot(Live6Budget):
+    cohort = {FINAL_LOT: PHOTO_COUNTS[FINAL_LOT]}
+    historical_spend = CONTINUATION_SPEND
+    new_spend_limit = FINAL_RESERVE
+
+    def __init__(self, destination, revision, taxonomy_token=None):
+        checkpoint = continuation_checkpoint()
+        super().__init__(destination, revision, taxonomy_token)
+        self.state.update(checkpoint)
+        self.save()
+
+
 def approved_environment(*, execute):
     revision = os.environ.get('GITHUB_SHA', '')
-    if (os.environ.get('GITHUB_REPOSITORY') != REPOSITORY or os.environ.get('GITHUB_REF') not in {TAG, CONTINUATION_TAG}
+    if (os.environ.get('GITHUB_REPOSITORY') != REPOSITORY
+            or os.environ.get('GITHUB_REF') not in {TAG, CONTINUATION_TAG, FINAL_TAG}
             or os.environ.get('GITHUB_RUN_ATTEMPT') != '1' or not re.fullmatch(r'[a-f0-9]{40}', revision)
             or os.environ.get('ENABLE_LIVE_PUBLISH') != '0' or os.environ.get('ALLOW_PAID_AI') != '0'
             or os.environ.get('LOTNEXO_LIVE6_APPROVED_USD') != str(CAP) or date.today() > RATES_EXPIRE
@@ -332,6 +383,8 @@ def preflight(secret, output, revision):
     if os.environ.get('GITHUB_REF') == CONTINUATION_TAG:
         report.update(previous_run=PRIOR_RUN, paid_archive_sha256=PRIOR_SHA,
                       previous_spend_usd=str(PRIOR_SPEND), max_additional_usd=str(CAP - PRIOR_SPEND))
+    elif os.environ.get('GITHUB_REF') == FINAL_TAG:
+        report.update(continuation_checkpoint())
     try:
         available = model_metadata(secret, tuple(RATES))
         report['models'] = available
@@ -373,11 +426,16 @@ def main():
         print(json.dumps(validate(), indent=2))
         return 0
     revision, secret = approved_environment(execute=bool(args.execute))
-    continuation = os.environ.get('GITHUB_REF') == CONTINUATION_TAG
+    ref = os.environ.get('GITHUB_REF')
+    continuation = ref == CONTINUATION_TAG
+    final_lot = ref == FINAL_TAG
     with TemporaryDirectory() as root:
         lots = sealed_photos(Path(root))
         if continuation:
             paid_checkpoint()
+        if final_lot:
+            checkpoint = continuation_checkpoint()
+            lots = {FINAL_LOT: lots[FINAL_LOT]}
         if args.preflight:
             preflight(secret, args.preflight, revision)
             return 0
@@ -386,7 +444,8 @@ def main():
                 or receipt.get('blind_sha256') != ARCHIVE_SHA or receipt.get('budget_usd') != str(CAP)
                 or set(receipt.get('token_count', {})) != set(RATES) or not taxonomy_ready(receipt.get('taxonomy'))
                 or (continuation and (receipt.get('paid_archive_sha256') != PRIOR_SHA
-                                      or receipt.get('previous_spend_usd') != str(PRIOR_SPEND)))):
+                                      or receipt.get('previous_spend_usd') != str(PRIOR_SPEND)))
+                or (final_lot and any(receipt.get(key) != value for key, value in checkpoint.items()))):
             raise StopRun('PREFLIGHT_RECEIPT_MISMATCH')
         try:
             taxonomy_token = production_taxonomy_token(os.environ)
@@ -398,7 +457,7 @@ def main():
         import app
 
         app.OPENAI_API_KEY = secret
-        budget_class = Live6Continuation if continuation else Live6Budget
+        budget_class = {CONTINUATION_TAG: Live6Continuation, FINAL_TAG: Live6FinalLot}.get(ref, Live6Budget)
         run_lots(budget_class(args.execute, revision, taxonomy_token), lots, args.execute)
     return 0
 

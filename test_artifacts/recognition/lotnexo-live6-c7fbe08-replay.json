@@ -1,0 +1,285 @@
+{
+  "mode": "offline_replay",
+  "prior_run": 46144438332,
+  "archived_responses": 10,
+  "new_provider_requests": 0,
+  "new_provider_cost_usd": "0",
+  "lots": {
+    "TL-401": {
+      "before": "Ewer",
+      "after": "Ewer",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        }
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      }
+    },
+    "TL-402": {
+      "before": "Decorative textile",
+      "after": "Textile panel",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        }
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      }
+    },
+    "TL-403": {
+      "before": "Decorative tile",
+      "after": "Decorative tile",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        }
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      }
+    },
+    "TL-404": {
+      "before": "Figurine",
+      "after": "Figurine",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "estimate": []
+        }
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      }
+    },
+    "TL-405": {
+      "before": "Digital SLR camera body",
+      "after": "Digital SLR camera body",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [
+            {
+              "value": 0.62,
+              "status": "CONTESTED",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "620 g without battery, memory card, body cap or monitor cover",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [
+                "Nominal bare-body weight excludes the photographed body cap, battery, memory card and monitor cover."
+              ],
+              "specimen_basis": "NET",
+              "unit": "kg"
+            }
+          ],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [
+            {
+              "value": 7.7,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [
+            {
+              "value": 13.2,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [
+            {
+              "value": 10.3,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "estimate": []
+        }
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      }
+    }
+  }
+}

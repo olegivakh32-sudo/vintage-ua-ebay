@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import requests
@@ -274,3 +274,34 @@ class LotnexoReviewTests(unittest.TestCase):
         conflicting = dict(sold[0], item_price_usd=21)
         self.assertIsNone(completed_sale_valuation(records + [conflicting], subject, as_of=as_of)['price'])
         self.assertIsNone(completed_sale_valuation(records, dict(subject, condition='unknown'), as_of=as_of)['price'])
+
+    def test_hold_category_preserves_valid_path_with_missing_required_aspects(self):
+        def taxonomy(method, url, **kwargs):
+            if url.endswith('/get_default_category_tree_id'):
+                return Mock(status_code=200, json=lambda: {'categoryTreeId': '0', 'categoryTreeVersion': '134'})
+            if url.endswith('/get_category_suggestions'):
+                return Mock(status_code=200, json=lambda: {'categorySuggestions': [{
+                    'category': {'categoryName': 'Digital Cameras', 'categoryId': '31388'},
+                    'categoryTreeNodeLevel': 2,
+                    'categoryTreeNodeAncestors': [{'categoryName': 'Cameras & Photo', 'categoryTreeNodeLevel': 1}],
+                }]})
+            self.assertTrue(url.endswith('/get_item_aspects_for_category'))
+            return Mock(status_code=200, json=lambda: {'aspects': [
+                {'localizedAspectName': key, 'aspectConstraint': {'aspectRequired': True}}
+                for key in ('Brand', 'Model', 'MPN')]})
+
+        draft = {'hold_preview': True, 'product_export': {'type': 'Digital SLR camera body'},
+                 'title': 'Example 100 Digital SLR camera body',
+                 'item_specifics': {'Brand': 'Example', 'Model': '100'}}
+        with (m.app.test_request_context(), patch.multiple(m, EBAY_CLIENT_ID='fixture', EBAY_CLIENT_SECRET='fixture',
+                                                         EBAY_REFRESH_TOKEN='fixture'),
+              patch.object(m, 'get_ebay_access_token', return_value='fixture'),
+              patch.object(m, '_lot002_request', side_effect=taxonomy)):
+            result = m._hold_category_review(draft, '')
+            self.assertEqual(result['status'], 'TAXONOMY_INCOMPLETE')
+            self.assertEqual(result['path'], 'Cameras & Photo > Digital Cameras')
+            self.assertEqual(result['id'], '31388')
+            self.assertEqual(result['missing_aspects'], ['MPN'])
+            self.assertNotIn('category_id', draft)
+        self.assertFalse(m._category_semantic_match('Digital SLR camera body', 'Digital Cameras',
+                                                    'Computers & Networking > Digital Cameras')[0])

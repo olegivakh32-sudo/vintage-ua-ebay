@@ -25,6 +25,7 @@ DEVELOPMENT_BOARD = r'(?:microcontroller(?: development)?|embedded development) 
 GAME_CONSOLE = r'(?:handheld (?:video )?game|portable (?:video )?game|handheld|(?:video )?game|gaming) consoles?'
 SINGLE_BOARD_COMPUTER = r'single board computers?'
 GAME_CONTROLLER = r'(?:video )?game controllers?|gamepads?'
+DIGITAL_CAMERA = r'(?:dslr|digital(?: slr| single lens reflex)?) cameras?(?: bod(?:y|ies))?'
 PURPOSE_BRANCHES = (
     (DEVELOPMENT_BOARD,
      r'electronic components and semiconductors|semiconductors and actives|electrical equipment and supplies'),
@@ -40,7 +41,7 @@ PURPOSE_BRANCHES = (
     (r'(?:running|hiking|basketball) shoes?|hiking boots?|t shirts?',
      r'clothing shoes (?:and )?accessories|(?:men s|women s|mens|womens|unisex|kids) (?:shoes|clothing)|'
      r'athletic (?:shoes|footwear)|fan apparel'),
-    (r'film cameras?|(?:dslr|digital(?: single lens reflex)?) cameras?|camera lens(?:es)?|lens caps?|photographic enlargers?',
+    (rf'film cameras?|{DIGITAL_CAMERA}|camera lens(?:es)?|lens caps?|photographic enlargers?',
      r'cameras (?:and )?photo|cameras|darkroom|camera accessories|lenses (?:and )?filters'),
     (r'(?:wireless |computer )?mouse',
      r'computers tablets (?:and )?networking|computer (?:peripherals|accessories)|keyboards mice (?:and )?pointers'),
@@ -75,7 +76,7 @@ def compatible_category_leaf(primary, leaf):
         (GAME_CONSOLE, r'video game consoles|game consoles'),
         (GAME_CONTROLLER, r'(?:video game )?controllers(?: and attachments)?|gamepads'),
         (SINGLE_BOARD_COMPUTER, r'single board computers(?: and microcontrollers)?'),
-        (r'(?:dslr|digital single lens reflex) cameras?', r'digital cameras?'),
+        (DIGITAL_CAMERA, r'digital cameras?'),
         (r'(?:wireless |computer )?mouse', r'mice (?:and )?trackballs|mice trackballs (?:and )?touchpads'),
         (r'usb(?: c)? (?:(?:charging|data) )?cables?', r'(?:usb )?cables (?:and )?adapters'),
     )
@@ -85,6 +86,13 @@ def compatible_category_leaf(primary, leaf):
 
 class CategoryAmbiguityError(RuntimeError):
     """More than one distinct category path fits the available item facts."""
+
+
+class CategoryReviewFailure(RuntimeError):
+    def __init__(self, reason, message, *, http_status=None):
+        super().__init__(message)
+        self.reason = reason
+        self.http_status = http_status
 
 
 def marketplace_code(value):

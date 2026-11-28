@@ -2,7 +2,7 @@ name: LOTNEXO Live 6
 
 on:
   push:
-    tags: [p094-lotnexo-live6, p094-lotnexo-live6-continuation]
+    tags: [p094-lotnexo-live6, p094-lotnexo-live6-continuation, p094-lotnexo-live6-tl406]
 
 concurrency:
   group: lotnexo-live6
@@ -12,7 +12,9 @@ jobs:
   live6:
     if: >-
       github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
-      (github.ref == 'refs/tags/p094-lotnexo-live6' || github.ref == 'refs/tags/p094-lotnexo-live6-continuation') &&
+      (github.ref == 'refs/tags/p094-lotnexo-live6' ||
+       github.ref == 'refs/tags/p094-lotnexo-live6-continuation' ||
+       github.ref == 'refs/tags/p094-lotnexo-live6-tl406') &&
       github.event.created && !github.event.deleted && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -36,8 +38,13 @@ jobs:
           git show "$GITHUB_SHA:$archive" > "$pilot/blind.zip"
           install -D -m 600 "$pilot/blind.zip" "$pilot/runtime/$archive"
           expected=1
-          if [[ "$GITHUB_REF" == 'refs/tags/p094-lotnexo-live6-continuation' ]]; then
-            checkpoint=test_artifacts/recognition/lotnexo-live6-46138015708-evidence.zip
+          case "$GITHUB_REF" in
+            refs/tags/p094-lotnexo-live6-continuation)
+              checkpoint=test_artifacts/recognition/lotnexo-live6-46138015708-evidence.zip ;;
+            refs/tags/p094-lotnexo-live6-tl406)
+              checkpoint=test_artifacts/recognition/lotnexo-live6-46144438332-evidence.zip ;;
+          esac
+          if [[ -n "${checkpoint:-}" ]]; then
             git show "$GITHUB_SHA:$checkpoint" > "$pilot/paid.zip"
             install -D -m 600 "$pilot/paid.zip" "$pilot/runtime/$checkpoint"
             expected=2
@@ -64,6 +71,9 @@ jobs:
           if [[ "$GITHUB_REF" == 'refs/tags/p094-lotnexo-live6-continuation' ]]; then
             source_sha=$(timeout 25s gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/p094-lotnexo-live6-reserved" --jq '.object.sha')
             test "$source_sha" = '0bdd73e3d94a0d79886a0cf3435aeb2f5f4cedda'
+          elif [[ "$GITHUB_REF" == 'refs/tags/p094-lotnexo-live6-tl406' ]]; then
+            source_sha=$(timeout 25s gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/p094-lotnexo-live6-continuation-reserved" --jq '.object.sha')
+            test "$source_sha" = '36e7fbd171bf5ac27af5e40e401dae697397da86'
           fi
           timeout 25s gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
             -f ref="${GITHUB_REF}-reserved" -f sha="$GITHUB_SHA" >/dev/null

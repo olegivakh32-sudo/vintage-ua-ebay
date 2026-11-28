@@ -23,13 +23,14 @@ def numbered_evidence(labels, marks, observations, scenes, photo_count):
             local_ocr.append({'photo': slot, 'text': '\n'.join(lines)[:320]})
     literal_marks = [row for row in marks if row['photo'] in usable and row.get('kind', '').upper() != 'SERIAL']
     clues = []
-    for field in ('feature', 'marking', 'symbol'):
-        for row in observations.get(field, []):
+    for field in ('feature', 'symbol', 'marking'):
+        for row in observations.get(field, [])[:8]:
             slots = sorted(set(row['photos']) & usable)
             if (slots and row['status'] in {'PHOTO_OBSERVATION', 'PHOTO_CANDIDATE'}
                     and row.get('marking_kind') != 'SERIAL'
                     and normalized_claim(row['value']) not in serials):
-                clues.append({'field': field, 'value': row['value'], 'status': row['status'], 'photos': slots})
+                clues.append({'field': field, 'value': row['value'], 'status': row['status'], 'photos': slots}
+                             | ({'feature': row['name']} if row.get('name') else {}))
     return {'scenes': scenes, 'observations': clues[:16], 'marks': literal_marks[:8], 'local_ocr': local_ocr[:8]}
 
 
@@ -41,12 +42,16 @@ def hypothesis_seeds(evidence):
         if len(value) >= 4 and evidence['scenes'].get(row['photo']) != 'PACKAGE':
             marks.append({'kind': 'readable_mark', 'clue': value, 'photos': [row['photo']]})
     for row in evidence['observations']:
-        if row['field'] != 'feature':
+        if row['field'] not in {'feature', 'symbol'}:
             continue
         photos = [slot for slot in row['photos'] if evidence['scenes'].get(slot) != 'PACKAGE']
         if photos:
-            geometry.append({'kind': 'observed_construction', 'clue': row['value'], 'photos': photos})
-    return marks[:1] + geometry[:2] + marks[1:2]
+            kind = row.get('feature') or ('observed_construction' if row['field'] == 'feature' else row['field'])
+            geometry.append({'kind': kind, 'clue': row['value'], 'photos': photos})
+    options = {}
+    for clue in geometry:
+        options.setdefault(normalized_claim(clue['kind']), clue)
+    return marks[:1] + list(options.values())[:5 - len(marks[:2])] + marks[1:2]
 
 
 QUERY_HYPOTHESES = (

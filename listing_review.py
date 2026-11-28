@@ -14,6 +14,11 @@ IDENTIFIER = re.compile(r'[A-Z0-9]+(?:-[A-Z0-9]+)+')
 VISUAL_SUBSTITUTIONS = {frozenset(pair) for pair in ('I1', 'O0', 'S5', 'B8', 'Z2', 'G6')}
 CODE_RECORDS = Path(__file__).with_name('catalogue_identifiers.json')
 TITLE_FEATURE = re.compile(r'^(pierced|engraved|embossed|scalloped|folding|retractable|adjustable)\b', re.I)
+FORM_CLUES = {
+    'panel': r'\b(?:flat|rectangular|square|planar)\b',
+    'strip': r'\b(?:long and narrow|narrow strip|elongated and narrow)\b',
+    'disc': r'\b(?:flat and circular|circular outline|flat round)\b',
+}
 
 
 def evidence_value(evidence, field, statuses):
@@ -59,6 +64,28 @@ def canonical_product_type(evidence, suggested=''):
         if (text_value(value, 65) and not AMBIGUOUS_TYPE.search(value)
                 and re.search(r'(?<!\w)' + re.escape(normalized_claim(value)) + r'(?!\w)', normalized)):
             return value.strip()
+    # Permit a plain description of photographed form without claiming an exact
+    # museum record, purpose, construction, provenance or model.
+    candidate = concise_type(suggested) if isinstance(suggested, str) else ''
+    if (candidate and normalized_claim(candidate) == normalized_claim(suggested)
+            and not AMBIGUOUS_TYPE.search(observed)
+            and not any(row['status'] == 'CONTESTED' for row in evidence.get('type', []))):
+        words = normalized_claim(candidate).split()
+        observed_words = set(normalized.split())
+        form = words[-1] if words else ''
+        slots = {slot for row in evidence.get('type', []) if row['status'] == 'PHOTO_OBSERVATION'
+                 and normalized_claim(row['value']) == normalized_claim(observed) for slot in row.get('photos', [])}
+        for row in evidence.get('type', []):
+            if (form in FORM_CLUES and len(words) >= 2 and form not in observed_words
+                    and set(words[:-1]) <= observed_words and row['status'] == 'HYPOTHESIS'
+                    and normalized_claim(row['value']) == normalized_claim(candidate)
+                    and not row.get('contradictions')):
+                same_photos = slots.intersection(row.get('photos', []))
+                if any(feature['status'] == 'PHOTO_OBSERVATION'
+                       and same_photos.intersection(feature.get('photos', []))
+                       and re.search(FORM_CLUES[form], feature['value'], re.I)
+                       for feature in evidence.get('feature', [])):
+                    return candidate
     return concise_type(phrase) if len(phrase) > 2 else ''
 
 
@@ -140,6 +167,9 @@ def export_review(evidence, suggested_type=''):
                                         if row['status'] in {'PHOTO_MEASUREMENT', 'SELLER_VERIFIED'}]},
                                          field, {'PHOTO_MEASUREMENT', 'SELLER_VERIFIED'}),
                 'reference': [row for row in evidence.get(field, []) if row['status'] in DOCUMENTED],
+                'documentary_candidates': [row for row in evidence.get(field, [])
+                                           if row['status'] in {'HYPOTHESIS', 'CONTESTED'}
+                                           and any(source['kind'] in PRIMARY for source in row.get('references', []))],
                 'estimate': [row for row in evidence.get(field, []) if row['status'] == 'SHIPPING_ESTIMATE'],
             } for field in PHYSICAL_FIELDS}}
 
