@@ -247,6 +247,10 @@ class RecognitionResearchTests(unittest.TestCase):
         contested = evidence | {'model': [photo('R-42'), photo('R-44') | {'status': 'CONTESTED'}]}
         self.assertIsNone(details_request(contested, True, {1}))
         request = details_request(evidence, True, {1})
+        for marking, expected in [('MODEL R-42', request), ('Model No.: R-42', request),
+                                  ('Model R-42A', None), ('Model R-42 [?]', None)]:
+            labelled = evidence | {'marking': [photo(marking, marking_kind='MODEL_NUMBER')]}
+            self.assertEqual(details_request(labelled, True, {1}), expected)
         urls = ['https://maker.example/spec', 'https://library.example/cat']
         anchor = {key: request[key] for key in ('brand', 'model', 'photos')}
         for excerpt in ('R-42 CIPA weight 550 g with battery', 'R-42 package weight 550 g',

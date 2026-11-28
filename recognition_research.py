@@ -6,7 +6,8 @@ import re
 from identity_evidence import normalized_claim
 
 _SERIAL_LINE = re.compile(r"^\s*(?:s\s*/\s*n|ser\.?\s+no\.?|serial(?:\s+(?:no\.?|number))?)\b", re.I)
-_MODEL_MARK = re.compile(r'^(?:MODEL_NUMBER|BARCODE|ACCESSION_NUMBER)$')
+_IDENTIFYING_MARK = re.compile(r'^(?:MODEL_NUMBER|BARCODE|ACCESSION_NUMBER|INSCRIPTION|QUALITY_MARK)$')
+_MODEL_LABEL = re.compile(r'^model(?:\s+(?:no\.?|number))?(?:\s*[:#]\s*|\s+)')
 
 
 def reduce_research_context(messages):
@@ -21,7 +22,7 @@ def reduce_research_context(messages):
             try:
                 _, encoded = line.split(': ', 1)
                 rows = json.loads(encoded)
-                anchors = {row['photo'] for row in rows if _MODEL_MARK.fullmatch(row.get('kind', '').upper())}
+                anchors = {row['photo'] for row in rows if _IDENTIFYING_MARK.fullmatch(row.get('kind', '').upper())}
             except (ValueError, KeyError, TypeError, AttributeError):
                 # Unrecognized evidence format is kept intact.
                 return messages
@@ -136,9 +137,10 @@ def details_request(evidence, scope_confirmed, product_photos, *, include_existi
     model_slots = {slot for row in evidence.get('model', [])
                    if row['status'] == 'PHOTO_OBSERVATION' and normalized_claim(row['value']) == normalized_claim(model)
                    for slot in row['photos']}
+    model_key = normalized_claim(model)
     marked = {slot for row in evidence.get('marking', [])
               if row['status'] == 'PHOTO_OBSERVATION' and row.get('marking_kind') == 'MODEL_NUMBER'
-              and normalized_claim(row['value']) == normalized_claim(model)
+              and model_key in {normalized_claim(row['value']), _MODEL_LABEL.sub('', normalized_claim(row['value']))}
               for slot in row['photos']}
     slots = sorted(model_slots & marked & set(product_photos))
     if not slots:

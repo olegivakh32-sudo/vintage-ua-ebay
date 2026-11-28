@@ -185,9 +185,10 @@ two distinct visible clues (construction, function, motif layout or attachment) 
 Open the maker's manual or original collection record. A similar title, material or shape does not
 identify a specimen. If no exact record was inspected, use the remaining call for a native catalogue
 index, a different authority or an unused clue and rival function. Do not reuse the identifier of a
-rejected lookalike or constrain the fresh query by its inferred material or date. If the exact source
-was inspected, use the remaining call for independent corroboration, then qualifying sales. Keep
-nominal specifications and configurations separate from seller measurements.
+rejected lookalike or constrain the fresh query by its inferred material or date. Read the exact
+variant's specifications before collecting sales. Report each documented axis and unit, net weight
+with configuration qualifiers, material or battery as its own cited claim. Do not substitute packed
+or measured values for nominal specifications. Use any remaining call for corroboration before sales.
 If the sale unit is unclear, bind each claim to its subject's frames and leave pricing and comparables empty.
 '''
     else:

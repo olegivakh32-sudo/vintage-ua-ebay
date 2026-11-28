@@ -55,6 +55,8 @@ class TerraLive6Tests(unittest.TestCase):
         with (TemporaryDirectory() as temporary, patch.dict('sys.modules', {'app': m}),
               patch.object(m, 'OPENAI_API_KEY', 'fixture-only'), patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
               patch.object(Live6FinalResearch, 'bind', measure),
+              patch.object(Live6FinalResearch, 'live_environment',
+                           lambda budget: Live6Budget.live_environment(budget) | {'VINTAGE_RESEARCH_DETAILS': '0'}),
               patch.object(requests.Session, 'request', autospec=True, side_effect=transport)):
             root = Path(temporary)
             photos = sealed_photos(root)
