@@ -170,7 +170,12 @@ def export_review(evidence, suggested_type=''):
                 'documentary_candidates': [row for row in evidence.get(field, [])
                                            if row['status'] in {'HYPOTHESIS', 'CONTESTED'}
                                            and any(source['kind'] in PRIMARY for source in row.get('references', []))],
-                'estimate': [row for row in evidence.get(field, []) if row['status'] == 'SHIPPING_ESTIMATE'],
+                'analogs': [row for row in evidence.get(field, [])
+                            if row.get('analog_references') or row.get('basis') == 'REFERENCE_ANALOG_ESTIMATE'],
+                'uncertain': [row for row in evidence.get(field, [])
+                              if row['status'] in {'HYPOTHESIS', 'CONTESTED'} and not row.get('analog_references')],
+                'estimate': [row for row in evidence.get(field, []) if row['status'] == 'SHIPPING_ESTIMATE'
+                             and row.get('basis') != 'REFERENCE_ANALOG_ESTIMATE'],
             } for field in PHYSICAL_FIELDS}}
 
 
@@ -226,6 +231,18 @@ def hold_seo_preview(review):
         if value and normalized_claim(value) not in normalized_claim(title) and len(value) + len(title) < 80:
             title = f'{value} {title}'
     title = _marked_product_family(evidence, kind, brand, model_title) or title
+    commercial_name = evidence_value(evidence, 'commercial_name', DOCUMENTED)
+    if commercial_name and text_value(commercial_name, 75) and not AMBIGUOUS_TYPE.search(commercial_name):
+        identity = commercial_name
+        if brand and not re.search(r'(?<!\w)' + re.escape(brand) + r'(?!\w)', identity, re.I):
+            identity = f'{brand} {identity}'
+        if model_title and not re.search(r'(?<![\w-])' + re.escape(model_title) + r'(?![\w-])', identity, re.I):
+            identity = f'{identity} {model_title}'
+        description_title = identity if normalized_claim(kind) in normalized_claim(identity) else f'{identity} {kind}'
+        if len(description_title) <= 80:
+            title = description_title
+        elif len(identity) <= 80:
+            title = identity
     title_material = material or reference_material
     feature = _observed_title_feature(evidence)
     if title_material and normalized_claim(title_material) not in normalized_claim(title):
@@ -263,6 +280,9 @@ def hold_seo_preview(review):
     if defects:
         details.append('Visible condition details: ' + ' '.join(defects))
     details.append('Refer to the photographs for visible condition and included parts.')
+    if len(title) > 80:
+        preview = title[:80]
+        title = preview.rpartition(' ')[0] or preview
     return {'title': title, 'description': ' '.join(details), 'item_specifics': specifics,
             'condition_note': 'Review visible condition and included parts against the photos.',
             'seo_keywords': list(dict.fromkeys([kind, title]))}

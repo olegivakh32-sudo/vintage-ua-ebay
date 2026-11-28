@@ -47,6 +47,10 @@ class RecognitionResearchTests(unittest.TestCase):
             {'kind': 'readable_mark', 'clue': 'KD-2', 'photos': [4]},
             {'kind': 'observed_construction', 'clue': 'Three offset attachment holes', 'photos': [4]},
         ])
+        packaging = [{'photo': 8, 'literal': f'Box inscription {i}', 'kind': 'INSCRIPTION'} for i in range(9)]
+        crowded = numbered_evidence([], packaging + marks, observations, scenes, 8)
+        self.assertIn(marks[0], crowded['marks'])
+        self.assertEqual(hypothesis_seeds(crowded), hypothesis_seeds(evidence))
 
     def test_multi_item_research_is_saved_before_quantity_review(self):
         report = VISUAL | {'scope': dict(scope='MULTIPLE_PHYSICAL_ITEMS', physical_item_count=2,

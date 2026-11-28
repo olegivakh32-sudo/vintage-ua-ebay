@@ -30,7 +30,7 @@ def completed_sale_valuation(records, subject, *, as_of):
     key = tuple(str(subject.get(field) or '').strip().casefold() for field in fields)
     result = {'status': 'NEEDS_MATCHED_SALES', 'currency': 'USD', 'price': None, 'sales': []}
     if not all(key) or any(value in {'unknown', 'unresolved', 'untested', 'not specified'} for value in key):
-        return result
+        return result | {'reason': 'SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED'}
     accepted, conflicts = {}, set()
     for row in records:
         if (not isinstance(row, dict) or row.get('status') != 'SOLD' or row.get('currency') != 'USD'
@@ -71,4 +71,6 @@ def completed_sale_valuation(records, subject, *, as_of):
         prices = [Decimal(row['item_price_usd']) for row in result['sales']]
         result.update(status='MEDIAN_COMPLETED_SALES', price=str(median(prices).quantize(
             Decimal('0.01'), rounding=ROUND_HALF_UP)), low=str(min(prices)), high=str(max(prices)))
+    else:
+        result['reason'] = 'FEWER_THAN_THREE_VERIFIED_COMPARABLE_SALES'
     return result

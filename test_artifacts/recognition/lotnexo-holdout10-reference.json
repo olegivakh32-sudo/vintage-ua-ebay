@@ -1,0 +1,310 @@
+[
+  {
+    "reference_id": "CMA-2018.287",
+    "identity": [
+      "reading lamp",
+      "table lamp",
+      "turtleback reading lamp"
+    ],
+    "source": "https://clevelandart.org/art/2018.287",
+    "source_record": "Turtleback Reading Lamp",
+    "documented_period": "c. 1895–1902",
+    "material": "Favrile glass, bronze",
+    "documentary_dimensions": "Overall: 35.6 cm (14 in.); Diameter of top: 35.6 x 21.6 cm (14 x 8 1/2 in.); Diameter of base: 35.6 x 15.2 cm (14 x 6 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/2018.287/2018.287_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "50e93465abdb1e7b9c0bb06f6f9ac51ff719921f9e9d54adcc2a6071fde4f74d",
+        "sha256": "2c6d46032ddcfa8e5618d8783daeb1707873b66004c2e42b6fb654c8c8bea67e",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-01",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "TI-84-PLUS-SILVER-EDITION",
+    "identity": [
+      "graphing calculator"
+    ],
+    "brand": [
+      "Texas Instruments"
+    ],
+    "model": [
+      "TI-84 Plus Silver Edition"
+    ],
+    "source": "https://education.ti.com/en/guidebook/details/en/C4D11EB6D86B47D19CD768E54A967441/84pMODE",
+    "photos": [
+      {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Texas_Instruments_TI-84_Plus_Silver_Edition_graphing_calculator_-_front_view.jpg",
+        "attribution": "ITEagle Europe - Sebastiaan Broekhoven",
+        "licence": "CC BY-SA 4.0",
+        "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "licence_source": "https://commons.wikimedia.org/wiki/File:Texas_Instruments_TI-84_Plus_Silver_Edition_graphing_calculator_-_front_view.jpg",
+        "original_sha256": "2ddc3d2eec6afa36dc2ac1a04b64d51570b5b4c1f6005fa279d9ab1e4439a3da",
+        "sha256": "d83593e55eca23a2feca9843ba87e47c893d37e64e8373407a16df0a6ddae5fe",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      },
+      {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Texas_Instruments_TI-84_Plus_Silver_Edition_graphing_calculator_-_rear_view.jpg",
+        "attribution": "ITEagle Europe - Sebastiaan Broekhoven",
+        "licence": "CC BY-SA 4.0",
+        "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "licence_source": "https://commons.wikimedia.org/wiki/File:Texas_Instruments_TI-84_Plus_Silver_Edition_graphing_calculator_-_rear_view.jpg",
+        "original_sha256": "046c9c88b9204faf67ea503f27fa1ca8c77e95035086d1a2c254160cb43fd874",
+        "sha256": "96d0d516048b8ccb532447514a43fd629fb5edddeea17ad50b8129910b128d40",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-02",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "CMA-1916.658",
+    "identity": [
+      "finger ring",
+      "ring"
+    ],
+    "source": "https://clevelandart.org/art/1916.658",
+    "source_record": "Finger Ring with Frog",
+    "documented_period": "c. 1353–1337 BCE",
+    "material": "gold",
+    "documentary_dimensions": "Diameter: 2.3 cm (7/8 in.); Overall: 1.3 cm (1/2 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1916.658/1916.658_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "15a984313436681f8dbccbf82849dff96ed8f7b4a1621d64bcb66ad8b283ad98",
+        "sha256": "9219b31935ab189b29e9f711d2171e0a28812b2259bc832062747f5efa9f53ba",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-03",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "CMA-1945.166",
+    "identity": [
+      "prayer rug",
+      "prayer carpet"
+    ],
+    "source": "https://clevelandart.org/art/1945.166",
+    "source_record": "Prayer Rug",
+    "documented_period": "c. 1800s",
+    "material": "wool and linen; ghiordes knot, extended tabby, fringe",
+    "documentary_dimensions": "Overall: 102.9 x 127 cm (40 1/2 x 50 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1945.166/1945.166_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "76671707ff66cc9c98b2e137cea7a0a560c7bbca82eb1c1aaaa6e6eab4768975",
+        "sha256": "92f7b84f7dbfb0e88e843a172db2eef789214197242abeae6fca8dfe0c4ce738",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-04",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "CMA-1982.4",
+    "identity": [
+      "side chair",
+      "chair"
+    ],
+    "source": "https://clevelandart.org/art/1982.4",
+    "source_record": "Side Chair",
+    "documented_period": "c. 1900",
+    "material": "mahogany",
+    "documentary_dimensions": "Overall: 96.5 x 46.1 x 49.5 cm (38 x 18 1/8 x 19 1/2 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1982.4/1982.4_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "47c3fa8f4cc2488ccf81910b324fc5cc62422db9ca13dffc9ca3590f0c121ffa",
+        "sha256": "b55f0bf143f55ac0b6ee58e2c1c7bc4a422696e4d9a34a6797127180e8f2bd36",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-05",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "NINTENDO-RVL-036",
+    "identity": [
+      "game controller",
+      "motion controller",
+      "Wii Remote Plus"
+    ],
+    "brand": [
+      "Nintendo"
+    ],
+    "model": [
+      "Wii Remote Plus RVL-036"
+    ],
+    "source": "https://en-americas-support.nintendo.com/app/answers/detail/a_id/2956/p/172/c/898",
+    "photos": [
+      {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/8/84/Nintendo_Wii_Remote_Plus_%28white%29_-_front_view.jpg",
+        "attribution": "ITEagle Europe - Sebastiaan Broekhoven",
+        "licence": "CC BY-SA 4.0",
+        "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "licence_source": "https://commons.wikimedia.org/wiki/File:Nintendo_Wii_Remote_Plus_%28white%29_-_front_view.jpg",
+        "original_sha256": "67acf5facaa4d338c03c9b1bd4bb2c9b84543af44baae710ac93056d1fda91f4",
+        "sha256": "81a7f97df3a64f673888300fbe14ce3579654f0d72cfbc995b09867b6d4ea863",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      },
+      {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Nintendo_Wii_Remote_Plus_%28white%29_-_side_view.jpg",
+        "attribution": "ITEagle Europe - Sebastiaan Broekhoven",
+        "licence": "CC BY-SA 4.0",
+        "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "licence_source": "https://commons.wikimedia.org/wiki/File:Nintendo_Wii_Remote_Plus_%28white%29_-_side_view.jpg",
+        "original_sha256": "4e1d2606650e6f3d28dc131dfcd4c1b1b3bdab592ce7c5f108d4444e9cb25ab0",
+        "sha256": "d4bf0544bd974f0e504e7eb95ccc76346d2f4715264ddd7c7dd8469595a8eb10",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-06",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "CMA-1918.346",
+    "identity": [
+      "sitar"
+    ],
+    "source": "https://clevelandart.org/art/1918.346",
+    "source_record": "Sitar",
+    "documented_period": "c. 1850",
+    "material": "Gourd and wood with pigment, ivory, and bone; copper alloy: frets; iron alloy: strings (with one modern copper replacement)",
+    "documentary_dimensions": "Overall: 95.2 x 15.3 cm (37 1/2 x 6 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1918.346/1918.346_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "30c2219a0babd7dd51935bc9a2fb2d4c725c200c96ace98a7f95ee470a4c9b03",
+        "sha256": "262a21415a25807466fd40ff5e8ef5545948bfd71c125c841f6753b7d35633d5",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-07",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "CMA-1929.566",
+    "identity": [
+      "wooden sandals",
+      "wooden clogs",
+      "sandals",
+      "clogs"
+    ],
+    "source": "https://clevelandart.org/art/1929.566",
+    "source_record": "Sandals (mitalawanda / mitawanda) or Clogs (kiatu cha mti)",
+    "documented_period": "c. 1800s",
+    "material": "Wood and glass beads",
+    "documentary_dimensions": "Overall: 6 x 10.2 cm (2 3/8 x 4 in.); Part 2: 4.5 x 12.4 cm (1 3/4 x 4 7/8 in.); Part 3: 6 x 9.5 cm (2 3/8 x 3 3/4 in.); Part 4: 3.2 x 12.1 cm (1 1/4 x 4 3/4 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1929.566/1929.566_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "24f92c0df768deb72f2b202c6794503fa39b571712ce9a912e014451fb4d4dec",
+        "sha256": "fe19301f45f7667f0fe6bd32ba23bf6b2a67cf593e9ad7fc4ebdaa9651687b7a",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-08",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "CMA-1917.338",
+    "identity": [
+      "spoon"
+    ],
+    "source": "https://clevelandart.org/art/1917.338",
+    "source_record": "Spoon",
+    "documented_period": "918–1392",
+    "material": "silver bronze",
+    "documentary_dimensions": "Overall: 31 cm (12 3/16 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1917.338/1917.338_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "c9abe724a7c895fc4c6d58c143269c58d4b21a04d73996a74fe282f9c0360fdc",
+        "sha256": "07bae8713ebdc153ff5d85f4360832166f905ad098678bc3323ec6096b7bbda3",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-09",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  },
+  {
+    "reference_id": "CMA-1917.466",
+    "identity": [
+      "jar-shaped basket",
+      "basket",
+      "woven basket"
+    ],
+    "source": "https://clevelandart.org/art/1917.466",
+    "source_record": "Jar-shaped Basket",
+    "documented_period": "c. 1900–1910",
+    "material": "willow, bulrush, yucca root; coiled (3 rods)",
+    "documentary_dimensions": "Overall: 14.3 x 22 cm (5 5/8 x 8 11/16 in.)",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1917.466/1917.466_web.jpg",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original_sha256": "44766b5912d7bf42d7f2ce25f80ed9cd0ac5302fb8492dc8a0d6ecd50ec9c98f",
+        "sha256": "e36aa2fc2bfc383af755cede14bbce3f9c32ccd4c24d3c8e3ec76e1068dac21b",
+        "transform": "re-encoded JPEG, maximum 2000px, with metadata removed"
+      }
+    ],
+    "lot": "H10-10",
+    "measured_weight_kg": null,
+    "measured_dimensions_cm": null,
+    "completed_sales": null,
+    "leaf_category_id": null
+  }
+]

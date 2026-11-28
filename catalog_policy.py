@@ -89,10 +89,11 @@ class CategoryAmbiguityError(RuntimeError):
 
 
 class CategoryReviewFailure(RuntimeError):
-    def __init__(self, reason, message, *, http_status=None):
+    def __init__(self, reason, message, *, http_status=None, rejected=()):
         super().__init__(message)
         self.reason = reason
         self.http_status = http_status
+        self.rejected = rejected
 
 
 def marketplace_code(value):

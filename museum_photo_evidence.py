@@ -92,6 +92,9 @@ def _marked_accessions(markings, observed):
         mark = re.fullmatch(r'([0-9]{2}|[0-9]{4})(\.[0-9]+(?:\.[A-Za-z0-9-]+)*)', literal.strip())
         if not mark:
             continue
+        if len(mark[1]) == 4 and observed:
+            keys.add(('accession_number', literal.strip()))
+            continue
         for year in years:
             if (len(mark[1]) == 2 and year.endswith(mark[1])) or year == mark[1]:
                 keys.add(('accession_number', year + mark[2]))
@@ -120,7 +123,8 @@ def museum_claims(candidate, observed_urls, photo_digests, *, markings=(), load=
         return []
     accession, (data, photos) = next(iter(matches.items()))
     source = f'https://www.clevelandart.org/art/{accession}'
-    fields = [('research_note', 'Catalogue record', f"{accession} · {data['title']}")]
+    fields = [('research_note', 'Catalogue record', f"{accession} · {data['title']}"),
+              ('commercial_name', None, data['title'])]
     fields.append(('research_note', 'Catalogue dimensions', data.get('measurements')))
     technique = data.get('technique')
     if isinstance(technique, str) and UNCERTAIN_CLAIM.search(technique):
@@ -128,6 +132,11 @@ def museum_claims(candidate, observed_urls, photo_digests, *, markings=(), load=
     else:
         fields.append(('material', None, technique))
     fields.append(('period', None, data.get('creation_date')))
+    for key, field in (('manufacturer', 'brand'), ('model', 'model'), ('country_of_manufacture', 'country'),
+                       ('purpose', 'purpose')):
+        value = data.get(key)
+        if isinstance(value, str) and not UNCERTAIN_CLAIM.search(value):
+            fields.append((field, None, value))
     kind = candidate.get('type') if proposed in matched_keys else None
     title = re.sub(r'\s+\([^()]+\)$', '', data['title'])
     title_head = re.split(r'\s+(?:of|with|commemorating|depicting|showing)\s+', title, maxsplit=1, flags=re.I)[0]

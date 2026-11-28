@@ -71,6 +71,7 @@ from identity_evidence import (ALTERNATE_MODEL, ALTERNATE_OUTPUT_TOKENS, ALTERNA
                                RESEARCH_FIELD_GUIDANCE, RESEARCH_QUERY_GUIDANCE, TYPE_ANCHOR_GUIDANCE,
                                corroborated_value, normalized_claim, research_identity_claims)
 from museum_photo_evidence import museum_claims
+from primary_documents import approved_documents, primary_document_claims
 from hold_package import export_package, staged_import
 from listing_review import DIRECT, evidence_value, export_review, hold_seo_preview
 from carrier_policy import ukrposhta_battery_review
@@ -3093,6 +3094,7 @@ def _identity_claims_html(claims):
 
 
 _PRODUCT_FIELD_LABELS = {'type':'Тип', 'brand':'Виробник', 'model':'Модель', 'material':'Матеріал',
+                         'commercial_name':'Комерційна назва', 'purpose':'Призначення',
               'country':'Країна', 'period':'Період', 'condition':'Стан', 'defect':'Дефект',
               'completeness':'Комплектність', 'marking':'Напис', 'symbol':'Символ', 'feature':'Характеристика',
               'battery':'Дані про батарею для доставки',
@@ -3294,6 +3296,17 @@ def _product_evidence_for_review(analysis, identification, market, items, seller
     references.extend(catalogue_references)
     physical = _p062_measurement_public_meta(measurements)
     evidence = build_product_evidence(observed, references, seller, physical, len(items), assessed=assessed)
+    if registry_path := os.environ.get('VINTAGE_PRIMARY_DOCUMENTS_FILE'):
+        anchor = details_request(evidence, confirmed_single or sole_subject,
+                                 _research_product_frames(analysis, len(items)), include_existing=True)
+        hint = _research_machine_json(identification, 'IDENTITY_JSON').get('model')
+        documents = primary_document_claims(approved_documents(registry_path),
+                                            _research_source_urls(identification, market) or (), anchor, hint)
+        if documents:
+            references.extend(documents)
+            evidence = build_product_evidence(observed, references, seller, physical, len(items), assessed=assessed)
+            reference_decisions.extend({'index': 0, 'field': row['field'], 'status': row['status'],
+                                        'reasons': ['APPROVED_PRIMARY_SPECIFICATION']} for row in documents)
     supplement = (_research_web_metadata(market) or {}).get('details_enrichment')
     if supplement:
         product_photos = _research_product_frames(analysis, len(items))
@@ -3356,7 +3369,12 @@ def _hold_category_review(draft, market):
                              'version': proposal['category_tree_version'], 'missing_aspects': missing}
         return status | {'reason': 'TAXONOMY_SNAPSHOT_REJECTED' if note else 'TAXONOMY_TREE_VERSION_MISSING'}
     except CategoryReviewFailure as error:
-        return status | {'reason': error.reason} | ({'http_status': error.http_status} if error.http_status else {})
+        status['reason'] = error.reason
+        if error.http_status:
+            status['http_status'] = error.http_status
+        if error.rejected:
+            status['rejected_candidates'] = list(error.rejected)
+        return status
     except CategoryAmbiguityError:
         return status | {'reason': 'TAXONOMY_AMBIGUOUS'}
     except requests.RequestException:
@@ -12031,7 +12049,8 @@ def _current_category(token,title,draft=None):
         raise CategoryReviewFailure(
             'TAXONOMY_CANDIDATES_REJECTED',
             'CATEGORY SAFETY STOP — eBay suggestions did not semantically match the primary item type '
-            + repr(primary) + '. Rejected: ' + '; '.join(rejected[:8])
+            + repr(primary) + '. Rejected: ' + '; '.join(rejected[:8]),
+            rejected=tuple(item[:240] for item in rejected[:8]),
         )
     candidates.sort(key=lambda x:x[0], reverse=True)
     score,cid,cname,note,path=candidates[0]

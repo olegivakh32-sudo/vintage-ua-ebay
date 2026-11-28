@@ -8,6 +8,7 @@ from identity_evidence import normalized_claim
 _SERIAL_LINE = re.compile(r"^\s*(?:s\s*/\s*n|ser\.?\s+no\.?|serial(?:\s+(?:no\.?|number))?)\b", re.I)
 _IDENTIFYING_MARK = re.compile(r'^(?:MODEL_NUMBER|BARCODE|ACCESSION_NUMBER|INSCRIPTION|QUALITY_MARK)$')
 _MODEL_LABEL = re.compile(r'^model(?:\s+(?:no\.?|number))?(?:\s*[:#]\s*|\s+)')
+_MARK_PRIORITY = {'MODEL_NUMBER': 0, 'ACCESSION_NUMBER': 0, 'BARCODE': 1, 'INSCRIPTION': 2, 'MAKER': 3}
 
 
 def reduce_research_context(messages):
@@ -72,13 +73,15 @@ def numbered_evidence(labels, marks, observations, scenes, photo_count):
                     and normalized_claim(row['value']) not in serials):
                 clues.append({'field': field, 'value': row['value'], 'status': row['status'], 'photos': slots}
                              | ({'feature': row['name']} if row.get('name') else {}))
+    literal_marks.sort(key=lambda row: (scenes.get(row['photo']) == 'PACKAGE',
+                                       _MARK_PRIORITY.get(row.get('kind', '').upper(), 4)))
     return {'scenes': scenes, 'observations': clues[:16], 'marks': literal_marks[:8], 'local_ocr': local_ocr[:8]}
 
 
 def hypothesis_seeds(evidence):
     """Offer differently grounded leads even if there is no named identity."""
     marks, geometry = [], []
-    for row in evidence['marks']:
+    for row in sorted(evidence['marks'], key=lambda mark: _MARK_PRIORITY.get(mark.get('kind', '').upper(), 4)):
         value = row['literal'].split('[?]', 1)[0].strip()
         if len(value) >= 4 and evidence['scenes'].get(row['photo']) != 'PACKAGE':
             marks.append({'kind': 'readable_mark', 'clue': value, 'photos': [row['photo']]})

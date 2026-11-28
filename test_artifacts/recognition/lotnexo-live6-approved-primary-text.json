@@ -1,0 +1,25 @@
+[
+  {
+    "url": "https://www.playstation.com/content/dam/global_pdc/en/corporate/support/manuals/psvita-docs/PCH-1001_1101-1.6_2.pdf",
+    "authority": "Sony",
+    "text": "Safety Guide 4-408-600-12(1)\nPlayStation®Vita system\nExternal dimensions\nApprox. 182.0 × 18.6 × 83.5 mm /\n7.2 × 0.8 × 3.3 in\n(width × height × depth)\n(excluding largest projection)\nWeight\nPCH-1001:\nApprox. 260 g / 9.2 oz\nPCH-1101:\nApprox. 279 g / 9.9 oz",
+    "text_sha256": "35a3d9235c480f5ad85696f40c661314991e98e97deb9f7e1e5547a4ef3684c7",
+    "document_sha256": "31885f0819b56298fb361036831a010d4690f50e92fce4bf425bf55ab36cb5be",
+    "extraction": "pdftotext -raw, lines 1,627,669,670,671,672,673,674,675,676,677,678",
+    "models": [
+      "PCH-1001",
+      "PCH-1101"
+    ]
+  },
+  {
+    "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+    "authority": "Nikon",
+    "text": "Nikon Digital SLR Camera D90 Specifications\nDimensions/Weight\nDimensions(WxHxD) Approx.5.2x4.1x3.0in./132x103x77mm\nWeight Approx. 1 lb. 6 oz./620 g without battery, memory card, body cap or monitor cover",
+    "text_sha256": "da7a174b42a0c44173ed7754896df60442800bb4b08cb3ebf528dfee10ead082",
+    "document_sha256": "260faa1b8139f56f8f06c9d26902dd35f86891f26e589bac378cf1dd728a327e",
+    "extraction": "pdftotext -raw, lines 2,142,143,144",
+    "models": [
+      "D90"
+    ]
+  }
+]

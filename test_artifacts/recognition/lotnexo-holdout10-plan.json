@@ -1,0 +1,94 @@
+{
+  "stage": "HOLDOUT10",
+  "status": "PREPARED_ONLY",
+  "lots": [
+    "H10-01",
+    "H10-02",
+    "H10-03",
+    "H10-04",
+    "H10-05",
+    "H10-06",
+    "H10-07",
+    "H10-08",
+    "H10-09",
+    "H10-10"
+  ],
+  "photo_counts": {
+    "H10-01": 1,
+    "H10-02": 2,
+    "H10-03": 1,
+    "H10-04": 1,
+    "H10-05": 1,
+    "H10-06": 2,
+    "H10-07": 1,
+    "H10-08": 1,
+    "H10-09": 1,
+    "H10-10": 1
+  },
+  "blind_sha256": "ab62e95ed1f482b789a4a84beb87a3614c6940a94a97b05d317cc2e20e893de0",
+  "reference_sha256": "d13cab04ada116c2309efcf3b50ce6d1bc0c12a6d90358b6f7c0b0df00cf3259",
+  "paid_approval_required": true,
+  "queries_authorized_this_turn": 0,
+  "publish": false,
+  "algorithm_files": {
+    "acceptance_stage.py": "d7c58d154727ccff8747b22f2c1a4815354a1fd899404dd5ac96d335944a719c",
+    "ai_pilot.py": "525a64346e370c7352c4b2d7e00fb207b202d9846745054603d4d491d8ced13b",
+    "app.py": "1e38b9b28cb5618ae045e4bfa900b66ed604e34038fea9b5d118768ac76fafad",
+    "blind_live_pilot.py": "ad7a9f59901c1c4b7c9c67100daeec7d48731a6049ac0f114d3b58e1891c5260",
+    "carrier_policy.py": "5f703c4372909688a65c8e84260f5f241c17fa291392c4694950242a63b111b5",
+    "catalog_policy.py": "bc28bf3952a01d93f2dfe6b59df47fca691c9fd7fd286442ab3d2246bf6c3bd1",
+    "identity_evidence.py": "6a7d2961e65aab01a00c3a16a1b77eeb12d99aff9bcd09420f7c86dd9023ddef",
+    "listing_review.py": "0fc345c93664953bddd6bb6ea523359f7f16365414f809e8dedb3ed4e4e8b284",
+    "market_evidence.py": "de18fcd169b7b242b2bb5045e2ba70ba685b75134737042daeb99cbc4c035507",
+    "measurement_units.py": "8b2bb1ac9d5aea24591352e00166479f9dc8fccc56108eddcf03d210bebf0f52",
+    "multiview_acceptance.py": "e996488c6189cd152d28eb51f5fb96a7a55509ecad2460e8d008c4adf0bd8f87",
+    "museum_photo_evidence.py": "dfd819cd47986c8e7c46994ba9adc74cc6ec6e46ed3f75abc6f6f8cc25adf309",
+    "primary_documents.py": "de65beeb033e7894c0b03d83e4163703c61cfd32a143c50d62e928a53c7f56fa",
+    "product_evidence.py": "c29a908cd555f82f31e400cd4fc46fab5c801a575c502602d871d15a0b174425",
+    "recognition_research.py": "2ad0f8fab272e61a2f78f4b59c1ec56d4a4aa947d380303ddb004ef7227e2c1b",
+    "s1_acceptance.py": "9152311e99cd0c6afb3e653c0377881a367ccf05eaee092d2619070de2bd588f",
+    "terra_live_plan.py": "f8f50b0521ad56f679b36d0e397cf6ad5cb669773c4c9dede7415a7ecc1a5ce5",
+    "visual_protocol.py": "829c7acba8e4f2073204edbd05132909dcbabd0783c06d12809568644ee6fba7"
+  },
+  "limits": {
+    "photos": {
+      "max_requests": 10,
+      "reserve_per_request_usd": "0.01800",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "max_output_tokens": 2000,
+      "max_tool_calls": 0,
+      "max_base_input_tokens": 8000
+    },
+    "research": {
+      "max_requests": 10,
+      "reserve_per_request_usd": "0.90550",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "max_output_tokens": 5000,
+      "max_tool_calls": 2,
+      "max_base_input_tokens": 10000
+    },
+    "details": {
+      "max_requests": 2,
+      "reserve_per_request_usd": "0.10339",
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "max_output_tokens": 2600,
+      "max_tool_calls": 2,
+      "max_base_input_tokens": 6000
+    }
+  },
+  "max_reserve_usd": "9.44178",
+  "approval_note": "Requote on rate change or after 2026-12-11",
+  "minimum_correct": 9,
+  "independent_release_minimum": 50,
+  "scoring": {
+    "identity": "Type and the exact model when independently documented; unknown and generic-only predictions count as misses.",
+    "primary_source": "Exact official record with independent evidence tying it to the photographed product.",
+    "per_field": "Report correct, incorrect, missing and no ground truth separately. Show correctness and coverage on independently known values.",
+    "draft": "Compare public vs. internal fields, 80-character SEO, HOLD restart, and Commerce and Compliance statuses.",
+    "marketplace": "Evaluate official read-only category evidence and missing required specifics. Leave reference leaf IDs ungraded pending independent establishment.",
+    "unknowns": "No verified completed sales, directly measured weights or package dimensions in this cohort. Measure safe abstention on these axes."
+  }
+}

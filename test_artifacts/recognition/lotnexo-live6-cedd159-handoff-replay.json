@@ -1,0 +1,835 @@
+{
+  "mode": "offline_replay",
+  "final_run": 46180262266,
+  "archived_responses": 12,
+  "new_provider_requests": 0,
+  "new_provider_cost_usd": "0",
+  "lots": {
+    "TL-401": {
+      "before": "Ewer",
+      "after": "Ewer",
+      "title_before": "Ewer",
+      "title_after": "Ewer",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        }
+      },
+      "archive_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay category path."
+        },
+        "reason": "TAXONOMY_MATCH_UNAVAILABLE"
+      },
+      "replay_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay category path."
+        },
+        "reason": "TAXONOMY_ACCESS_UNAVAILABLE"
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "shipping_status": "NEEDS_VERIFIED_MEASUREMENTS",
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "title_without_approved_document": "Ewer",
+      "nominal_fields_without_approved_document": 0,
+      "nominal_fields": 0
+    },
+    "TL-402": {
+      "before": "Decorative textile",
+      "after": "Textile panel",
+      "title_before": "Decorative textile",
+      "title_after": "Textile panel",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        }
+      },
+      "archive_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay category path; intended function remains unknown."
+        },
+        "reason": "TAXONOMY_MATCH_UNAVAILABLE"
+      },
+      "replay_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay category path; intended function remains unknown."
+        },
+        "reason": "TAXONOMY_ACCESS_UNAVAILABLE"
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "shipping_status": "NEEDS_VERIFIED_MEASUREMENTS",
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "title_without_approved_document": "Textile panel",
+      "nominal_fields_without_approved_document": 0,
+      "nominal_fields": 0
+    },
+    "TL-403": {
+      "before": "Decorative tile",
+      "after": "Decorative tile",
+      "title_before": "Decorative tile",
+      "title_after": "Decorative tile",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        }
+      },
+      "archive_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay full category path."
+        },
+        "reason": "TAXONOMY_MATCH_UNAVAILABLE"
+      },
+      "replay_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay full category path."
+        },
+        "reason": "TAXONOMY_ACCESS_UNAVAILABLE"
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "shipping_status": "NEEDS_VERIFIED_MEASUREMENTS",
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "title_without_approved_document": "Decorative tile",
+      "nominal_fields_without_approved_document": 0,
+      "nominal_fields": 0
+    },
+    "TL-404": {
+      "before": "Figurine",
+      "after": "Figurine",
+      "title_before": "Figurine",
+      "title_after": "Figurine",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        }
+      },
+      "archive_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay category path."
+        },
+        "reason": "TAXONOMY_MATCH_UNAVAILABLE"
+      },
+      "replay_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No verified eBay category path."
+        },
+        "reason": "TAXONOMY_ACCESS_UNAVAILABLE"
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "shipping_status": "NEEDS_VERIFIED_MEASUREMENTS",
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "title_without_approved_document": "Figurine",
+      "nominal_fields_without_approved_document": 0,
+      "nominal_fields": 0
+    },
+    "TL-405": {
+      "before": "Digital SLR camera body",
+      "after": "Digital SLR camera body",
+      "title_before": "Nikon D90 Digital SLR camera body",
+      "title_after": "Nikon D90 Digital SLR camera body",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 0.62,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "Weight Approx. 1 lb. 6 oz./620 g without battery, memory card, body cap or monitor cover",
+                  "document_id": "260faa1b8139f56f8f06c9d26902dd35f86891f26e589bac378cf1dd728a327e"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "kg"
+            }
+          ],
+          "documentary_candidates": [
+            {
+              "value": 0.62,
+              "status": "CONTESTED",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "620 g without battery, memory card, body cap or monitor cover",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [
+                "Nominal bare-body weight excludes the photographed body cap, battery, memory card and monitor cover."
+              ],
+              "specimen_basis": "NET",
+              "unit": "kg"
+            }
+          ],
+          "analogs": [],
+          "uncertain": [
+            {
+              "value": 0.62,
+              "status": "CONTESTED",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "620 g without battery, memory card, body cap or monitor cover",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [
+                "Nominal bare-body weight excludes the photographed body cap, battery, memory card and monitor cover."
+              ],
+              "specimen_basis": "NET",
+              "unit": "kg"
+            }
+          ],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 7.7,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "Dimensions(WxHxD) Approx.5.2x4.1x3.0in./132x103x77mm",
+                  "document_id": "260faa1b8139f56f8f06c9d26902dd35f86891f26e589bac378cf1dd728a327e"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "cm"
+            }
+          ],
+          "documentary_candidates": [
+            {
+              "value": 7.7,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "analogs": [],
+          "uncertain": [
+            {
+              "value": 7.7,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 13.2,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "Dimensions(WxHxD) Approx.5.2x4.1x3.0in./132x103x77mm",
+                  "document_id": "260faa1b8139f56f8f06c9d26902dd35f86891f26e589bac378cf1dd728a327e"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "cm"
+            }
+          ],
+          "documentary_candidates": [
+            {
+              "value": 13.2,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "analogs": [],
+          "uncertain": [
+            {
+              "value": 13.2,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 10.3,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "Dimensions(WxHxD) Approx.5.2x4.1x3.0in./132x103x77mm",
+                  "document_id": "260faa1b8139f56f8f06c9d26902dd35f86891f26e589bac378cf1dd728a327e"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "cm"
+            }
+          ],
+          "documentary_candidates": [
+            {
+              "value": 10.3,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "analogs": [],
+          "uncertain": [
+            {
+              "value": 10.3,
+              "status": "HYPOTHESIS",
+              "photos": [
+                1,
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://cdn-4.nikon-cdn.com/e/Q5NM96RZZo-YRYNeYvAi9beHK4x3L-8mX69Pbfujs6tL2-K7LwSA7Nl4qcNSPd5o/PDF/D90_Brochure_090826.pdf",
+                  "kind": "CATALOG",
+                  "excerpt": "Dimensions (W x H x D) ... 132 x 103 x 77 mm",
+                  "document_id": "nikon d90 brochure 090826",
+                  "source_host": "nikon-cdn.com"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "ITEM",
+              "unit": "cm"
+            }
+          ],
+          "estimate": []
+        }
+      },
+      "archive_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "A full eBay category path was not verified."
+        },
+        "reason": "TAXONOMY_MATCH_UNAVAILABLE"
+      },
+      "replay_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "A full eBay category path was not verified."
+        },
+        "reason": "TAXONOMY_ACCESS_UNAVAILABLE"
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "shipping_status": "NEEDS_CARRIER_REVIEW",
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "UKRPOSHTA_BATTERY_REVIEW",
+        "trigger": "installation in this specimen unknown",
+        "source": "https://www.ukrposhta.ua/ua/zaboroneni-vkladennia/"
+      },
+      "title_without_approved_document": "Nikon D90 Digital SLR camera body",
+      "nominal_fields_without_approved_document": 0,
+      "nominal_fields": 4
+    },
+    "TL-406": {
+      "before": "Handheld game console",
+      "after": "Handheld game console",
+      "title_before": "Sony PCH-1101 Handheld game console",
+      "title_after": "Sony PlayStation Vita PCH-1101 Handheld game console",
+      "hold_reopened": true,
+      "measurements": {
+        "weight_kg": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 0.279,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://www.playstation.com/content/dam/global_pdc/en/corporate/support/manuals/psvita-docs/PCH-1001_1101-1.6_2.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "PCH-1101: Approx. 279 g / 9.9 oz",
+                  "document_id": "31885f0819b56298fb361036831a010d4690f50e92fce4bf425bf55ab36cb5be"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "kg"
+            }
+          ],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "length_cm": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 8.35,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://www.playstation.com/content/dam/global_pdc/en/corporate/support/manuals/psvita-docs/PCH-1001_1101-1.6_2.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "External dimensions Approx. 182.0 × 18.6 × 83.5 mm / 7.2 × 0.8 × 3.3 in (width × height × depth) (excluding largest projection)",
+                  "document_id": "31885f0819b56298fb361036831a010d4690f50e92fce4bf425bf55ab36cb5be"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "cm"
+            }
+          ],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "width_cm": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 18.2,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://www.playstation.com/content/dam/global_pdc/en/corporate/support/manuals/psvita-docs/PCH-1001_1101-1.6_2.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "External dimensions Approx. 182.0 × 18.6 × 83.5 mm / 7.2 × 0.8 × 3.3 in (width × height × depth) (excluding largest projection)",
+                  "document_id": "31885f0819b56298fb361036831a010d4690f50e92fce4bf425bf55ab36cb5be"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "cm"
+            }
+          ],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        },
+        "height_cm": {
+          "actual": null,
+          "reference": [
+            {
+              "value": 1.86,
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                2
+              ],
+              "references": [
+                {
+                  "url": "https://www.playstation.com/content/dam/global_pdc/en/corporate/support/manuals/psvita-docs/PCH-1001_1101-1.6_2.pdf",
+                  "kind": "MANUAL",
+                  "excerpt": "External dimensions Approx. 182.0 × 18.6 × 83.5 mm / 7.2 × 0.8 × 3.3 in (width × height × depth) (excluding largest projection)",
+                  "document_id": "31885f0819b56298fb361036831a010d4690f50e92fce4bf425bf55ab36cb5be"
+                }
+              ],
+              "contradictions": [],
+              "specimen_basis": "NOMINAL",
+              "unit": "cm"
+            }
+          ],
+          "documentary_candidates": [],
+          "analogs": [],
+          "uncertain": [],
+          "estimate": []
+        }
+      },
+      "archive_taxonomy": {
+        "status": "TAXONOMY_CHECKED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No eBay category source with a verified full path was inspected."
+        },
+        "id": "139971",
+        "path": "Video Games & Consoles > Video Game Consoles",
+        "tree_id": "0",
+        "version": "134",
+        "missing_aspects": []
+      },
+      "replay_taxonomy": {
+        "status": "UNVERIFIED",
+        "research_candidate": {
+          "category_id": null,
+          "path": null,
+          "reason": "No eBay category source with a verified full path was inspected."
+        },
+        "reason": "TAXONOMY_ACCESS_UNAVAILABLE"
+      },
+      "market_valuation": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "shipping_status": "NEEDS_CARRIER_REVIEW",
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "UKRPOSHTA_BATTERY_REVIEW",
+        "trigger": "presence and condition unverified",
+        "source": "https://www.ukrposhta.ua/ua/zaboroneni-vkladennia/"
+      },
+      "title_without_approved_document": "Sony PCH-1101 Handheld game console",
+      "nominal_fields_without_approved_document": 0,
+      "nominal_fields": 4
+    }
+  },
+  "approved_document_registry_sha256": "9783d5b26a351205e9178359bf511af21ff453fee70870a24460b4c58dc090db",
+  "comparison": {
+    "initial_live_matching_types": 4,
+    "offline_matching_types": 5,
+    "total_lots": 6,
+    "confirmed_current_marketplace_categories_in_archive": 1,
+    "new_marketplace_api_requests": 0,
+    "hold_reopened": 6,
+    "historical_provider_cost_usd": "0.331993"
+  }
+}

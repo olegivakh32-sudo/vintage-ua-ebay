@@ -89,6 +89,9 @@ class MuseumPhotoEvidenceTests(unittest.TestCase):
         load = lambda key: (proven, {'matched'}) if key == ('accession_number', '1980.124') else None
         claims = museum.museum_claims(proposal, [proposal['url']], {1: 'matched'}, markings=['80.124'], load=load)
         self.assertIn(('type', 'Pendant'), [(claim['field'], claim['value']) for claim in claims])
+        distant = root + '1970.555'
+        claims = museum.museum_claims(proposal, [distant], {1: 'matched'}, markings=['1980.124'], load=load)
+        self.assertIn(('type', 'Pendant'), [(claim['field'], claim['value']) for claim in claims])
         self.assertEqual(museum.museum_claims(proposal, [proposal['url']], {1: 'another'},
                                              markings=['80.124'], load=load), [])
         self.assertEqual(museum.museum_claims(proposal, [], {1: 'matched'}, markings=['80.124'], load=load), [])
