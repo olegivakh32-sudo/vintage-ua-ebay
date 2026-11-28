@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from recognition_research import check_documentary_details, details_request, hypothesis_seeds, numbered_evidence
+from recognition_research import check_documentary_details, details_request, hypothesis_seeds, numbered_evidence, reduce_research_context
 from test_blind_live_pilot import response
 from test_mobile import m
 from test_product_evidence import observed
@@ -15,6 +15,22 @@ from test_s1_acceptance import RESEARCH, VISUAL
 
 
 class RecognitionResearchTests(unittest.TestCase):
+    def test_compaction_keeps_literal_evidence_and_identifier_frames(self):
+        prompt = ('NUMBERED OBSERVATIONS: [{"field":"feature","value":"double latch"}]\n'
+                  'SEARCH LEADS BY OBSERVED DISCRIMINATOR: ["double latch"]\n'
+                  'Transcribed marks and inscriptions by photo: '
+                  '[{"kind":"MODEL_NUMBER","literal":"MODEL X-42","photo":3}]')
+        content = [{'type': 'input_text', 'text': prompt}]
+        for slot in range(1, 4):
+            content += [{'type': 'input_text', 'text': f'SOURCE PHOTO #{slot}'},
+                        {'type': 'input_image', 'image_url': f'image-{slot}', 'detail': 'high'}]
+        reduced = reduce_research_context([{'role': 'user', 'content': content}])[0]['content']
+        self.assertIn('double latch', reduced[0]['text'])
+        self.assertIn('MODEL X-42', reduced[0]['text'])
+        self.assertNotIn('SEARCH LEADS BY OBSERVED DISCRIMINATOR', reduced[0]['text'])
+        self.assertEqual([row['detail'] for row in reduced[2::2]], ['high', 'low', 'high'])
+        self.assertEqual([row['image_url'] for row in reduced[2::2]], [row['image_url'] for row in content[2::2]])
+
     def test_text_clues_survive_missing_images_and_exclude_serial_numbers(self):
         scenes = {4: 'MARKINGS', 7: 'SCALE', 8: 'PACKAGE'}
         marks = [

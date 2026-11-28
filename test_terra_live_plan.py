@@ -11,7 +11,7 @@ import requests
 
 from acceptance_stage import sha
 from ai_pilot import PilotLimits, run
-from s1_acceptance import StopRun, run_lots
+from s1_acceptance import LotFailure, StopRun, run_lots
 from terra_live_plan import (API, ARCHIVE_SHA, CAP, FINAL_LOT, FINAL_RESEARCH_RESERVE, FINAL_RESERVE, FINAL_TAG,
                              LUNA, PRIOR_SPEND, REPOSITORY, TERRA, Live6Budget, Live6Continuation, Live6FinalLot,
                              Live6FinalResearch,
@@ -25,7 +25,7 @@ from visual_protocol import VISUAL_TEXT
 
 class TerraLive6Tests(unittest.TestCase):
     def test_final_research_reuses_real_archive_and_compacts_only_the_unpaid_stage(self):
-        sends, lengths = [], []
+        sends, lengths, counts = [], [], []
         research = RESEARCH.replace('Fixture display stand', 'Handheld game console')
         bind = Live6FinalResearch.bind
 
@@ -45,9 +45,11 @@ class TerraLive6Tests(unittest.TestCase):
             sends.append(url)
             if url == API + '/responses/input_tokens':
                 self.assertIn('tools', kwargs['json'])
-                return response({'input_tokens': 8000})
+                counts.append(kwargs['json']['input'])
+                return response({'input_tokens': 10_777 if len(counts) == 1 else 8000})
             self.assertEqual(url, API + '/responses')
             self.assertIn('tools', kwargs['json'])
+            self.assertEqual(kwargs['json']['input'], counts[-1])
             return response(self.provider(kwargs['json'], research, searches=1))
 
         with (TemporaryDirectory() as temporary, patch.dict('sys.modules', {'app': m}),
@@ -59,7 +61,9 @@ class TerraLive6Tests(unittest.TestCase):
             output = root / 'results'
             budget = Live6FinalResearch(output, 'a' * 40)
             run_lots(budget, {FINAL_LOT: photos[FINAL_LOT]}, output)
-            self.assertEqual(sends, [API + '/responses/input_tokens', API + '/responses'])
+            self.assertEqual(sends, [API + '/responses/input_tokens'] * 2 + [API + '/responses'])
+            self.assertIn('PCH-1101', counts[-1][0]['content'][0]['text'])
+            self.assertEqual(len(counts), 2)
             self.assertEqual(len(lengths), 1)
             self.assertGreater(lengths[0][0] - lengths[0][1], 2500)
             ledger = json.loads(budget.path.read_text())
@@ -67,6 +71,8 @@ class TerraLive6Tests(unittest.TestCase):
             self.assertEqual(ledger['max_additional_usd'], str(FINAL_RESEARCH_RESERVE))
             self.assertTrue(ledger['attempts'][0]['reused'])
             self.assertEqual(ledger['attempts'][0]['metered_usd'], '0.011044')
+            self.assertEqual(ledger['attempts'][1]['input_tokens_counted'], 8000)
+            self.assertEqual(ledger['attempts'][1]['initial_input_tokens_counted'], 10_777)
             self.assertEqual(ledger['status'], 'AWAIT_INDEPENDENT_REVIEW')
             self.assertEqual(ledger['unsettled_reserve_usd'], '0')
             card = json.loads((output / f'{FINAL_LOT}-card.json').read_text())
@@ -78,6 +84,52 @@ class TerraLive6Tests(unittest.TestCase):
             self.assertEqual(draft['shipping_status'], 'NEEDS_VERIFIED_MEASUREMENTS')
             self.assertEqual(draft['compliance_review']['status'], 'REVIEW')
             self.assertFalse(card['admitted'])
+
+    def test_oversized_lot_keeps_evidence_and_moves_to_next(self):
+        class TwoLots(Live6Budget):
+            cohort = {'TL-401': 1, 'TL-402': 1}
+
+        def transport(session, method, url, **kwargs):
+            if url.endswith('/input_tokens'):
+                size = 10_800 if budget.pending is None and len(budget.attempts) == 1 else 1000
+                return response({'input_tokens': size})
+            payload = kwargs['json']
+            searching = bool(payload.get('tools'))
+            return response(self.provider(payload, RESEARCH if searching else VISUAL, searches=int(searching)))
+
+        def exercise(lot_data, photos, limits, *, live_web):
+            lot = lot_data['lot']
+            base = {'model': TERRA, 'reasoning': {'effort': 'low'}, 'input': [
+                {'role': 'user', 'content': [{'type': 'input_text', 'text': 'Fixture'},
+                                             {'type': 'input_image', 'image_url': 'fixture'}]}]}
+            for step, request in (
+                ('photos', base | {'text': VISUAL_TEXT, 'max_output_tokens': 2000}),
+                ('research', base | {'tools': [{'type': 'web_search'}],
+                                     'max_output_tokens': 5000, 'max_tool_calls': 2}),
+            ):
+                wire = live_web.bind(lot, request)
+                if step == 'research':
+                    wire['include'] = ['web_search_call.action.sources']
+                try:
+                    live_web.send(transport, None, {'json': wire, 'headers': {}})
+                except LotFailure:
+                    return {'lot': lot, 'admitted': False, 'category_id': None, 'draft': {},
+                            'stage_http': {'visual': 200, 'research': 500, 'draft': None},
+                            'review_card': {'evidence': {'model': 'retained'}}}
+            return {'lot': lot, 'admitted': False, 'category_id': None, 'draft': {},
+                    'stage_http': {'visual': 200, 'research': 200, 'draft': 409}}
+
+        with (TemporaryDirectory() as temp, patch('s1_acceptance.run', side_effect=exercise),
+              patch('s1_acceptance.prediction', return_value={'lot': 'TL-402'})):
+            output = Path(temp) / 'results'
+            budget = TwoLots(output, 'a' * 40)
+            run_lots(budget, dict.fromkeys(budget.cohort, []), output)
+            self.assertEqual(budget.state['lot_failures'], {'TL-401': 'TOKEN_COUNT_OUTSIDE_APPROVAL'})
+            self.assertEqual(budget.status, 'AWAIT_INDEPENDENT_REVIEW')
+            self.assertFalse((output / 'TL-401-research-response.json').exists())
+            self.assertTrue((output / 'TL-402-research-response.json').exists())
+            card = json.loads((output / 'TL-401-card.json').read_text())
+            self.assertEqual(card['review_card']['evidence'], {'model': 'retained'})
 
     def test_final_lot_runs_from_preflight_to_hold_with_only_two_generation_requests(self):
         visual = deepcopy(VISUAL)
@@ -348,7 +400,8 @@ class TerraLive6Tests(unittest.TestCase):
                         budget.bind('TL-401', original)
                     self.assertEqual(counter.call_count, 2)
                     continue
-                with self.assertRaisesRegex(StopRun, error):
+                exception = LotFailure if mode == 'oversized' else StopRun
+                with self.assertRaisesRegex(exception, error):
                     budget.send(counter, None, kwargs)
                 self.assertEqual(counter.call_count, int(mode != 'mutation'))
 

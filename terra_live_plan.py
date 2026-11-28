@@ -16,7 +16,7 @@ from acceptance_stage import sha
 from blind_live_pilot import API, SEARCH_TOKENS, SHORT_THRESHOLD, WEB_PRICE, compact_research, model_metadata
 from ebay_sandbox_probe import production_taxonomy, production_taxonomy_token
 from multiview_acceptance import ARTIFACTS, blind_inputs
-from recognition_research import DETAILS_RESEARCH_PREFIX
+from recognition_research import DETAILS_RESEARCH_PREFIX, reduce_research_context
 from s1_acceptance import RATES_EXPIRE, LotFailure, StageBudget, StopRun, durable_report, run_lots
 from visual_protocol import VISUAL_TEXT, machine_object
 
@@ -300,15 +300,31 @@ class Live6Budget(StageBudget):
     def reject_gate(self, reason, lot, step):
         count = self.state.get('free_input_count') or {}
         size = count.get('input_tokens')
-        if (reason == 'TOKEN_COUNT_OUTSIDE_APPROVAL' and step == 'details'
+        if (reason == 'TOKEN_COUNT_OUTSIDE_APPROVAL'
                 and (count.get('lot'), count.get('step')) == (lot, step)
                 and type(size) is int and size > STEPS[step][2]):
-            reason = 'OPTIONAL_TOKEN_COUNT_OUTSIDE_APPROVAL'
-            self.attempts.append({'lot': lot, 'step': step, 'status': 'SKIPPED', 'reason': reason,
-                                  'input_tokens_counted': size})
+            optional = step == 'details'
+            reason = 'OPTIONAL_TOKEN_COUNT_OUTSIDE_APPROVAL' if optional else reason
+            row = {'lot': lot, 'step': step, 'status': 'SKIPPED' if optional else 'LOT_FAILED',
+                   'reason': reason, 'input_tokens_counted': size}
+            if 'initial_input_tokens' in count:
+                row['initial_input_tokens_counted'] = count['initial_input_tokens']
+            self.attempts.append(row)
             self.save()
             raise LotFailure(reason)
         super().reject_gate(reason, lot, step)
+
+    def fit_input(self, step, payload, size, count):
+        if step != 'research' or type(size) is not int or size <= STEPS[step][2]:
+            return payload, size
+        messages = payload['input']
+        if '\nDo the work in this order:\n' in messages[0]['content'][0]['text']:
+            messages = compact_research(messages, source_first=True)
+        reduced = reduce_research_context(messages)
+        if reduced == payload['input']:
+            return payload, size
+        wire = payload | {'input': reduced}
+        return wire, count(wire)
 
     def metered_usage(self, result, step, payload, counted):
         usage = result['usage']

@@ -1,9 +1,49 @@
 """Grounded search inputs and query strategies shared by both research passes."""
+from copy import deepcopy
+import json
 import re
 
 from identity_evidence import normalized_claim
 
 _SERIAL_LINE = re.compile(r"^\s*(?:s\s*/\s*n|ser\.?\s+no\.?|serial(?:\s+(?:no\.?|number))?)\b", re.I)
+_MODEL_MARK = re.compile(r'^(?:MODEL_NUMBER|BARCODE|ACCESSION_NUMBER)$')
+
+
+def reduce_research_context(messages):
+    """Slim a numbered research packet while retaining quotes and every frame."""
+    reduced = deepcopy(messages)
+    content = reduced[0]['content']
+    lines = content[0]['text'].splitlines()
+    anchors = set()
+    mark_prefix = 'Transcribed marks and inscriptions by photo'
+    for line in lines:
+        if line.startswith(mark_prefix):
+            try:
+                _, encoded = line.split(': ', 1)
+                rows = json.loads(encoded)
+                anchors = {row['photo'] for row in rows if _MODEL_MARK.fullmatch(row.get('kind', '').upper())}
+            except (ValueError, KeyError, TypeError, AttributeError):
+                # Unrecognized evidence format is kept intact.
+                return messages
+            break
+    content[0]['text'] = '\n'.join(line for line in lines if not line.startswith(
+        'SEARCH LEADS BY OBSERVED DISCRIMINATOR: '))
+    if (len(content) - 1) % 2:
+        return messages
+    frames = []
+    for label, image in zip(content[1::2], content[2::2]):
+        match = re.fullmatch(r'SOURCE PHOTO #(\d+)', label.get('text', ''))
+        if not match or image.get('type') != 'input_image':
+            return messages
+        frames.append((int(match[1]), image))
+    if frames:
+        # One full-detail view is retained even for unmarked objects. All
+        # exact model and catalogue marks keep their full-detail frames.
+        anchors.add(frames[0][0])
+    for slot, image in frames:
+        if slot not in anchors:
+            image['detail'] = 'low'
+    return reduced if reduced != messages else messages
 
 
 def numbered_evidence(labels, marks, observations, scenes, photo_count):

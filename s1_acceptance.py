@@ -138,6 +138,7 @@ class StageBudget:
             if name != lot:
                 break
             self.attempts.append({'lot': lot, 'step': step, 'status': 'SKIPPED', 'reason': reason})
+        self.state.setdefault('lot_failures', {})[lot] = reason
         self.save()
 
     def prepare_catalogue(self, lot, photos, vintage):
@@ -211,6 +212,21 @@ class StageBudget:
         self.pending = lot, step, deepcopy(payload)
         return payload
 
+    def input_token_count(self, request, session, headers, payload):
+        actual_count_input = {key: payload[key] for key in COUNT_FIELDS if key in payload}
+        try:
+            counted = request(session, 'POST', f'{API}/responses/input_tokens', headers=headers,
+                              json=actual_count_input, timeout=(4, 20), allow_redirects=False)
+            if counted.status_code != 200:
+                self.state['preflight_error'] = safe_error(counted)
+                self.stop('TOKEN_COUNT_HTTP')
+            return counted.json().get('input_tokens')
+        except (ValueError, AttributeError, requests.RequestException):
+            self.stop('TOKEN_COUNT_UNAVAILABLE')
+
+    def fit_input(self, step, payload, size, count):
+        return payload, size
+
     def send(self, request, session, kwargs):
         if self.status != 'RUNNING':
             raise StopRun(self.reason or 'STAGE_FINISHED')
@@ -222,17 +238,16 @@ class StageBudget:
             payload['include'] = ['web_search_call.action.sources']
         if kwargs.get('json') != payload:
             self.stop('BOUND_REQUEST_CHANGED')
-        actual_count_input = {key: payload[key] for key in COUNT_FIELDS if key in payload}
-        try:
-            counted = request(session, 'POST', f'{API}/responses/input_tokens', headers=kwargs['headers'],
-                              json=actual_count_input, timeout=(4, 20), allow_redirects=False)
-            if counted.status_code != 200:
-                self.state['preflight_error'] = safe_error(counted)
-                self.stop('TOKEN_COUNT_HTTP')
-            size = counted.json().get('input_tokens')
-        except (ValueError, AttributeError, requests.RequestException):
-            self.stop('TOKEN_COUNT_UNAVAILABLE')
+
+        def count(wire):
+            return self.input_token_count(request, session, kwargs['headers'], wire)
+
+        initial = count(payload)
+        original = payload
+        payload, size = self.fit_input(step, payload, initial, count)
         self.state['free_input_count'] = {'lot': lot, 'step': step, 'input_tokens': size}
+        if payload is not original:
+            self.state['free_input_count']['initial_input_tokens'] = initial
         decision = self.progress()
         if 'next' not in decision:
             self.reject_gate(decision.get('stop', 'BUDGET_GATE_CLOSED'), lot, step)
@@ -241,6 +256,8 @@ class StageBudget:
             'input_tokens_counted': size,
             'request_sha256': sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
         }
+        if payload is not original:
+            row['initial_input_tokens_counted'] = initial
         self.attempts.append(row)
         self.save()
         started = monotonic()
