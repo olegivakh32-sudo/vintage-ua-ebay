@@ -58,7 +58,9 @@
       "effort": "low",
       "max_output_tokens": 2000,
       "max_tool_calls": 0,
-      "max_base_input_tokens": 8000
+      "max_base_input_tokens": 8000,
+      "max_metered_input_tokens_in_reserve": 8000,
+      "max_reserve_usd_for_stage": "0.18000"
     },
     "research": {
       "max_requests": 10,
@@ -67,7 +69,9 @@
       "effort": "low",
       "max_output_tokens": 5000,
       "max_tool_calls": 2,
-      "max_base_input_tokens": 10000
+      "max_base_input_tokens": 10000,
+      "max_metered_input_tokens_in_reserve": 424000,
+      "max_reserve_usd_for_stage": "9.05500"
     },
     "details": {
       "max_requests": 2,
@@ -76,7 +80,9 @@
       "effort": "medium",
       "max_output_tokens": 2600,
       "max_tool_calls": 2,
-      "max_base_input_tokens": 6000
+      "max_base_input_tokens": 6000,
+      "max_metered_input_tokens_in_reserve": 407200,
+      "max_reserve_usd_for_stage": "0.20678"
     }
   },
   "max_reserve_usd": "9.44178",
@@ -90,5 +96,40 @@
     "draft": "Compare public vs. internal fields, 80-character SEO, HOLD restart, and Commerce and Compliance statuses.",
     "marketplace": "Evaluate official read-only category evidence and missing required specifics. Leave reference leaf IDs ungraded pending independent establishment.",
     "unknowns": "No verified completed sales, directly measured weights or package dimensions in this cohort. Measure safe abstention on these axes."
+  },
+  "cost_forecast": {
+    "calibration_lots": 6,
+    "calibration_actual_total_usd": "0.331993",
+    "calibration_actual_lot_cost_usd": {
+      "TL-401": "0.053670",
+      "TL-402": "0.051721",
+      "TL-403": "0.057576",
+      "TL-404": "0.052916",
+      "TL-405": "0.069338",
+      "TL-406": "0.046772"
+    },
+    "calibration_web_actions": 11,
+    "separate_groups_by_photo_count": {
+      "1": {
+        "calibration_count": 4,
+        "planned_count": 8,
+        "historical_mean_usd": "0.05397075"
+      },
+      "2": {
+        "calibration_count": 2,
+        "planned_count": 2,
+        "historical_mean_usd": "0.058055"
+      }
+    },
+    "base_without_luna_usd": "0.547876",
+    "typical_one_short_luna_usd": "0.559876",
+    "scenarios_usd": {
+      "low": "0.507312",
+      "high": "0.644984"
+    },
+    "alternative_rolling_cap_usd": "1.60000",
+    "scenario_high_plus_peak_pending_reserve_usd": "1.550484",
+    "alternative_note": "Proposed only. Retains the full request limits and stops before exceeding the cap; can leave fewer than ten results.",
+    "luna_expected_cost_basis": "Calculated using configured rates; no paid Luna run in Live 6."
   }
 }
