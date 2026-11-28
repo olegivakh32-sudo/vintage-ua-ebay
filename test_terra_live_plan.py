@@ -12,8 +12,9 @@ import requests
 from acceptance_stage import sha
 from ai_pilot import PilotLimits, run
 from s1_acceptance import StopRun, run_lots
-from terra_live_plan import (API, ARCHIVE_SHA, CAP, FINAL_LOT, FINAL_RESERVE, FINAL_TAG, LUNA, PRIOR_SPEND, REPOSITORY, TERRA,
-                             Live6Budget, Live6Continuation, Live6FinalLot,
+from terra_live_plan import (API, ARCHIVE_SHA, CAP, FINAL_LOT, FINAL_RESEARCH_RESERVE, FINAL_RESERVE, FINAL_TAG,
+                             LUNA, PRIOR_SPEND, REPOSITORY, TERRA, Live6Budget, Live6Continuation, Live6FinalLot,
+                             Live6FinalResearch,
                              approved_environment, continuation_checkpoint, main, paid_checkpoint, preflight,
                              sealed_photos, validate)
 from test_blind_live_pilot import RECOGNITION, response
@@ -23,6 +24,61 @@ from visual_protocol import VISUAL_TEXT
 
 
 class TerraLive6Tests(unittest.TestCase):
+    def test_final_research_reuses_real_archive_and_compacts_only_the_unpaid_stage(self):
+        sends, lengths = [], []
+        research = RESEARCH.replace('Fixture display stand', 'Handheld game console')
+        bind = Live6FinalResearch.bind
+
+        def measure(budget, lot, original):
+            payload = bind(budget, lot, original)
+            if original.get('tools'):
+                before, after = (request['input'][0]['content'] for request in (original, payload))
+                self.assertEqual(before[1:], after[1:])
+                self.assertIn('a different authority or an unused clue', after[0]['text'])
+                self.assertIn('PCH-1101', after[0]['text'])
+                lengths.append((len(before[0]['text']), len(after[0]['text'])))
+            return payload
+
+        def transport(session, method, url, **kwargs):
+            self.assertFalse(kwargs['allow_redirects'])
+            self.assertEqual(method, 'POST')
+            sends.append(url)
+            if url == API + '/responses/input_tokens':
+                self.assertIn('tools', kwargs['json'])
+                return response({'input_tokens': 8000})
+            self.assertEqual(url, API + '/responses')
+            self.assertIn('tools', kwargs['json'])
+            return response(self.provider(kwargs['json'], research, searches=1))
+
+        with (TemporaryDirectory() as temporary, patch.dict('sys.modules', {'app': m}),
+              patch.object(m, 'OPENAI_API_KEY', 'fixture-only'), patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
+              patch.object(Live6FinalResearch, 'bind', measure),
+              patch.object(requests.Session, 'request', autospec=True, side_effect=transport)):
+            root = Path(temporary)
+            photos = sealed_photos(root)
+            output = root / 'results'
+            budget = Live6FinalResearch(output, 'a' * 40)
+            run_lots(budget, {FINAL_LOT: photos[FINAL_LOT]}, output)
+            self.assertEqual(sends, [API + '/responses/input_tokens', API + '/responses'])
+            self.assertEqual(len(lengths), 1)
+            self.assertGreater(lengths[0][0] - lengths[0][1], 2500)
+            ledger = json.loads(budget.path.read_text())
+            self.assertEqual(ledger['previous_spend_usd'], '0.296265')
+            self.assertEqual(ledger['max_additional_usd'], str(FINAL_RESEARCH_RESERVE))
+            self.assertTrue(ledger['attempts'][0]['reused'])
+            self.assertEqual(ledger['attempts'][0]['metered_usd'], '0.011044')
+            self.assertEqual(ledger['status'], 'AWAIT_INDEPENDENT_REVIEW')
+            self.assertEqual(ledger['unsettled_reserve_usd'], '0')
+            card = json.loads((output / f'{FINAL_LOT}-card.json').read_text())
+            self.assertTrue(card['review_card']['hold_reopened'])
+            draft = card['draft']
+            self.assertEqual(draft['item_specifics']['Model'], 'PCH-1101')
+            self.assertIn('PCH-1101', draft['title'])
+            self.assertIsNone(draft['market_valuation']['price'])
+            self.assertEqual(draft['shipping_status'], 'NEEDS_VERIFIED_MEASUREMENTS')
+            self.assertEqual(draft['compliance_review']['status'], 'REVIEW')
+            self.assertFalse(card['admitted'])
+
     def test_final_lot_runs_from_preflight_to_hold_with_only_two_generation_requests(self):
         visual = deepcopy(VISUAL)
         visual['photos'].append(visual['photos'][0] | {'photo': 2})

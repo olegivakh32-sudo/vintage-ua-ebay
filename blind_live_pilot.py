@@ -165,7 +165,7 @@ def read_paid_checkpoint(path):
     return raw | {'previous_usd': previous}
 
 
-def compact_research(original, catalogue=None):
+def compact_research(original, catalogue=None, *, source_first=False):
     content = deepcopy(original[0]['content'])
     if catalogue:
         fields = catalogue['fields']
@@ -174,6 +174,22 @@ def compact_research(original, catalogue=None):
                    "Research only missing market comparables, price and eBay category. The museum record is "
                    "identity evidence, not a sale or a packaged shipping measurement.")
         content = content[:1]
+    elif source_first:
+        # Keep the numbered photographs and their literal evidence. The search
+        # and eBay/market objects below replace the duplicated full instructions.
+        context = content[0]['text'].split('\nDo the work in this order:\n', 1)[0]
+        context = context.split('\nA type label alone cannot identify a unique specimen.', 1)[0]
+        context += '''
+Search the exact photographed code and the maker or institution first. For unmarked objects use
+two distinct visible clues (construction, function, motif layout or attachment) in the same query.
+Open the maker's manual or original collection record. A similar title, material or shape does not
+identify a specimen. If no exact record was inspected, use the remaining call for a native catalogue
+index, a different authority or an unused clue and rival function. Do not reuse the identifier of a
+rejected lookalike or constrain the fresh query by its inferred material or date. If the exact source
+was inspected, use the remaining call for independent corroboration, then qualifying sales. Keep
+nominal specifications and configurations separate from seller measurements.
+If the sale unit is unclear, bind each claim to its subject's frames and leave pricing and comparables empty.
+'''
     else:
         context = content[0]['text'].split('\nDo the work in this order:\n', 1)[0]
         context += '\n' + RESEARCH_QUERY_GUIDANCE + ' Use at most 8 identity claims and 2 short sources per claim.'

@@ -13,7 +13,7 @@ from zipfile import ZipFile
 import requests
 
 from acceptance_stage import sha
-from blind_live_pilot import API, SEARCH_TOKENS, SHORT_THRESHOLD, WEB_PRICE, model_metadata
+from blind_live_pilot import API, SEARCH_TOKENS, SHORT_THRESHOLD, WEB_PRICE, compact_research, model_metadata
 from ebay_sandbox_probe import production_taxonomy, production_taxonomy_token
 from multiview_acceptance import ARTIFACTS, blind_inputs
 from recognition_research import DETAILS_RESEARCH_PREFIX
@@ -29,6 +29,7 @@ PHOTO_COUNTS = {f'TL-{lot}': 1 if lot <= 404 else 2 for lot in range(401, 407)}
 TAG = 'refs/tags/p094-lotnexo-live6'
 CONTINUATION_TAG = TAG + '-continuation'
 FINAL_TAG = TAG + '-tl406'
+FINAL_RESEARCH_TAG = FINAL_TAG + '-research'
 PRIOR_RUN = 46138015708
 PRIOR_REVISION = '0bdd73e3d94a0d79886a0cf3435aeb2f5f4cedda'
 PRIOR_ARCHIVE = ARTIFACTS / f'lotnexo-live6-{PRIOR_RUN}-evidence.zip'
@@ -41,6 +42,11 @@ CONTINUATION_ARCHIVE = ARTIFACTS / f'lotnexo-live6-{CONTINUATION_RUN}-evidence.z
 CONTINUATION_SHA = '73cebc776e509cab31f2bd8ca99de193d2b4c4e0fcd81a7ffee4c019fdd162a6'
 CONTINUATION_SPEND = Decimal('0.285221')
 FINAL_LOT = 'TL-406'
+FINAL_PHOTO_RUN = 46174707281
+FINAL_PHOTO_REVISION = 'fe572bc27b354975a33302bd72031aded5b9a064'
+FINAL_PHOTO_ARCHIVE = ARTIFACTS / f'lotnexo-live6-{FINAL_PHOTO_RUN}-evidence.zip'
+FINAL_PHOTO_SHA = 'df2273d27984ec2a1c0ba09868c6fc5583309378188160bcb216dbf91547fe5c'
+FINAL_PHOTO_SPEND = Decimal('0.011044')
 REPOSITORY = 'olegivakh32-sudo/vintage-ua-ebay'
 TERRA = 'gpt-6.1-terra'
 LUNA = 'gpt-6-luna'
@@ -102,6 +108,7 @@ def quote():
 
 CAP = Decimal(quote()['max_run_usd'])
 FINAL_RESERVE = sum(Decimal(step['reserve_per_request_usd']) for step in quote()['steps'].values())
+FINAL_RESEARCH_RESERVE = FINAL_RESERVE - Decimal(quote()['steps']['photos']['reserve_per_request_usd'])
 
 
 def paid_checkpoint(path=PRIOR_ARCHIVE):
@@ -145,6 +152,32 @@ def continuation_checkpoint(path=CONTINUATION_ARCHIVE):
     return {'previous_run': CONTINUATION_RUN, 'paid_archive_sha256': CONTINUATION_SHA,
             'previous_spend_usd': str(spend), 'max_additional_usd': str(FINAL_RESERVE),
             'new_lots': [FINAL_LOT]}
+
+
+def final_photo_checkpoint(path=FINAL_PHOTO_ARCHIVE):
+    continuation_checkpoint()
+    if sha(path) != FINAL_PHOTO_SHA:
+        raise StopRun('FINAL_PHOTO_ARCHIVE_CHECKSUM_MISMATCH')
+    with ZipFile(path) as archive:
+        ledger = json.loads(archive.read('results/run.json'))
+        card = json.loads(archive.read(f'results/{FINAL_LOT}-card.json'))
+        saved = json.loads(archive.read(f'results/{FINAL_LOT}-photos-response.json'))
+    attempts = ledger['attempts']
+    if (ledger['algorithm_revision'] != FINAL_PHOTO_REVISION or ledger['blind_sha256'] != ARCHIVE_SHA
+            or ledger['paid_archive_sha256'] != CONTINUATION_SHA or ledger['status'] != 'STOPPED'
+            or ledger['reason'] != 'TOKEN_COUNT_OUTSIDE_APPROVAL' or Decimal(ledger['unsettled_reserve_usd']) != 0
+            or len(attempts) != 1 or attempts[0]['lot'] != FINAL_LOT or attempts[0]['step'] != 'photos'
+            or attempts[0]['status'] != 'COMPLETE' or attempts[0]['http_status'] != 200
+            or Decimal(attempts[0]['metered_usd']) != FINAL_PHOTO_SPEND
+            or ledger['free_input_count'].get('step') != 'research'
+            or card['review_card']['draft_status'] != 'NO_DRAFT' or saved['status'] != 'completed'):
+        raise StopRun('FINAL_PHOTO_CHECKPOINT_INVALID')
+    return attempts[0], saved, {
+        'previous_run': FINAL_PHOTO_RUN, 'paid_archive_sha256': FINAL_PHOTO_SHA,
+        'prior_five_archive_sha256': CONTINUATION_SHA,
+        'previous_spend_usd': str(CONTINUATION_SPEND + FINAL_PHOTO_SPEND),
+        'max_additional_usd': str(FINAL_RESEARCH_RESERVE), 'new_lots': [FINAL_LOT],
+    }
 
 
 def sealed_photos(root):
@@ -257,8 +290,10 @@ class Live6Budget(StageBudget):
         if (count.get('lot') != lot or count.get('step') != step or type(size) is not int or not 0 < size <= base):
             return {'stop': 'TOKEN_COUNT_OUTSIDE_APPROVAL'}
         reserve = cost(model, billable_input(size, output, searches), output, searches)
-        spent = sum(Decimal(row.get('metered_usd', '0')) for row in self.attempts)
-        if spent + reserve > self.new_spend_limit or self.historical_spend + spent + reserve > self.cap:
+        fresh = sum(Decimal(row.get('metered_usd', '0')) for row in self.attempts if not row.get('reused'))
+        carried = sum(Decimal(row.get('metered_usd', '0')) for row in self.attempts if row.get('reused'))
+        if (fresh + reserve > self.new_spend_limit
+                or self.historical_spend + carried + fresh + reserve > self.cap):
             return {'stop': 'APPROVED_BUDGET_EXCEEDED'}
         return {'next': {'reserve_usd': str(reserve)}}
 
@@ -313,19 +348,12 @@ class Live6Budget(StageBudget):
         return None if isinstance(claims, list) else 'INVALID_RESEARCH_SCHEMA'
 
 
-class Live6Continuation(Live6Budget):
-    def __init__(self, destination, revision, taxonomy_token=None):
-        self.paid_attempt, self.saved_photo_reply = paid_checkpoint()
-        super().__init__(destination, revision, taxonomy_token)
-        self.state.update(previous_run=PRIOR_RUN, previous_spend_usd=str(PRIOR_SPEND),
-                          max_additional_usd=str(CAP - PRIOR_SPEND))
-        self.save()
-
+class Live6PhotoReplay(Live6Budget):
     def send(self, request, session, kwargs):
         if self.status != 'RUNNING' or not self.pending:
             return super().send(request, session, kwargs)
         lot, step, payload = self.pending
-        if (lot, step) != PAID_STEP:
+        if (lot, step) != (self.paid_attempt['lot'], 'photos'):
             if not self.attempts or self.attempts[0].get('reused') is not True:
                 self.stop('PAID_PHOTO_MUST_BE_RESTORED_FIRST')
             return super().send(request, session, kwargs)
@@ -337,17 +365,29 @@ class Live6Continuation(Live6Budget):
         usage = self.metered_usage(self.saved_photo_reply, step, payload, count)
         reply_file = self.paid_attempt['response_file']
         request_digest = sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-        if (Decimal(usage['metered_usd']) != PRIOR_SPEND or request_digest != self.paid_attempt['request_sha256']
+        if (Decimal(usage['metered_usd']) != self.replayed_cost or request_digest != self.paid_attempt['request_sha256']
                 or self.check_response(self.saved_photo_reply, step, {'lot': lot, **usage})):
             self.stop('PAID_PHOTO_REPLAY_MISMATCH')
         durable_report(self.path.parent / reply_file, self.saved_photo_reply)
         self.attempts.append(self.paid_attempt | usage | {'status': 'COMPLETE', 'reused': True,
-                                                        'service_tier': 'default', 'source_run': PRIOR_RUN})
+                                                        'service_tier': 'default', 'source_run': self.source_run})
         self.save()
         restored = requests.Response()
         restored.status_code = 200
         restored._content = json.dumps(self.saved_photo_reply).encode()
         return restored
+
+
+class Live6Continuation(Live6PhotoReplay):
+    replayed_cost = PRIOR_SPEND
+    source_run = PRIOR_RUN
+
+    def __init__(self, destination, revision, taxonomy_token=None):
+        self.paid_attempt, self.saved_photo_reply = paid_checkpoint()
+        super().__init__(destination, revision, taxonomy_token)
+        self.state.update(previous_run=PRIOR_RUN, previous_spend_usd=str(PRIOR_SPEND),
+                          max_additional_usd=str(CAP - PRIOR_SPEND))
+        self.save()
 
 
 class Live6FinalLot(Live6Budget):
@@ -362,10 +402,30 @@ class Live6FinalLot(Live6Budget):
         self.save()
 
 
+class Live6FinalResearch(Live6PhotoReplay):
+    cohort = Live6FinalLot.cohort
+    historical_spend = CONTINUATION_SPEND
+    new_spend_limit = FINAL_RESEARCH_RESERVE
+    replayed_cost = FINAL_PHOTO_SPEND
+    source_run = FINAL_PHOTO_RUN
+
+    def __init__(self, destination, revision, taxonomy_token=None):
+        self.paid_attempt, self.saved_photo_reply, checkpoint = final_photo_checkpoint()
+        super().__init__(destination, revision, taxonomy_token)
+        self.state.update(checkpoint)
+        self.save()
+
+    def bind(self, lot, original):
+        content = original['input'][0]['content']
+        if original.get('tools') and content[0]['text'].startswith('P026 COMBINED RESEARCH'):
+            original = original | {'input': compact_research(original['input'], source_first=True)}
+        return super().bind(lot, original)
+
+
 def approved_environment(*, execute):
     revision = os.environ.get('GITHUB_SHA', '')
     if (os.environ.get('GITHUB_REPOSITORY') != REPOSITORY
-            or os.environ.get('GITHUB_REF') not in {TAG, CONTINUATION_TAG, FINAL_TAG}
+            or os.environ.get('GITHUB_REF') not in {TAG, CONTINUATION_TAG, FINAL_TAG, FINAL_RESEARCH_TAG}
             or os.environ.get('GITHUB_RUN_ATTEMPT') != '1' or not re.fullmatch(r'[a-f0-9]{40}', revision)
             or os.environ.get('ENABLE_LIVE_PUBLISH') != '0' or os.environ.get('ALLOW_PAID_AI') != '0'
             or os.environ.get('LOTNEXO_LIVE6_APPROVED_USD') != str(CAP) or date.today() > RATES_EXPIRE
@@ -385,6 +445,8 @@ def preflight(secret, output, revision):
                       previous_spend_usd=str(PRIOR_SPEND), max_additional_usd=str(CAP - PRIOR_SPEND))
     elif os.environ.get('GITHUB_REF') == FINAL_TAG:
         report.update(continuation_checkpoint())
+    elif os.environ.get('GITHUB_REF') == FINAL_RESEARCH_TAG:
+        report.update(final_photo_checkpoint()[2])
     try:
         available = model_metadata(secret, tuple(RATES))
         report['models'] = available
@@ -428,13 +490,13 @@ def main():
     revision, secret = approved_environment(execute=bool(args.execute))
     ref = os.environ.get('GITHUB_REF')
     continuation = ref == CONTINUATION_TAG
-    final_lot = ref == FINAL_TAG
+    final_lot = ref in {FINAL_TAG, FINAL_RESEARCH_TAG}
     with TemporaryDirectory() as root:
         lots = sealed_photos(Path(root))
         if continuation:
             paid_checkpoint()
         if final_lot:
-            checkpoint = continuation_checkpoint()
+            checkpoint = final_photo_checkpoint()[2] if ref == FINAL_RESEARCH_TAG else continuation_checkpoint()
             lots = {FINAL_LOT: lots[FINAL_LOT]}
         if args.preflight:
             preflight(secret, args.preflight, revision)
@@ -457,7 +519,8 @@ def main():
         import app
 
         app.OPENAI_API_KEY = secret
-        budget_class = {CONTINUATION_TAG: Live6Continuation, FINAL_TAG: Live6FinalLot}.get(ref, Live6Budget)
+        budget_class = {CONTINUATION_TAG: Live6Continuation, FINAL_TAG: Live6FinalLot,
+                        FINAL_RESEARCH_TAG: Live6FinalResearch}.get(ref, Live6Budget)
         run_lots(budget_class(args.execute, revision, taxonomy_token), lots, args.execute)
     return 0
 

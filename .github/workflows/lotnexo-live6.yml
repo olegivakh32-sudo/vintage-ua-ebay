@@ -2,7 +2,7 @@ name: LOTNEXO Live 6
 
 on:
   push:
-    tags: [p094-lotnexo-live6, p094-lotnexo-live6-continuation, p094-lotnexo-live6-tl406]
+    tags: [p094-lotnexo-live6, p094-lotnexo-live6-continuation, p094-lotnexo-live6-tl406, p094-lotnexo-live6-tl406-research]
 
 concurrency:
   group: lotnexo-live6
@@ -14,7 +14,8 @@ jobs:
       github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
       (github.ref == 'refs/tags/p094-lotnexo-live6' ||
        github.ref == 'refs/tags/p094-lotnexo-live6-continuation' ||
-       github.ref == 'refs/tags/p094-lotnexo-live6-tl406') &&
+       github.ref == 'refs/tags/p094-lotnexo-live6-tl406' ||
+       github.ref == 'refs/tags/p094-lotnexo-live6-tl406-research') &&
       github.event.created && !github.event.deleted && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -41,13 +42,19 @@ jobs:
           case "$GITHUB_REF" in
             refs/tags/p094-lotnexo-live6-continuation)
               checkpoint=test_artifacts/recognition/lotnexo-live6-46138015708-evidence.zip ;;
-            refs/tags/p094-lotnexo-live6-tl406)
+            refs/tags/p094-lotnexo-live6-tl406|refs/tags/p094-lotnexo-live6-tl406-research)
               checkpoint=test_artifacts/recognition/lotnexo-live6-46144438332-evidence.zip ;;
           esac
           if [[ -n "${checkpoint:-}" ]]; then
             git show "$GITHUB_SHA:$checkpoint" > "$pilot/paid.zip"
             install -D -m 600 "$pilot/paid.zip" "$pilot/runtime/$checkpoint"
             expected=2
+          fi
+          if [[ "$GITHUB_REF" == 'refs/tags/p094-lotnexo-live6-tl406-research' ]]; then
+            final_photo=test_artifacts/recognition/lotnexo-live6-46174707281-evidence.zip
+            git show "$GITHUB_SHA:$final_photo" > "$pilot/final-photo.zip"
+            install -D -m 600 "$pilot/final-photo.zip" "$pilot/runtime/$final_photo"
+            expected=3
           fi
           test "$(find "$pilot/runtime/test_artifacts" -type f | wc -l)" -eq "$expected"
           python3 -m venv "$pilot/.venv"
@@ -74,6 +81,9 @@ jobs:
           elif [[ "$GITHUB_REF" == 'refs/tags/p094-lotnexo-live6-tl406' ]]; then
             source_sha=$(timeout 25s gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/p094-lotnexo-live6-continuation-reserved" --jq '.object.sha')
             test "$source_sha" = '36e7fbd171bf5ac27af5e40e401dae697397da86'
+          elif [[ "$GITHUB_REF" == 'refs/tags/p094-lotnexo-live6-tl406-research' ]]; then
+            source_sha=$(timeout 25s gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/p094-lotnexo-live6-tl406-reserved" --jq '.object.sha')
+            test "$source_sha" = 'fe572bc27b354975a33302bd72031aded5b9a064'
           fi
           timeout 25s gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
             -f ref="${GITHUB_REF}-reserved" -f sha="$GITHUB_SHA" >/dev/null
