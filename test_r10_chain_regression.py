@@ -10,6 +10,7 @@ from listing_review import export_review, hold_seo_preview
 from museum_photo_evidence import museum_claims
 from product_evidence import build_product_evidence
 from repair10_acceptance import Repair10Budget
+from repair10_review import stored_fields
 from terra_live_plan import API
 from test_blind_live_pilot import response
 from test_holdout10_acceptance import send
@@ -51,6 +52,8 @@ class R10ChainRegressionTests(unittest.TestCase):
         with ZipFile(R10_EVIDENCE) as source:
             rows = [json.loads(source.read(name)) for name in source.namelist()
                     if name.endswith('-photos-response.json')]
+            archived = json.loads(source.read('results/R10-10-card.json'))
+        self.assertEqual(stored_fields(archived)['material'], 'Ceramic')
         interrupted = [row for row in rows if row['status'] == 'incomplete']
         self.assertEqual(len(interrupted), 3)
         for row in interrupted:

@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from acceptance_stage import sha
 from holdout10_review import stage_components
-from listing_review import DIRECT, DOCUMENTED, display_material, evidence_value
+from listing_review import DIRECT, DOCUMENTED, evidence_value
 from multiview_review import FIELDS, grade, reported_fields, review_run
 from repair10_acceptance import (
     ALGORITHM, ARCHIVE, ARTIFACTS, CAP, PHOTO_COUNTS, PLAN, REFERENCE_SHA, STAGE, read_frozen_plan,
@@ -48,7 +48,11 @@ def stored_fields(card):
     facts = {field: evidence_value(evidence, field, DIRECT | DOCUMENTED)
              for field in ('brand', 'model', 'period')}
     facts['model'] = (export.get('model_marking') or {}).get('code') or facts['model']
-    return reported_fields(facts | {'identity': export.get('type'), 'material': display_material(evidence),
+    material = ((export.get('attributes') or {}).get('material', {}).get('value')
+                or (draft.get('item_specifics') or {}).get('Material')
+                or evidence_value(evidence, 'material', DIRECT)
+                or evidence_value(evidence, 'material', DOCUMENTED))
+    return reported_fields(facts | {'identity': export.get('type'), 'material': material,
                                    'product_export': export}, {})
 
 
