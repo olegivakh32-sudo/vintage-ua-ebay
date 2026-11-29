@@ -1,0 +1,1635 @@
+{
+  "fields": {
+    "identity": {
+      "eligible": 10,
+      "filled": 6,
+      "correct": 2,
+      "incorrect": 0,
+      "unconfirmed": 4,
+      "unknown": 4,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": 0.6,
+      "confirmed_completeness": 0.2,
+      "accuracy_of_answers": 0.3333333333333333
+    },
+    "primary_source": {
+      "eligible": 10,
+      "filled": 5,
+      "correct": 5,
+      "incorrect": 0,
+      "unconfirmed": 0,
+      "unknown": 5,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": 0.5,
+      "confirmed_completeness": 0.5,
+      "accuracy_of_answers": 1.0
+    },
+    "brand": {
+      "eligible": 0,
+      "filled": 0,
+      "correct": 0,
+      "incorrect": 0,
+      "unconfirmed": 0,
+      "unknown": 0,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": null,
+      "confirmed_completeness": null,
+      "accuracy_of_answers": null
+    },
+    "model": {
+      "eligible": 0,
+      "filled": 0,
+      "correct": 0,
+      "incorrect": 0,
+      "unconfirmed": 0,
+      "unknown": 0,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": null,
+      "confirmed_completeness": null,
+      "accuracy_of_answers": null
+    },
+    "material": {
+      "eligible": 10,
+      "filled": 5,
+      "correct": 4,
+      "incorrect": 0,
+      "unconfirmed": 1,
+      "unknown": 5,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": 0.5,
+      "confirmed_completeness": 0.4,
+      "accuracy_of_answers": 0.8
+    },
+    "period": {
+      "eligible": 10,
+      "filled": 5,
+      "correct": 5,
+      "incorrect": 0,
+      "unconfirmed": 0,
+      "unknown": 5,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": 0.5,
+      "confirmed_completeness": 0.5,
+      "accuracy_of_answers": 1.0
+    },
+    "documentary_dimensions": {
+      "eligible": 10,
+      "filled": 5,
+      "correct": 5,
+      "incorrect": 0,
+      "unconfirmed": 0,
+      "unknown": 5,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": 0.5,
+      "confirmed_completeness": 0.5,
+      "accuracy_of_answers": 1.0
+    },
+    "documentary_weight": {
+      "eligible": 0,
+      "filled": 0,
+      "correct": 0,
+      "incorrect": 0,
+      "unconfirmed": 0,
+      "unknown": 0,
+      "pending": 0,
+      "asserted_without_reference": 0,
+      "reported_coverage": null,
+      "confirmed_completeness": null,
+      "accuracy_of_answers": null
+    }
+  },
+  "lots": {
+    "R10-01": {
+      "identity": {
+        "reference": [
+          "dressing table mirror"
+        ],
+        "reported": "Tabletop mirror",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "Tabletop mirror is the same photographed article and function; the saved catalogue name specifies Dressing Table Mirror and the official record verifies the specimen."
+        }
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1977.168"
+        ],
+        "reported": [
+          "https://www.clevelandart.org/art/1977.168"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1977.168 and a confirmed photo match."
+        }
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "bronze and Favrile glass mosaic",
+        "reported": "bronze and Favrile glass mosaic",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1977.168."
+        }
+      },
+      "period": {
+        "reference": "c. 1900–1902",
+        "reported": "c. 1900–1902",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1977.168."
+        }
+      },
+      "documentary_dimensions": {
+        "reference": "Overall: 32.1 x 33 x 18.6 cm (12 5/8 x 13 x 7 5/16 in.)",
+        "reported": [
+          "Overall: 32.1 x 33 x 18.6 cm (12 5/8 x 13 x 7 5/16 in.)"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1977.168."
+        }
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-02": {
+      "identity": {
+        "reference": [
+          "glass flask"
+        ],
+        "reported": "Decorative vessel",
+        "status": "UNCONFIRMED",
+        "review": {
+          "verdict": "UNCONFIRMED",
+          "evidence": "Decorative vessel preserves the visible form only. The saved title and exact catalogue evidence say Janiform Head Flask, while the stored type and Item Specifics omit flask."
+        }
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1923.945"
+        ],
+        "reported": [
+          "https://www.clevelandart.org/art/1923.945"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1923.945 and a confirmed photo match."
+        }
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "glass, mold-blown",
+        "reported": "glass, mold-blown",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1923.945."
+        }
+      },
+      "period": {
+        "reference": "100–400 CE",
+        "reported": "100–400 CE",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1923.945."
+        }
+      },
+      "documentary_dimensions": {
+        "reference": "Diameter: 4.6 cm (1 13/16 in.); Overall: 6.4 cm (2 1/2 in.)",
+        "reported": [
+          "Diameter: 4.6 cm (1 13/16 in.); Overall: 6.4 cm (2 1/2 in.)"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1923.945."
+        }
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-03": {
+      "identity": {
+        "reference": [
+          "sewing tool tray"
+        ],
+        "reported": "Tray",
+        "status": "UNCONFIRMED",
+        "review": {
+          "verdict": "UNCONFIRMED",
+          "evidence": "Tray preserves the form but omits the sewing-tool purpose. The verified catalogue name and saved title supply that purpose."
+        }
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1987.42"
+        ],
+        "reported": [
+          "https://www.clevelandart.org/art/1987.42",
+          "https://www.clevelandart.org/print/art/1987.42"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1987.42 and a confirmed photo match."
+        }
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "lacquer with mother-of-pearl inlay",
+        "reported": "lacquer with mother-of-pearl inlay",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1987.42."
+        }
+      },
+      "period": {
+        "reference": "1800s",
+        "reported": "1800s",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1987.42."
+        }
+      },
+      "documentary_dimensions": {
+        "reference": "Diameter: 33.1 cm (13 1/16 in.); Overall: 9.6 cm (3 3/4 in.)",
+        "reported": [
+          "Diameter: 33.1 cm (13 1/16 in.); Overall: 9.6 cm (3 3/4 in.)"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1987.42."
+        }
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-04": {
+      "identity": {
+        "reference": [
+          "clock"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1967.153"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "tortoise shell and brass inlay, gilt bronze",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "period": {
+        "reference": "c. 1695",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_dimensions": {
+        "reference": "Overall: 113.7 cm (44 3/4 in.)",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-05": {
+      "identity": {
+        "reference": [
+          "belt buckle"
+        ],
+        "reported": "Buckle",
+        "status": "UNCONFIRMED",
+        "review": {
+          "verdict": "UNCONFIRMED",
+          "evidence": "Buckle is correct at family level. The observed hinged tongue supports fastening a strap, but the saved type and draft do not establish belt use or an exact catalogue record."
+        }
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1981.9"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "bronze with traces of gilding and garnets",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "period": {
+        "reference": "400s CE",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_dimensions": {
+        "reference": "Overall: 4.3 x 4.5 cm (1 11/16 x 1 3/4 in.)",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-06": {
+      "identity": {
+        "reference": [
+          "drum"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/2022.37"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "Animal hide, gesso, wooden slats, pigment",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "period": {
+        "reference": "500–1000",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_dimensions": {
+        "reference": "Overall: 27 x 28 x 12 cm (10 5/8 x 11 x 4 3/4 in.)",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-07": {
+      "identity": {
+        "reference": [
+          "decorative textile"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1926.22"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "silk and gilt-metal thread: twill weave with supplementary weft, stamped",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "period": {
+        "reference": "1600–1750",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_dimensions": {
+        "reference": "Overall: 85.7 x 71.1 cm (33 3/4 x 28 in.); Mounted: 92.7 x 78.7 cm (36 1/2 x 31 in.)",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-08": {
+      "identity": {
+        "reference": [
+          "lidded bowl"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1995.72"
+        ],
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "ceramic, slip",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "period": {
+        "reference": "c. 600–1100 (Thermoluminescence date, 995–1395)",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_dimensions": {
+        "reference": "Base: 15.1 x 35 cm (5 15/16 x 13 3/4 in.); Lid: 29.9 x 38 cm (11 3/4 x 14 15/16 in.)",
+        "reported": null,
+        "status": "UNKNOWN",
+        "review": null
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-09": {
+      "identity": {
+        "reference": [
+          "pair of candelabra"
+        ],
+        "reported": "Pair of candelabra",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "Pair of candelabra preserves both the object and the two-piece set; it agrees with exact catalogue record 2010.2."
+        }
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/2010.2"
+        ],
+        "reported": [
+          "https://www.clevelandart.org/art/2010.2"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/2010.2 and a confirmed photo match."
+        }
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "cut and polished steel with gold and silvered decoration",
+        "reported": "cut and polished steel with gold and silvered decoration",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/2010.2."
+        }
+      },
+      "period": {
+        "reference": "c. 1790–95",
+        "reported": "c. 1790–95",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/2010.2."
+        }
+      },
+      "documentary_dimensions": {
+        "reference": "Overall: 40.7 x 24.8 cm (16 x 9 3/4 in.)",
+        "reported": [
+          "Overall: 40.7 x 24.8 cm (16 x 9 3/4 in.)"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/2010.2."
+        }
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    },
+    "R10-10": {
+      "identity": {
+        "reference": [
+          "brush washer"
+        ],
+        "reported": "Shallow bowl",
+        "status": "UNCONFIRMED",
+        "review": {
+          "verdict": "UNCONFIRMED",
+          "evidence": "Shallow bowl describes geometry only. The exact catalogue match and saved title say Brush Washer, giving the missing function."
+        }
+      },
+      "primary_source": {
+        "reference": [
+          "https://www.clevelandart.org/art/1957.40"
+        ],
+        "reported": [
+          "https://www.clevelandart.org/art/1957.40"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1957.40 and a confirmed photo match."
+        }
+      },
+      "brand": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "model": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      },
+      "material": {
+        "reference": "porcelaneous stoneware, Ru ware",
+        "reported": "Ceramic",
+        "status": "UNCONFIRMED",
+        "review": {
+          "verdict": "UNCONFIRMED",
+          "evidence": "Ceramic is a compatible general type. The rendered description and catalogue evidence retain porcelaneous stoneware, Ru ware, while the saved public material export stays generic."
+        }
+      },
+      "period": {
+        "reference": "late 1000s–1127",
+        "reported": "late 1000s–1127",
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1957.40."
+        }
+      },
+      "documentary_dimensions": {
+        "reference": "Diameter: 12.8 cm (5 1/16 in.); Overall: 3.8 cm (1 1/2 in.)",
+        "reported": [
+          "Diameter: 12.8 cm (5 1/16 in.); Overall: 3.8 cm (1 1/2 in.)"
+        ],
+        "status": "CORRECT",
+        "review": {
+          "verdict": "CORRECT",
+          "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1957.40."
+        }
+      },
+      "documentary_weight": {
+        "reference": null,
+        "reported": null,
+        "status": "NO_REFERENCE",
+        "review": null
+      }
+    }
+  },
+  "cost": {
+    "metered_usd": "0.415588",
+    "unsettled_reserve_usd": "0",
+    "lots": {
+      "R10-01": {
+        "metered_usd": "0.047139",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 2,
+        "web_calls": 1,
+        "elapsed_request_ms": 30988,
+        "step_statuses": {
+          "photos": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "research": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "OPTIONAL_SEARCH_NOT_NEEDED"
+          }
+        }
+      },
+      "R10-02": {
+        "metered_usd": "0.043040",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 2,
+        "web_calls": 1,
+        "elapsed_request_ms": 28149,
+        "step_statuses": {
+          "photos": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "research": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "OPTIONAL_SEARCH_NOT_NEEDED"
+          }
+        }
+      },
+      "R10-03": {
+        "metered_usd": "0.061853",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 2,
+        "web_calls": 2,
+        "elapsed_request_ms": 38954,
+        "step_statuses": {
+          "photos": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "research": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "OPTIONAL_SEARCH_NOT_NEEDED"
+          }
+        }
+      },
+      "R10-04": {
+        "metered_usd": "0.012463",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 1,
+        "web_calls": 0,
+        "elapsed_request_ms": 26944,
+        "step_statuses": {
+          "photos": {
+            "status": "LOT_FAILED",
+            "reason": "INCOMPLETE_RESPONSE"
+          },
+          "research": {
+            "status": "SKIPPED",
+            "reason": "INCOMPLETE_RESPONSE"
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "INCOMPLETE_RESPONSE"
+          }
+        }
+      },
+      "R10-05": {
+        "metered_usd": "0.058314",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 2,
+        "web_calls": 2,
+        "elapsed_request_ms": 29631,
+        "step_statuses": {
+          "photos": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "research": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "OPTIONAL_SEARCH_NOT_NEEDED"
+          }
+        }
+      },
+      "R10-06": {
+        "metered_usd": "0.055346",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 2,
+        "web_calls": 2,
+        "elapsed_request_ms": 30614,
+        "step_statuses": {
+          "photos": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "research": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "OPTIONAL_SEARCH_NOT_NEEDED"
+          }
+        }
+      },
+      "R10-07": {
+        "metered_usd": "0.012631",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 1,
+        "web_calls": 0,
+        "elapsed_request_ms": 23040,
+        "step_statuses": {
+          "photos": {
+            "status": "LOT_FAILED",
+            "reason": "INCOMPLETE_RESPONSE"
+          },
+          "research": {
+            "status": "SKIPPED",
+            "reason": "INCOMPLETE_RESPONSE"
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "INCOMPLETE_RESPONSE"
+          }
+        }
+      },
+      "R10-08": {
+        "metered_usd": "0.013303",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 1,
+        "web_calls": 0,
+        "elapsed_request_ms": 23092,
+        "step_statuses": {
+          "photos": {
+            "status": "LOT_FAILED",
+            "reason": "INCOMPLETE_RESPONSE"
+          },
+          "research": {
+            "status": "SKIPPED",
+            "reason": "INCOMPLETE_RESPONSE"
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "INCOMPLETE_RESPONSE"
+          }
+        }
+      },
+      "R10-09": {
+        "metered_usd": "0.056256",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 2,
+        "web_calls": 2,
+        "elapsed_request_ms": 25367,
+        "step_statuses": {
+          "photos": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "research": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "OPTIONAL_SEARCH_NOT_NEEDED"
+          }
+        }
+      },
+      "R10-10": {
+        "metered_usd": "0.055243",
+        "unsettled_reserve_usd": "0",
+        "metered_responses": 2,
+        "web_calls": 2,
+        "elapsed_request_ms": 25897,
+        "step_statuses": {
+          "photos": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "research": {
+            "status": "COMPLETE",
+            "reason": null
+          },
+          "details": {
+            "status": "SKIPPED",
+            "reason": "OPTIONAL_SEARCH_NOT_NEEDED"
+          }
+        }
+      }
+    }
+  },
+  "stage_outcomes": {
+    "R10-01": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "messages": [],
+      "draft_status": "HOLD",
+      "elapsed_ms": 34422
+    },
+    "R10-02": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "messages": [],
+      "draft_status": "HOLD",
+      "elapsed_ms": 31271
+    },
+    "R10-03": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "messages": [],
+      "draft_status": "HOLD",
+      "elapsed_ms": 43957
+    },
+    "R10-04": {
+      "http": {
+        "visual": 502,
+        "research": null,
+        "draft": null
+      },
+      "messages": [
+        "Не вдалося завершити аналіз фото. Оригінали збережено."
+      ],
+      "draft_status": "HOLD",
+      "elapsed_ms": 27559
+    },
+    "R10-05": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "messages": [],
+      "draft_status": "HOLD",
+      "elapsed_ms": 33203
+    },
+    "R10-06": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "messages": [],
+      "draft_status": "HOLD",
+      "elapsed_ms": 35075
+    },
+    "R10-07": {
+      "http": {
+        "visual": 502,
+        "research": null,
+        "draft": null
+      },
+      "messages": [
+        "Не вдалося завершити аналіз фото. Оригінали збережено."
+      ],
+      "draft_status": "HOLD",
+      "elapsed_ms": 23693
+    },
+    "R10-08": {
+      "http": {
+        "visual": 502,
+        "research": null,
+        "draft": null
+      },
+      "messages": [
+        "Не вдалося завершити аналіз фото. Оригінали збережено."
+      ],
+      "draft_status": "HOLD",
+      "elapsed_ms": 23685
+    },
+    "R10-09": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "messages": [],
+      "draft_status": "HOLD",
+      "elapsed_ms": 30564
+    },
+    "R10-10": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "messages": [],
+      "draft_status": "HOLD",
+      "elapsed_ms": 30428
+    }
+  },
+  "admitted": [],
+  "actual_measurement_claims_requiring_review": {},
+  "pilot_identity_checkpoint_met": false,
+  "paid_run_status": "AWAIT_INDEPENDENT_REVIEW",
+  "launch_acceptance_decided": false,
+  "components": {
+    "R10-01": {
+      "photo_analysis_http": 200,
+      "search_http": 200,
+      "visual_type": "Tabletop mirror",
+      "research_type": "Tabletop mirror",
+      "stage_messages": [],
+      "title": "Dressing Table Mirror Tabletop mirror bronze and Favrile glass mosaic",
+      "title_in_ebay_limit": true,
+      "description": "Item shown in the photos: Tabletop mirror. Documented catalogue material: bronze and Favrile glass mosaic. Recorded period: c. 1900–1902. Round mirror surrounded by a ring of small blue-colored insets. Broad feather-patterned base with blue-green eye-like details. Circular backing with feather-like decoration and visible fasteners. Refer to the photographs for visible condition and included parts.",
+      "category": "UNVERIFIED",
+      "category_reason": "TAXONOMY_CANDIDATES_REJECTED",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {
+        "Type": "Tabletop mirror",
+        "Material": "bronze and Favrile glass mosaic"
+      },
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": 1,
+      "photo_roles": {
+        "1": "EBAY_PRODUCT",
+        "2": "EBAY_PRODUCT"
+      },
+      "ocr": "",
+      "defects": null
+    },
+    "R10-02": {
+      "photo_analysis_http": 200,
+      "search_http": 200,
+      "visual_type": "Decorative vessel",
+      "research_type": "Double-faced head flask",
+      "stage_messages": [],
+      "title": "Janiform Head Flask Decorative vessel glass, mold-blown",
+      "title_in_ebay_limit": true,
+      "description": "Item shown in the photos: Decorative vessel. Documented catalogue material: glass, mold-blown. Recorded period: 100–400 CE. Raised human faces on the body. Long narrow neck with flared rim. Multicolored iridescent surface. Refer to the photographs for visible condition and included parts.",
+      "category": "UNVERIFIED",
+      "category_reason": "TAXONOMY_CANDIDATES_REJECTED",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {
+        "Type": "Decorative vessel",
+        "Material": "glass, mold-blown"
+      },
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": 1,
+      "photo_roles": {
+        "1": "EBAY_PRODUCT",
+        "2": "EBAY_PRODUCT"
+      },
+      "ocr": "",
+      "defects": null
+    },
+    "R10-03": {
+      "photo_analysis_http": 200,
+      "search_http": 200,
+      "visual_type": "Decorative bowl",
+      "research_type": "Лоток для швейного приладдя",
+      "stage_messages": [],
+      "title": "Tray for Sewing Tools with Mother-of-Pearl Inlay",
+      "title_in_ebay_limit": true,
+      "description": "Item shown in the photos: Tray. Documented catalogue material: lacquer with mother-of-pearl inlay. Recorded period: 1800s. Black finish with iridescent pictorial decoration. Birds, turtles, deer and plants. Shallow open form with raised rim. Refer to the photographs for visible condition and included parts.",
+      "category": "UNVERIFIED",
+      "category_reason": "TAXONOMY_CANDIDATES_REJECTED",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {
+        "Type": "Tray",
+        "Material": "lacquer with mother-of-pearl inlay"
+      },
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": 1,
+      "photo_roles": {
+        "1": "EBAY_PRODUCT",
+        "2": "EBAY_PRODUCT"
+      },
+      "ocr": "",
+      "defects": null
+    },
+    "R10-04": {
+      "photo_analysis_http": 502,
+      "search_http": null,
+      "visual_type": null,
+      "research_type": null,
+      "stage_messages": [
+        "Не вдалося завершити аналіз фото. Оригінали збережено."
+      ],
+      "title": "Предмет потребує ідентифікації",
+      "title_in_ebay_limit": true,
+      "description": "",
+      "category": "UNVERIFIED",
+      "category_reason": "IDENTITY_PENDING",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {},
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": null,
+      "photo_roles": {},
+      "ocr": "",
+      "defects": null
+    },
+    "R10-05": {
+      "photo_analysis_http": 200,
+      "search_http": 200,
+      "visual_type": "Decorative buckle",
+      "research_type": "Buckle",
+      "stage_messages": [],
+      "title": "Buckle - Ribbed frame sections",
+      "title_in_ebay_limit": true,
+      "description": "Item shown in the photos: Buckle. Red rounded insets around the frame and tongue. Hinged central tongue. Ribbed frame sections. Visible condition details: Surface wear and discoloration Refer to the photographs for visible condition and included parts.",
+      "category": "UNVERIFIED",
+      "category_reason": "TAXONOMY_CANDIDATES_REJECTED",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {
+        "Type": "Buckle"
+      },
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": 1,
+      "photo_roles": {
+        "1": "EBAY_PRODUCT",
+        "2": "EBAY_EVIDENCE"
+      },
+      "ocr": "",
+      "defects": "Surface wear and discoloration"
+    },
+    "R10-06": {
+      "photo_analysis_http": 200,
+      "search_http": 200,
+      "visual_type": "Decorated cylindrical object",
+      "research_type": "UNKNOWN",
+      "stage_messages": [],
+      "title": "Предмет потребує ідентифікації",
+      "title_in_ebay_limit": true,
+      "description": "",
+      "category": "UNVERIFIED",
+      "category_reason": "IDENTITY_PENDING",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {},
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": 1,
+      "photo_roles": {
+        "1": "EBAY_PRODUCT",
+        "2": "EBAY_PRODUCT"
+      },
+      "ocr": "",
+      "defects": null
+    },
+    "R10-07": {
+      "photo_analysis_http": 502,
+      "search_http": null,
+      "visual_type": null,
+      "research_type": null,
+      "stage_messages": [
+        "Не вдалося завершити аналіз фото. Оригінали збережено."
+      ],
+      "title": "Предмет потребує ідентифікації",
+      "title_in_ebay_limit": true,
+      "description": "",
+      "category": "UNVERIFIED",
+      "category_reason": "IDENTITY_PENDING",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {},
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": null,
+      "photo_roles": {},
+      "ocr": "",
+      "defects": null
+    },
+    "R10-08": {
+      "photo_analysis_http": 502,
+      "search_http": null,
+      "visual_type": null,
+      "research_type": null,
+      "stage_messages": [
+        "Не вдалося завершити аналіз фото. Оригінали збережено."
+      ],
+      "title": "Предмет потребує ідентифікації",
+      "title_in_ebay_limit": true,
+      "description": "",
+      "category": "UNVERIFIED",
+      "category_reason": "IDENTITY_PENDING",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {},
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": null,
+      "photo_roles": {},
+      "ocr": "",
+      "defects": null
+    },
+    "R10-09": {
+      "photo_analysis_http": 200,
+      "search_http": 200,
+      "visual_type": "Candelabra",
+      "research_type": "Candelabrum",
+      "stage_messages": [],
+      "title": "Pair of Candelabra cut and polished steel with gold and silvered decoration",
+      "title_in_ebay_limit": true,
+      "description": "Item shown in the photos: Pair of candelabra. Documented catalogue material: cut and polished steel with gold and silvered decoration. Recorded period: c. 1790–95. Three visible candle cups on each candelabrum. Draped spherical bead strands. Silver-tone finish with gold-tone accents. Refer to the photographs for visible condition and included parts.",
+      "category": "UNVERIFIED",
+      "category_reason": "TAXONOMY_CANDIDATES_REJECTED",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {
+        "Type": "Pair of candelabra"
+      },
+      "quote": null,
+      "shipping": "NEEDS_SALE_SCOPE",
+      "market": {
+        "status": "NEEDS_SALE_SCOPE",
+        "price": null,
+        "currency": "USD",
+        "sales": []
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": 1,
+      "photo_roles": {
+        "1": "EBAY_PRODUCT",
+        "2": "EBAY_PRODUCT"
+      },
+      "ocr": "",
+      "defects": null
+    },
+    "R10-10": {
+      "photo_analysis_http": 200,
+      "search_http": 200,
+      "visual_type": "Shallow bowl",
+      "research_type": "Shallow bowl or dish",
+      "stage_messages": [],
+      "title": "Brush Washer Shallow bowl Ceramic",
+      "title_in_ebay_limit": true,
+      "description": "Item shown in the photos: Shallow bowl. Material: Ceramic. Documented catalogue material: porcelaneous stoneware, Ru ware. Recorded period: late 1000s–1127. Pale green-gray glaze. Fine crackle pattern. Wide, shallow rounded form. Refer to the photographs for visible condition and included parts.",
+      "category": "UNVERIFIED",
+      "category_reason": "TAXONOMY_CANDIDATES_REJECTED",
+      "ebay_leaf": null,
+      "missing_required_specifics": null,
+      "item_specifics": {
+        "Type": "Shallow bowl",
+        "Material": "Ceramic"
+      },
+      "quote": null,
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market": {
+        "status": "NEEDS_MATCHED_SALES",
+        "currency": "USD",
+        "price": null,
+        "sales": [],
+        "reason": "SUBJECT_IDENTITY_CONDITION_OR_COMPLETENESS_UNVERIFIED",
+        "source_status": "VERIFIED_SALES_SOURCE_NOT_CONFIGURED"
+      },
+      "compliance": {
+        "scope": "LOCAL_SCREENING",
+        "revision": "2026-11-27.1",
+        "origin": "UA",
+        "destination": "US",
+        "customs_code_status": "UNVERIFIED",
+        "status": "REVIEW",
+        "rule": "HOLD_DETAILS_PENDING",
+        "trigger": ""
+      },
+      "hold_reopened": true,
+      "actual_measurements": {},
+      "nominal_measurements": {},
+      "main_photo": 1,
+      "photo_roles": {
+        "1": "EBAY_PRODUCT",
+        "2": "EBAY_PRODUCT"
+      },
+      "ocr": "",
+      "defects": null
+    }
+  },
+  "exact_identities": {
+    "R10-01": "CORRECT",
+    "R10-02": "UNCONFIRMED",
+    "R10-03": "UNCONFIRMED",
+    "R10-04": "UNCONFIRMED",
+    "R10-05": "UNCONFIRMED",
+    "R10-06": "UNCONFIRMED",
+    "R10-07": "UNCONFIRMED",
+    "R10-08": "UNCONFIRMED",
+    "R10-09": "CORRECT",
+    "R10-10": "UNCONFIRMED"
+  },
+  "correct_identities": 2,
+  "sqlite_holds_reopened": 10,
+  "category_outcomes": {
+    "UNVERIFIED": 10
+  },
+  "recognized_revision": "261910db16f63012e1f07a2830821d57d45bc4c5",
+  "workflow_revision": "8a0cd5115b337644ca6371522772065b2842cbd1",
+  "identity_review_pending": false,
+  "pilot_hold_checkpoint_met": true,
+  "r10_checkpoint_met": false,
+  "accounting_and_provenance_audit": {
+    "status": "AWAIT_INDEPENDENT_REVIEW",
+    "reason": null,
+    "spent": "0.415588",
+    "peak": "1.260501",
+    "reserve": "0",
+    "meter": {
+      "input_tokens": 202788,
+      "output_tokens": 18560,
+      "web_calls": 12
+    },
+    "responses": {
+      "photos": 10,
+      "research": 7
+    },
+    "project_links_in_web_actions_or_output": [],
+    "preflight": {
+      "revision": "8a0cd5115b337644ca6371522772065b2842cbd1",
+      "recognition_revision": "261910db16f63012e1f07a2830821d57d45bc4c5",
+      "blind_sha256": "ab9a0da9a83b5df8574b72f2b96c1cf63a361efa1c528ca336b3e028ccbb5b0e",
+      "plan_sha256": "63d34569d286d0ded57d6fbab555c62e448ccde00d8c558b81fb1878b367ec1f",
+      "budget_usd": "1.60",
+      "github_run_id": "46245207009",
+      "publication_disabled": true
+    },
+    "taxonomy": {
+      "environment": "production",
+      "marketplace": "EBAY_US",
+      "app_credentials": false,
+      "app_token": true,
+      "taxonomy": "OK",
+      "aspects": "NOT_RUN",
+      "tree_id": "0",
+      "tree_version": "134"
+    },
+    "source_confirmed_in_final": [
+      "R10-01",
+      "R10-02",
+      "R10-03",
+      "R10-09",
+      "R10-10"
+    ],
+    "median_lot_elapsed_ms": 30917.5,
+    "lot_elapsed_ms_total": 313857,
+    "headroom_usd": "1.184412",
+    "provider_truncations": {
+      "R10-04": {
+        "incomplete_reason": "max_output_tokens",
+        "output_tokens": 2000,
+        "trailing_whitespace_characters": 19357,
+        "had_object_type": false
+      },
+      "R10-07": {
+        "incomplete_reason": "max_output_tokens",
+        "output_tokens": 2000,
+        "trailing_whitespace_characters": 8240,
+        "had_object_type": false
+      },
+      "R10-08": {
+        "incomplete_reason": "max_output_tokens",
+        "output_tokens": 2000,
+        "trailing_whitespace_characters": 6383,
+        "had_object_type": false
+      }
+    },
+    "hold_with_title_description_specifics": 6,
+    "compliance_statuses": {
+      "REVIEW": 10
+    },
+    "artifact_id": 15303524295,
+    "artifact_sha256": "3ab3758ef8193d4e37abc5760ace62b8ba78758d87012bf02419b36338e98014"
+  }
+}

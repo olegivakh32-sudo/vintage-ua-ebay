@@ -1,0 +1,118 @@
+{
+  "R10-01": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Tabletop mirror is the same photographed article and function; the saved catalogue name specifies Dressing Table Mirror and the official record verifies the specimen."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1977.168 and a confirmed photo match."
+    },
+    "material": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1977.168."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1977.168."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1977.168."
+    }
+  },
+  "R10-02": {
+    "identity": {
+      "verdict": "UNCONFIRMED",
+      "evidence": "Decorative vessel preserves the visible form only. The saved title and exact catalogue evidence say Janiform Head Flask, while the stored type and Item Specifics omit flask."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1923.945 and a confirmed photo match."
+    },
+    "material": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1923.945."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1923.945."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1923.945."
+    }
+  },
+  "R10-03": {
+    "identity": {
+      "verdict": "UNCONFIRMED",
+      "evidence": "Tray preserves the form but omits the sewing-tool purpose. The verified catalogue name and saved title supply that purpose."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1987.42 and a confirmed photo match."
+    },
+    "material": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1987.42."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1987.42."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1987.42."
+    }
+  },
+  "R10-05": {
+    "identity": {
+      "verdict": "UNCONFIRMED",
+      "evidence": "Buckle is correct at family level. The observed hinged tongue supports fastening a strap, but the saved type and draft do not establish belt use or an exact catalogue record."
+    }
+  },
+  "R10-09": {
+    "identity": {
+      "verdict": "CORRECT",
+      "evidence": "Pair of candelabra preserves both the object and the two-piece set; it agrees with exact catalogue record 2010.2."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/2010.2 and a confirmed photo match."
+    },
+    "material": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/2010.2."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/2010.2."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/2010.2."
+    }
+  },
+  "R10-10": {
+    "identity": {
+      "verdict": "UNCONFIRMED",
+      "evidence": "Shallow bowl describes geometry only. The exact catalogue match and saved title say Brush Washer, giving the missing function."
+    },
+    "primary_source": {
+      "verdict": "CORRECT",
+      "evidence": "Saved catalogue evidence includes the official Cleveland Museum of Art source https://www.clevelandart.org/art/1957.40 and a confirmed photo match."
+    },
+    "material": {
+      "verdict": "UNCONFIRMED",
+      "evidence": "Ceramic is a compatible general type. The rendered description and catalogue evidence retain porcelaneous stoneware, Ru ware, while the saved public material export stays generic."
+    },
+    "period": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1957.40."
+    },
+    "documentary_dimensions": {
+      "verdict": "CORRECT",
+      "evidence": "The saved value matches the named catalogue field in https://www.clevelandart.org/art/1957.40."
+    }
+  }
+}
