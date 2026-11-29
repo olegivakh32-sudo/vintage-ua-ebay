@@ -30,7 +30,6 @@
   "blind_sha256": "ab9a0da9a83b5df8574b72f2b96c1cf63a361efa1c528ca336b3e028ccbb5b0e",
   "reference_sha256": "8f2033c290ecd756998572146d883c435fcd718ed3f7c01228b6c46fc82fd367",
   "source": "Ten separate public CC0 Cleveland Museum catalogue records, two verified JPEGs each.",
-  "validation_minimum": 9,
   "release_minimum": "45 correct on 50 independent items",
   "evaluator_only": [
     "reference provenance",
@@ -43,5 +42,88 @@
     "shipping quote",
     "leaf category ID"
   ],
-  "runner": "Not configured; verify isolation and authorize a new budget before execution."
+  "algorithm_revision": "261910db16f63012e1f07a2830821d57d45bc4c5",
+  "execution_cap_usd": "1.60",
+  "authorization_tag": "p094-lotnexo-r10-160",
+  "minimum_correct": 9,
+  "minimum_reopened": 10,
+  "approved_documents_sha256": "9783d5b26a351205e9178359bf511af21ff453fee70870a24460b4c58dc090db",
+  "task_sha256": "74e0c2100045f30693a8f977c7e10e901278fbc7869999aff28a96b1fc7c7052",
+  "comparison_zip_sha256": "121c6ef78b5d08e7974f72bc3d50d7993425b9c53e969b59b44abc7a6c7193dc",
+  "algorithm_files": {
+    "acceptance_stage.py": "d7c58d154727ccff8747b22f2c1a4815354a1fd899404dd5ac96d335944a719c",
+    "ai_pilot.py": "c13f467430b316c3c81746684b806370279157d27f31f9f37719638dd839c9ab",
+    "app.py": "d357418aaf4726f2652914389c46017241adea73a5714b7c3bee346618ca6509",
+    "blind_live_pilot.py": "7b82b807568ad3051e8c78267a85411fe2b33272d9011a6120026f46ce9d1111",
+    "carrier_policy.py": "5f703c4372909688a65c8e84260f5f241c17fa291392c4694950242a63b111b5",
+    "catalog_policy.py": "897d5bf2eb0bc0bb8a827ec5ff35a72e891ac818db7fdbf88b48057f45eac19f",
+    "catalogue_identifiers.json": "9883e0718d95235f47ce61241c634e052514c5346fe986f29f0cecbb2e1452fa",
+    "catalogue_labels.py": "e6a9e3d49b64900b0352376bc98ce86be107e1d4ab2d79e561084c809003e5d7",
+    "ebay_sandbox_probe.py": "95031c5bf709cb4bbaa97901ae4ee532e854bdcf4435d9c397230d8ae4dc3a3e",
+    "hold_package.py": "b84b10628fead89c6d6b13778a7f61ec922f9d3363234dccb8c674b1bda75a1d",
+    "identity_evidence.py": "6a7d2961e65aab01a00c3a16a1b77eeb12d99aff9bcd09420f7c86dd9023ddef",
+    "listing_review.py": "be405afe010d385860eacdaf5f0adf438c8c7f9753dc3decb256db4fb28056bc",
+    "market_evidence.py": "de18fcd169b7b242b2bb5045e2ba70ba685b75134737042daeb99cbc4c035507",
+    "market_profit.py": "15b37dda6c07ea269e7829a5677f983eb8fe53fd5f2152129fe332ba8b6455b2",
+    "measurement_units.py": "8b2bb1ac9d5aea24591352e00166479f9dc8fccc56108eddcf03d210bebf0f52",
+    "mobile_photos.py": "69207423f25d4bbc82d45da44e844bbe045ffa5bc5e7d3cf6dae055e48ebdf52",
+    "multiview_acceptance.py": "e996488c6189cd152d28eb51f5fb96a7a55509ecad2460e8d008c4adf0bd8f87",
+    "museum_photo_evidence.py": "fd6eafe1db4f9cf1e98a9905a1c2b6641d4eee3c36ec864de4ffd1e0d1dc416f",
+    "openai_auth_diagnostic.py": "5878a16d31d3c6bf8b91ecf408148d126e0568f759f400504e01d34302262d28",
+    "owner_access.py": "956fdc2c3601d63650b307a7f683e1544f653ce9af3a66258b8c336c8e83b927",
+    "photo_assessment.py": "acd28d99ddcf59422a799708695e1953526e7309b3e0e26b075d2d06de8591be",
+    "primary_documents.py": "de65beeb033e7894c0b03d83e4163703c61cfd32a143c50d62e928a53c7f56fa",
+    "product_codes.py": "30ae725a1c48c6cf8354cfe3edbf55af47c868f8324980ad07b636df6bf48dbb",
+    "product_evidence.py": "c29a908cd555f82f31e400cd4fc46fab5c801a575c502602d871d15a0b174425",
+    "recognition_benchmark.py": "c462a7ef5f9b26cfed80b3fd06f9fcc805e0c7cf41e03ed1c090aa8a449f18ae",
+    "recognition_research.py": "48d7707fa170983ba097de1b3ac52eb543669a8b931b107bc88cc64f8d3c101a",
+    "requirements.txt": "4588583be8ba045e509cc16cfd74657559a13f08783c16dc503213aafe8c3df4",
+    "s1_acceptance.py": "9152311e99cd0c6afb3e653c0377881a367ccf05eaee092d2619070de2bd588f",
+    "sellable_scope.py": "d8b76953b8928a87367804a6188b03641e327bd328c6b2a9feb78aa14480e0f5",
+    "static/mobile-prepare.js": "9bf90b8ab71ede80b6b1a0f694d6c8fc997e8f8a7ac5434aac5f0c1641a7fdbb",
+    "static/mobile-upload.js": "65cea5ce7a0e554bf7db588c5b8b4e6514c600a10b263c90950152a71d8a6aa2",
+    "terra_live_plan.py": "e1a8759aee87879f00e4f415a9f01a5be64f748ce35cffd625195c51a2788675",
+    "visual_protocol.py": "829c7acba8e4f2073204edbd05132909dcbabd0783c06d12809568644ee6fba7",
+    "workspace_db.py": "a48ba23e0b5c8082eafe5f58aff7627d242da6c9135380b831d5a7f5288d6876",
+    "workspace_ebay.py": "ad8ac08dbdc27c6733b9f27124e7fd4f64d0e21bf3984f6c6dba807b57a6e52f",
+    "workspace_web/index.html": "cc97c86f91cd3510530919dcd154eb1632cc59c5d552ca887209ea3f1ff5ecc2",
+    "workspace_web/workspace.css": "77fbfdc006ea0668138c3a6a34021af8997dccddc542dc1839cd9356b4e3c8cc",
+    "workspace_web/workspace.js": "ccb6873b430316075576c5ee00b6c95f80239cb428330587e8a5a4252365ba38"
+  },
+  "control_files": {
+    "holdout10_acceptance.py": "d497843139469cc1abf95c6f4a173dd94676735e1d5fd4e6439dc10f9d51d0bd",
+    "repair10_acceptance.py": "ea61efc2a774c5d8a7b0e29c3edbe78469019ef2aea7dbce1aef261c57bf489a"
+  },
+  "limits": {
+    "photos": {
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "max_output_tokens": 2000,
+      "max_tool_calls": 0,
+      "max_base_input_tokens": 8000,
+      "max_input_tokens": 8000,
+      "reserve_per_request_usd": "0.01800",
+      "max_requests": 10
+    },
+    "research": {
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "max_output_tokens": 5000,
+      "max_tool_calls": 2,
+      "max_base_input_tokens": 10000,
+      "max_input_tokens": 424000,
+      "reserve_per_request_usd": "0.90550",
+      "max_requests": 10
+    },
+    "details": {
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "max_output_tokens": 2600,
+      "max_tool_calls": 2,
+      "max_base_input_tokens": 6000,
+      "max_input_tokens": 407200,
+      "reserve_per_request_usd": "0.10339",
+      "max_requests": 2
+    }
+  }
 }

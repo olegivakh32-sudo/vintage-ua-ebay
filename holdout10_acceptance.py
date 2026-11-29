@@ -77,19 +77,20 @@ class Holdout10Budget(Live6Budget):
         return super().live_environment() | {'VINTAGE_PRIMARY_DOCUMENTS_FILE': str(DOCUMENTS)}
 
 
-def authorized_revision(execute):
+def authorized_revision(execute, *, tag=TAG, workflow=WORKFLOW, reservation='LOTNEXO_H10_RESERVED',
+                        stage='H10'):
     revision = os.environ.get('GITHUB_SHA', '')
     if (os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('GITHUB_EVENT_NAME') != 'push'
-            or os.environ.get('GITHUB_REPOSITORY') != REPOSITORY or os.environ.get('GITHUB_REF') != TAG
-            or os.environ.get('GITHUB_WORKFLOW_REF') != f'{REPOSITORY}/{WORKFLOW}@{TAG}'
+            or os.environ.get('GITHUB_REPOSITORY') != REPOSITORY or os.environ.get('GITHUB_REF') != tag
+            or os.environ.get('GITHUB_WORKFLOW_REF') != f'{REPOSITORY}/{workflow}@{tag}'
             or os.environ.get('GITHUB_RUN_ATTEMPT') != '1' or not re.fullmatch(r'[a-f0-9]{40}', revision)
             or os.environ.get('ALLOW_PAID_AI') != '0' or os.environ.get('ENABLE_LIVE_PUBLISH') != '0'
             or date.today() >= RATES_EXPIRE
-            or (execute and os.environ.get('LOTNEXO_H10_RESERVED') != revision)):
-        raise StopRun('H10_PROTECTED_TAG_OR_RESERVATION_MISSING')
+            or (execute and os.environ.get(reservation) != revision)):
+        raise StopRun(f'{stage}_PROTECTED_TAG_OR_RESERVATION_MISSING')
     secret = os.environ.get('P094_PILOT_OPENAI_API_KEY', '')
     if not secret or any(char.isspace() for char in secret):
-        raise StopRun('H10_PROJECT_KEY_UNAVAILABLE')
+        raise StopRun(f'{stage}_PROJECT_KEY_UNAVAILABLE')
     return revision, secret
 
 
@@ -99,8 +100,8 @@ def binding(revision):
             'publication_disabled': True}
 
 
-def preflight(secret, output, revision):
-    report = binding(revision) | {'token_count': {}, 'status': 'UNAVAILABLE'}
+def preflight(secret, output, revision, *, receipt_fields=binding, stage='H10'):
+    report = receipt_fields(revision) | {'token_count': {}, 'status': 'UNAVAILABLE'}
     try:
         unmetered_access(secret, report)
         report['status'] = 'AUTHORIZED_UNMETERED'
@@ -108,30 +109,30 @@ def preflight(secret, output, revision):
         report['reason'] = str(error)
         raise
     except (requests.RequestException, ValueError, TypeError) as error:
-        report['reason'] = 'H10_PREFLIGHT_TRANSPORT_OR_SCHEMA'
+        report['reason'] = f'{stage}_PREFLIGHT_TRANSPORT_OR_SCHEMA'
         raise StopRun(report['reason']) from error
     finally:
         durable_report(output, report)
 
 
-def execute(secret, output, revision, lots):
+def execute(secret, output, revision, lots, *, receipt_fields=binding, budget_type=Holdout10Budget, stage='H10'):
     receipt = json.loads((output.parent / 'preflight.json').read_bytes())
     counts = receipt.get('token_count', {})
-    if (any(receipt.get(key) != value for key, value in binding(revision).items())
+    if (any(receipt.get(key) != value for key, value in receipt_fields(revision).items())
             or receipt.get('status') != 'AUTHORIZED_UNMETERED' or set(counts) != set(RATES)
             or any(type(value) is not int or value <= 0 for value in counts.values())
             or not taxonomy_ready(receipt.get('taxonomy'))):
-        raise StopRun('H10_PREFLIGHT_RECEIPT_MISMATCH')
+        raise StopRun(f'{stage}_PREFLIGHT_RECEIPT_MISMATCH')
     token = production_taxonomy_token(os.environ)
     tree = production_taxonomy(connect=True, config={'VINTAGE_EBAY_TAXONOMY_TOKEN': token})
     if not token or not taxonomy_ready(tree):
-        raise StopRun('H10_EBAY_TAXONOMY_RECHECK_FAILED')
+        raise StopRun(f'{stage}_EBAY_TAXONOMY_RECHECK_FAILED')
 
     import app
 
     app.OPENAI_API_KEY = secret
-    budget = Holdout10Budget(output, revision, token)
-    budget.state['preflight'] = binding(revision)
+    budget = budget_type(output, revision, token)
+    budget.state['preflight'] = receipt_fields(revision)
     budget.state['taxonomy'] = tree
     budget.save()
     run_lots(budget, lots, output)
