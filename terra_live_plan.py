@@ -209,6 +209,8 @@ def validate():
 
 
 class Live6Budget(StageBudget):
+    steps = STEPS
+    optional_limits = {'details': MAX_SUPPLEMENTS}
     verify_public_catalogue = True
     verify_hold_reopen = True
     cohort = PHOTO_COUNTS
@@ -225,7 +227,7 @@ class Live6Budget(StageBudget):
         super().__init__({'stages': {self.stage_name: phase}, 'algorithm_revision': revision,
                           'reference_sha256': self.reference_sha}, destination, stage=self.stage_name,
                          cap=self.total_cap)
-        self.sequence = [(lot, step) for lot in self.cohort for step in STEPS]
+        self.sequence = [(lot, step) for lot in self.cohort for step in self.steps]
         self.state['authenticated_model'] = TERRA
         self.state['models'] = sorted(RATES)
         self.state['taxonomy_mode'] = 'APP_TOKEN' if taxonomy_token else 'UNAVAILABLE'
@@ -237,7 +239,13 @@ class Live6Budget(StageBudget):
                 'VINTAGE_RESEARCH_ALTERNATE': '0'}
 
     def details_used(self):
-        return sum(row['step'] == 'details' and row['status'] != 'SKIPPED' for row in self.attempts)
+        return self.optional_used('details')
+
+    def optional_used(self, step):
+        return sum(row['step'] == step and row['status'] != 'SKIPPED' for row in self.attempts)
+
+    def research_step(self, text):
+        return 'details' if text.startswith(DETAILS_RESEARCH_PREFIX) else 'research'
 
     def finish_lot(self, lot):
         index = len(self.attempts)
@@ -253,20 +261,20 @@ class Live6Budget(StageBudget):
         if original.get('text') in (VISUAL_TEXT, LEGACY_VISUAL_TEXT) and not original.get('tools'):
             step = 'photos'
         elif original.get('tools') == [{'type': 'web_search'}]:
-            step = 'details' if content[0]['text'].startswith(DETAILS_RESEARCH_PREFIX) else 'research'
+            step = self.research_step(content[0]['text'])
         else:
             self.stop('UNAPPROVED_STAGE')
         index = len(self.attempts)
         if index >= len(self.sequence) or self.sequence[index] != (lot, step):
             self.stop('DUPLICATE_OR_OUT_OF_ORDER')
-        model, effort, _, output, searches = STEPS[step]
+        model, effort, _, output, searches = self.steps[step]
         images = sum(part.get('type') == 'input_image' for part in content)
         if (original.get('model') != model or original.get('reasoning') != {'effort': effort}
                 or original.get('max_output_tokens') != output or original.get('max_tool_calls', 0) != searches
                 or len(original['input']) != 1 or original['input'][0].get('role') != 'user'
                 or not 1 <= images <= (1 if step == 'details' else self.cohort[lot])
                 or (step == 'photos' and images != self.cohort[lot])
-                or (step == 'details' and self.details_used() >= MAX_SUPPLEMENTS)):
+                or (step in self.optional_limits and self.optional_used(step) >= self.optional_limits[step])):
             self.stop('UNAPPROVED_REQUEST_SHAPE')
         payload = {'model': model, 'reasoning': {'effort': effort}, 'input': original['input'],
                    'max_output_tokens': output, 'store': False, 'truncation': 'disabled',
@@ -290,7 +298,7 @@ class Live6Budget(StageBudget):
             return {'stop': 'AWAIT_INDEPENDENT_REVIEW'}
         lot, step = self.sequence[index]
         count = self.state.get('free_input_count', {})
-        model, _, base, output, searches = STEPS[step]
+        model, _, base, output, searches = self.steps[step]
         size = count.get('input_tokens')
         if (count.get('lot') != lot or count.get('step') != step or type(size) is not int or not 0 < size <= base):
             return {'stop': 'TOKEN_COUNT_OUTSIDE_APPROVAL'}
@@ -307,8 +315,8 @@ class Live6Budget(StageBudget):
         size = count.get('input_tokens')
         if (reason == 'TOKEN_COUNT_OUTSIDE_APPROVAL'
                 and (count.get('lot'), count.get('step')) == (lot, step)
-                and type(size) is int and size > STEPS[step][2]):
-            optional = step == 'details'
+                and type(size) is int and size > self.steps[step][2]):
+            optional = step in self.optional_limits
             reason = 'OPTIONAL_TOKEN_COUNT_OUTSIDE_APPROVAL' if optional else reason
             row = {'lot': lot, 'step': step, 'status': 'SKIPPED' if optional else 'LOT_FAILED',
                    'reason': reason, 'input_tokens_counted': size}
@@ -320,7 +328,7 @@ class Live6Budget(StageBudget):
         super().reject_gate(reason, lot, step)
 
     def fit_input(self, step, payload, size, count):
-        if step != 'research' or type(size) is not int or size <= STEPS[step][2]:
+        if step != 'research' or type(size) is not int or size <= self.steps[step][2]:
             return payload, size
         messages = payload['input']
         if '\nDo the work in this order:\n' in messages[0]['content'][0]['text']:
@@ -338,7 +346,7 @@ class Live6Budget(StageBudget):
         tools = result.get('tool_usage') or {}
         web_usage = tools.get('web_search')
         output_items = result.get('output')
-        model, _, _, output, limit = STEPS[step]
+        model, _, _, output, limit = self.steps[step]
         if web_usage is not None:
             searches = web_usage.get('num_requests')
         else:

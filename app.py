@@ -5305,7 +5305,8 @@ def _hybrid_catalogue_route(matches, photo_facts, barcodes, structure):
     return True
 
 
-def _p026_alternate_research(analysis, items, identification, market, photo_context, image_inputs, picker_id):
+def _p026_alternate_research(analysis, items, identification, market, photo_context, image_inputs, picker_id,
+                            *, model=ALTERNATE_MODEL, effort='low', search_calls=ALTERNATE_SEARCH_CALLS):
     metadata = _research_web_metadata(market) or {}
     initial = _research_machine_json(identification, 'IDENTITY_JSON')
     if metadata.get('completed') is not True or not (image_inputs or photo_context.get('observations')
@@ -5344,9 +5345,9 @@ REFERENCE_OBJECT_JSON {{"url":null,"type":null,"photos":[]}}
     alternate = {'status': 'INCOMPLETE'}
     try:
         reply = call_openai({
-            'model': ALTERNATE_MODEL, 'tools': [{'type': 'web_search'}], 'tool_choice': 'required',
-            'max_tool_calls': ALTERNATE_SEARCH_CALLS, 'max_output_tokens': ALTERNATE_OUTPUT_TOKENS,
-            'reasoning': {'effort': 'low'}, 'store': False,
+            'model': model, 'tools': [{'type': 'web_search'}], 'tool_choice': 'required',
+            'max_tool_calls': search_calls, 'max_output_tokens': ALTERNATE_OUTPUT_TOKENS,
+            'reasoning': {'effort': effort}, 'store': False,
             'input': [{'role': 'user', 'content': [{'type': 'input_text', 'text': prompt}, *image_inputs]}],
         }, timeout=150, usage_picker_id=picker_id)
     except RuntimeError:

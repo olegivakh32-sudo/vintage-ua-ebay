@@ -1,0 +1,816 @@
+{
+  "source_run": 46115773995,
+  "responses": 96,
+  "common_packet_lots_with_exact_source": 5,
+  "sum_usd": "0.2380183",
+  "arms": {
+    "luna-low": {
+      "visual": {
+        "fields": {
+          "identity": {
+            "correct": 8,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 2,
+            "unconfirmed": 2,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "material": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 0,
+          "filled": 0,
+          "eligible": 0
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 3120.5,
+        "cost_usd": "0.0042600",
+        "technical_errors": 0,
+        "strict_frozen_model_correct": 1
+      },
+      "research": {
+        "fields": {
+          "identity": {
+            "correct": 9,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 1,
+            "unconfirmed": 2,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 4,
+            "filled": 5,
+            "eligible": 12,
+            "incorrect": 1,
+            "unconfirmed": 0,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "material": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 11,
+            "incorrect": 1,
+            "unconfirmed": 0,
+            "unknown": 8,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 1,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 1,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 6,
+          "filled": 9,
+          "eligible": 32
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 4063.5,
+        "cost_usd": "0.0069244",
+        "technical_errors": 0,
+        "strict_canonical_source_correct": 2,
+        "strict_frozen_model_correct": 1
+      }
+    },
+    "luna-medium": {
+      "visual": {
+        "fields": {
+          "identity": {
+            "correct": 9,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 2,
+            "unconfirmed": 1,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "material": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 0,
+          "filled": 0,
+          "eligible": 0
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 3551.5,
+        "cost_usd": "0.0052350",
+        "technical_errors": 0,
+        "strict_frozen_model_correct": 1
+      },
+      "research": {
+        "fields": {
+          "identity": {
+            "correct": 9,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 1,
+            "unconfirmed": 2,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 5,
+            "filled": 7,
+            "eligible": 12,
+            "incorrect": 2,
+            "unconfirmed": 0,
+            "unknown": 5,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 1
+          },
+          "material": {
+            "correct": 3,
+            "filled": 4,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 6,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 3,
+            "filled": 4,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 6,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 3,
+            "filled": 4,
+            "eligible": 11,
+            "incorrect": 1,
+            "unconfirmed": 0,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 1,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 1,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 9,
+          "filled": 12,
+          "eligible": 32
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 8125.5,
+        "cost_usd": "0.0108359",
+        "technical_errors": 0,
+        "strict_canonical_source_correct": 2,
+        "strict_frozen_model_correct": 1
+      }
+    },
+    "terra-low": {
+      "visual": {
+        "fields": {
+          "identity": {
+            "correct": 10,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 0,
+            "unconfirmed": 2,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "material": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 0,
+          "filled": 0,
+          "eligible": 0
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 2166.0,
+        "cost_usd": "0.033700",
+        "technical_errors": 0,
+        "strict_frozen_model_correct": 1
+      },
+      "research": {
+        "fields": {
+          "identity": {
+            "correct": 10,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 0,
+            "unconfirmed": 2,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 4,
+            "filled": 5,
+            "eligible": 12,
+            "incorrect": 1,
+            "unconfirmed": 0,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "material": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 11,
+            "incorrect": 1,
+            "unconfirmed": 0,
+            "unknown": 8,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 1,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 1,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 6,
+          "filled": 9,
+          "eligible": 32
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 3760.0,
+        "cost_usd": "0.059214",
+        "technical_errors": 0,
+        "strict_canonical_source_correct": 1,
+        "strict_frozen_model_correct": 1
+      }
+    },
+    "terra-medium": {
+      "visual": {
+        "fields": {
+          "identity": {
+            "correct": 10,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 0,
+            "unconfirmed": 2,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "material": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 0,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 0,
+          "filled": 0,
+          "eligible": 0
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 3637.0,
+        "cost_usd": "0.041330",
+        "technical_errors": 0,
+        "strict_frozen_model_correct": 1
+      },
+      "research": {
+        "fields": {
+          "identity": {
+            "correct": 10,
+            "filled": 12,
+            "eligible": 12,
+            "incorrect": 0,
+            "unconfirmed": 2,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "primary_source": {
+            "correct": 4,
+            "filled": 5,
+            "eligible": 12,
+            "incorrect": 1,
+            "unconfirmed": 0,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "brand": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "model": {
+            "correct": 2,
+            "filled": 2,
+            "eligible": 2,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 0,
+            "asserted_without_reference": 0
+          },
+          "material": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "period": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 10,
+            "incorrect": 0,
+            "unconfirmed": 1,
+            "unknown": 7,
+            "asserted_without_reference": 0
+          },
+          "documentary_dimensions": {
+            "correct": 2,
+            "filled": 3,
+            "eligible": 11,
+            "incorrect": 1,
+            "unconfirmed": 0,
+            "unknown": 8,
+            "asserted_without_reference": 0
+          },
+          "documentary_weight": {
+            "correct": 0,
+            "filled": 0,
+            "eligible": 1,
+            "incorrect": 0,
+            "unconfirmed": 0,
+            "unknown": 1,
+            "asserted_without_reference": 0
+          }
+        },
+        "documentation": {
+          "correct": 6,
+          "filled": 9,
+          "eligible": 32
+        },
+        "marks": {
+          "correct": 5,
+          "eligible": 5
+        },
+        "median_ms": 8206.5,
+        "cost_usd": "0.076519",
+        "technical_errors": 0,
+        "strict_canonical_source_correct": 1,
+        "strict_frozen_model_correct": 1
+      }
+    }
+  },
+  "paired_identity": {
+    "visual": {
+      "terralow_and_medium_equal_lots": true,
+      "terralow_rescued_by_terramedium": [],
+      "terralow_correct_lost_by_terramedium": [],
+      "cases_correct_under_any_arm": 11,
+      "correct_by_arm": {
+        "luna-low": 8,
+        "luna-medium": 9,
+        "terra-low": 10,
+        "terra-medium": 10
+      }
+    },
+    "research": {
+      "terralow_and_medium_equal_lots": true,
+      "terralow_rescued_by_terramedium": [],
+      "terralow_correct_lost_by_terramedium": [],
+      "cases_correct_under_any_arm": 10,
+      "correct_by_arm": {
+        "luna-low": 9,
+        "luna-medium": 9,
+        "terra-low": 10,
+        "terra-medium": 10
+      }
+    }
+  },
+  "request_audit": {
+    "legacy_prompt_chars": 2918,
+    "compact_prompt_chars": 1716,
+    "legacy_schema_chars": 4410,
+    "compact_schema_chars": 5048,
+    "archived_r10_completed_photos_satisfying_compact_schema": 7,
+    "archived_r10_incomplete_photos": 3,
+    "r10_research_input_compactions": 0
+  },
+  "diagnostic_cost": {
+    "profile_reserves": {
+      "photos": {
+        "max_calls": 3,
+        "model": "gpt-6.1-terra",
+        "effort": "low",
+        "base_tokens": 8000,
+        "output_tokens": 2000,
+        "web_calls": 0,
+        "reserve_each_usd": "0.018"
+      },
+      "research": {
+        "max_calls": 3,
+        "model": "gpt-6.1-terra",
+        "effort": "low",
+        "base_tokens": 10000,
+        "output_tokens": 5000,
+        "web_calls": 2,
+        "reserve_each_usd": "0.9055"
+      },
+      "alternate": {
+        "max_calls": 1,
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "base_tokens": 6000,
+        "output_tokens": 3600,
+        "web_calls": 1,
+        "reserve_each_usd": "0.2996"
+      },
+      "details": {
+        "max_calls": 1,
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "base_tokens": 6000,
+        "output_tokens": 2600,
+        "web_calls": 2,
+        "reserve_each_usd": "0.10339"
+      }
+    },
+    "cap_usd": "3.17349",
+    "complete_h10_r10_pairs": 16,
+    "historical_pair_min_usd": "0.036135",
+    "historical_pair_median_usd": "0.0536145",
+    "historical_pair_max_usd": "0.061853",
+    "expected_baseline_usd": "0.1608435",
+    "typical_alternate_usd": "0.042",
+    "typical_details_usd": "0.0128",
+    "expected_if_both_optional_activate_usd": "0.2156435"
+  }
+}

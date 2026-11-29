@@ -1,0 +1,23 @@
+{
+  "stage": "D3",
+  "status": "PREPARED_ONLY",
+  "reference_input_to_recognizer": false,
+  "approval_required": true,
+  "publication_disabled": true,
+  "baseline_revision": "eed13518636cb9a96ebbecf7c53ede2d3ff304fc",
+  "blind": {
+    "lots": [
+      "D3-01",
+      "D3-02",
+      "D3-03"
+    ],
+    "photo_counts": {
+      "D3-01": 1,
+      "D3-02": 1,
+      "D3-03": 2
+    },
+    "sha256": "0f1e53385750960f3289beff5b08b25a7a04b958d31a3ce3644a488ca1543e53",
+    "task_sha256": "02e4984c6e9d6449fc415da312fad0e7fcc6aaae509ca5c50c94bc655b190a8a"
+  },
+  "sealed_evaluator_sha256": "d1ffb34850d785c08ef6764ef915bf3197f0382375af101786606b4549ee212d"
+}
