@@ -1,0 +1,123 @@
+name: LOTNEXO D3 protected diagnostic
+
+on:
+  push:
+    tags: [p094-lotnexo-d3-160]
+
+concurrency:
+  group: lotnexo-d3-160
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
+      github.ref == 'refs/tags/p094-lotnexo-d3-160' &&
+      github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Export only the sealed source files and input manifest
+        run: |
+          set -euo pipefail
+          pilot="$RUNNER_TEMP/d3-prepare"
+          plan=test_artifacts/recognition/lotnexo-d3-execution.json
+          mkdir -m 700 -p "$pilot/runtime"
+          sources=$(jq -er '.runtime_files | keys[]' "$plan")
+          mapfile -t paths <<< "$sources"
+          git archive "$GITHUB_SHA" -- "${paths[@]}" "$plan" | tar -x -C "$pilot/runtime"
+          tar -czf "$pilot/runtime.tar.gz" -C "$pilot" runtime
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lotnexo-d3-sealed-runtime
+          path: ${{ runner.temp }}/d3-prepare/runtime.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  execute:
+    needs: prepare
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    environment: p094-vision-pilot
+    permissions:
+      contents: write
+    env:
+      ALLOW_PAID_AI: '0'
+      ENABLE_LIVE_PUBLISH: '0'
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lotnexo-d3-sealed-runtime
+          path: ${{ runner.temp }}/lotnexo-d3
+      - name: Prepare isolated runtime
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-d3"
+          chmod 700 .
+          tar -xzf runtime.tar.gz
+          python3 -m venv .venv
+          timeout 180s .venv/bin/python -m pip install -q -r runtime/requirements.txt
+          if ! tesseract --list-langs 2>/dev/null | grep -Fxq eng; then
+            sudo timeout 80s apt-get update -qq
+            sudo timeout 90s apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
+          fi
+          tesseract --list-langs | grep -Fx eng
+      - name: Fetch and validate the private photo-only archive
+        env:
+          LOTNEXO_D3_BLIND_URL: ${{ secrets.LOTNEXO_D3_BLIND_URL }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-d3"
+          umask 077
+          timeout 30s env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py --fetch blind.zip
+          timeout 30s env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py --validate blind.zip
+      - name: Check model access, free token counting and read-only eBay taxonomy
+        env:
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-d3"
+          timeout 90s env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py \
+            --archive blind.zip --preflight preflight.json
+      - name: Reserve this approval once
+        id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          recorded=$(timeout 25s gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="${GITHUB_REF}-reserved" -f sha="$GITHUB_SHA" --jq '.object.sha')
+          test "$recorded" = "$GITHUB_SHA"
+          printf 'sha=%s\n' "$recorded" >> "$GITHUB_OUTPUT"
+      - name: Execute the approved diagnostic within $1.60
+        env:
+          LOTNEXO_D3_RESERVED: ${{ steps.reserve.outputs.sha }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-d3"
+          timeout 26m env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py \
+            --archive blind.zip --execute results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: lotnexo-d3-evidence
+          path: |
+            ${{ runner.temp }}/lotnexo-d3/preflight.json
+            ${{ runner.temp }}/lotnexo-d3/stop.json
+            ${{ runner.temp }}/lotnexo-d3/results/*.json
+          retention-days: 30
+          if-no-files-found: ignore

@@ -1,15 +1,17 @@
 """Offline regression for the three-object diagnostic plan and bounded optional pass."""
 from decimal import Decimal
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw
 
 from diagnostic_three import CAP, LOTS, DiagnosticBudget, escalation_needed, run_diagnostic, verified_inputs
+from diagnostic_three_live import CAP as LIVE_CAP, ProtectedD3Budget, fetch_archive
 from identity_evidence import ALTERNATE_RESEARCH_PREFIX
 from s1_acceptance import StopRun
 from recognition_research import DETAILS_RESEARCH_PREFIX
@@ -24,6 +26,57 @@ MANIFEST = Path(__file__).parent / 'test_artifacts' / 'recognition' / 'lotnexo-d
 
 
 class DiagnosticThreeTests(unittest.TestCase):
+    def test_private_input_download_requires_the_sealed_bytes_and_disables_redirects(self):
+        archive = b'photo-only package'
+        manifest = {'blind': {'sha256': sha256(archive).hexdigest()}}
+        url = 'https://objects.example.test/blind.zip?signature=fixture'
+        reply = MagicMock(status_code=200)
+        reply.__enter__.return_value = reply
+        with TemporaryDirectory() as temp, patch('diagnostic_three_live.requests.get', return_value=reply) as get:
+            path = Path(temp) / 'blind.zip'
+            reply.iter_content.return_value = [b'different data']
+            with self.assertRaisesRegex(StopRun, 'D3_PRIVATE_PACKAGE_CHECKSUM_MISMATCH'):
+                fetch_archive(manifest, url, path)
+            self.assertFalse(path.exists())
+            reply.iter_content.return_value = [archive]
+            fetch_archive(manifest, url, path)
+            self.assertEqual(path.read_bytes(), archive)
+            get.assert_called_with(url, timeout=(5, 15), allow_redirects=False, stream=True)
+
+    def test_protected_d3_retains_evidence_and_blocks_unaffordable_request(self):
+        manifest = json.loads(MANIFEST.read_bytes())
+        with TemporaryDirectory() as temp:
+            output = Path(temp) / 'results'
+            budget = ProtectedD3Budget(output, 'a' * 40, manifest)
+            generated = []
+
+            def transport(session, method, url, **kwargs):
+                request = kwargs['json']
+                research = bool(request.get('tools'))
+                if url == API + '/responses/input_tokens':
+                    return response({'input_tokens': 10000 if research else 8000})
+                self.assertEqual(url, API + '/responses')
+                ledger = json.loads(budget.path.read_bytes())
+                self.assertLessEqual(Decimal(ledger['metered_usd']) + Decimal(ledger['unsettled_reserve_usd']),
+                                     LIVE_CAP)
+                generated.append(ledger['attempts'][-1]['step'])
+                return (paid_reply(request, RESEARCH, 424000, 5000, 2) if research
+                        else paid_reply(request, VISUAL, 8000, 2000, 0))
+
+            send(budget, LOTS[0], 1, transport)
+            send(budget, LOTS[0], 1, transport, search=True)
+            budget.finish_lot(LOTS[0])
+            send(budget, LOTS[1], 1, transport)
+            with self.assertRaisesRegex(StopRun, 'APPROVED_BUDGET_EXCEEDED'):
+                send(budget, LOTS[1], 1, transport, search=True)
+            ledger = json.loads(budget.path.read_bytes())
+            self.assertEqual(generated, ['photos', 'research', 'photos'])
+            self.assertEqual(ledger['approved_usd'], '1.60')
+            self.assertEqual(ledger['metered_usd'], '0.9415')
+            self.assertEqual(ledger['denied_reservation'], {'lot': LOTS[1], 'step': 'research',
+                             'reserve_usd': '0.9055', 'remaining_usd': '0.6585'})
+            self.assertEqual(len(list(output.glob('*-response.json'))), 3)
+
     def test_gate_reports_real_uncertainty_and_caps_the_escalation(self):
         self.assertTrue(escalation_needed({'identity_status': 'PROBABLE', 'confidence': 100}, {}))
         self.assertTrue(escalation_needed({'identity_status': 'IDENTIFIED'}, {'type': [{'status': 'CONTESTED'}]}))
@@ -126,7 +179,7 @@ class DiagnosticThreeTests(unittest.TestCase):
                         photos.append(frame)
                     lots[lot] = photos
             out = root / 'results'
-            budget = DiagnosticBudget(out, 'a' * 40, manifest, 'taxonomy-fixture')
+            budget = ProtectedD3Budget(out, 'a' * 40, manifest, 'taxonomy-fixture')
             run_diagnostic(budget, lots, out, m, offline_transport=transport)
             self.assertEqual(calls, ['photos', 'research', 'alternate', 'photos', 'research', 'photos', 'research'])
             self.assertEqual(budget.status, 'AWAIT_INDEPENDENT_REVIEW')
