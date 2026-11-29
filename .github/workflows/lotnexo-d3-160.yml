@@ -69,14 +69,77 @@ jobs:
             sudo timeout 90s apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
           fi
           tesseract --list-langs | grep -Fx eng
-      - name: Fetch and validate the private photo-only archive
+      - name: Stage private photo data (1/3)
+        env:
+          LOTNEXO_D3_ZIP_01: ${{ secrets.LOTNEXO_D3_ZIP_01 }}
+          LOTNEXO_D3_ZIP_02: ${{ secrets.LOTNEXO_D3_ZIP_02 }}
+          LOTNEXO_D3_ZIP_03: ${{ secrets.LOTNEXO_D3_ZIP_03 }}
+          LOTNEXO_D3_ZIP_04: ${{ secrets.LOTNEXO_D3_ZIP_04 }}
+          LOTNEXO_D3_ZIP_05: ${{ secrets.LOTNEXO_D3_ZIP_05 }}
+          LOTNEXO_D3_ZIP_06: ${{ secrets.LOTNEXO_D3_ZIP_06 }}
+          LOTNEXO_D3_ZIP_07: ${{ secrets.LOTNEXO_D3_ZIP_07 }}
+          LOTNEXO_D3_ZIP_08: ${{ secrets.LOTNEXO_D3_ZIP_08 }}
+          LOTNEXO_D3_ZIP_09: ${{ secrets.LOTNEXO_D3_ZIP_09 }}
+          LOTNEXO_D3_ZIP_10: ${{ secrets.LOTNEXO_D3_ZIP_10 }}
+          LOTNEXO_D3_ZIP_11: ${{ secrets.LOTNEXO_D3_ZIP_11 }}
+          LOTNEXO_D3_ZIP_12: ${{ secrets.LOTNEXO_D3_ZIP_12 }}
+          LOTNEXO_D3_ZIP_13: ${{ secrets.LOTNEXO_D3_ZIP_13 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-d3"
+          umask 077
+          printf '%s' "$LOTNEXO_D3_ZIP_01" "$LOTNEXO_D3_ZIP_02" "$LOTNEXO_D3_ZIP_03" "$LOTNEXO_D3_ZIP_04" "$LOTNEXO_D3_ZIP_05" "$LOTNEXO_D3_ZIP_06" "$LOTNEXO_D3_ZIP_07" "$LOTNEXO_D3_ZIP_08" "$LOTNEXO_D3_ZIP_09" "$LOTNEXO_D3_ZIP_10" "$LOTNEXO_D3_ZIP_11" "$LOTNEXO_D3_ZIP_12" "$LOTNEXO_D3_ZIP_13" > blind-01.b64
+      - name: Stage private photo data (2/3)
+        env:
+          LOTNEXO_D3_ZIP_14: ${{ secrets.LOTNEXO_D3_ZIP_14 }}
+          LOTNEXO_D3_ZIP_15: ${{ secrets.LOTNEXO_D3_ZIP_15 }}
+          LOTNEXO_D3_ZIP_16: ${{ secrets.LOTNEXO_D3_ZIP_16 }}
+          LOTNEXO_D3_ZIP_17: ${{ secrets.LOTNEXO_D3_ZIP_17 }}
+          LOTNEXO_D3_ZIP_18: ${{ secrets.LOTNEXO_D3_ZIP_18 }}
+          LOTNEXO_D3_ZIP_19: ${{ secrets.LOTNEXO_D3_ZIP_19 }}
+          LOTNEXO_D3_ZIP_20: ${{ secrets.LOTNEXO_D3_ZIP_20 }}
+          LOTNEXO_D3_ZIP_21: ${{ secrets.LOTNEXO_D3_ZIP_21 }}
+          LOTNEXO_D3_ZIP_22: ${{ secrets.LOTNEXO_D3_ZIP_22 }}
+          LOTNEXO_D3_ZIP_23: ${{ secrets.LOTNEXO_D3_ZIP_23 }}
+          LOTNEXO_D3_ZIP_24: ${{ secrets.LOTNEXO_D3_ZIP_24 }}
+          LOTNEXO_D3_ZIP_25: ${{ secrets.LOTNEXO_D3_ZIP_25 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-d3"
+          umask 077
+          printf '%s' "$LOTNEXO_D3_ZIP_14" "$LOTNEXO_D3_ZIP_15" "$LOTNEXO_D3_ZIP_16" "$LOTNEXO_D3_ZIP_17" "$LOTNEXO_D3_ZIP_18" "$LOTNEXO_D3_ZIP_19" "$LOTNEXO_D3_ZIP_20" "$LOTNEXO_D3_ZIP_21" "$LOTNEXO_D3_ZIP_22" "$LOTNEXO_D3_ZIP_23" "$LOTNEXO_D3_ZIP_24" "$LOTNEXO_D3_ZIP_25" > blind-02.b64
+      - name: Stage private photo data (3/3)
+        env:
+          LOTNEXO_D3_ZIP_26: ${{ secrets.LOTNEXO_D3_ZIP_26 }}
+          LOTNEXO_D3_ZIP_27: ${{ secrets.LOTNEXO_D3_ZIP_27 }}
+          LOTNEXO_D3_ZIP_28: ${{ secrets.LOTNEXO_D3_ZIP_28 }}
+          LOTNEXO_D3_ZIP_29: ${{ secrets.LOTNEXO_D3_ZIP_29 }}
+          LOTNEXO_D3_ZIP_30: ${{ secrets.LOTNEXO_D3_ZIP_30 }}
+          LOTNEXO_D3_ZIP_31: ${{ secrets.LOTNEXO_D3_ZIP_31 }}
+          LOTNEXO_D3_ZIP_32: ${{ secrets.LOTNEXO_D3_ZIP_32 }}
+          LOTNEXO_D3_ZIP_33: ${{ secrets.LOTNEXO_D3_ZIP_33 }}
+          LOTNEXO_D3_ZIP_34: ${{ secrets.LOTNEXO_D3_ZIP_34 }}
+          LOTNEXO_D3_ZIP_35: ${{ secrets.LOTNEXO_D3_ZIP_35 }}
+          LOTNEXO_D3_ZIP_36: ${{ secrets.LOTNEXO_D3_ZIP_36 }}
+          LOTNEXO_D3_ZIP_37: ${{ secrets.LOTNEXO_D3_ZIP_37 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lotnexo-d3"
+          umask 077
+          printf '%s' "$LOTNEXO_D3_ZIP_26" "$LOTNEXO_D3_ZIP_27" "$LOTNEXO_D3_ZIP_28" "$LOTNEXO_D3_ZIP_29" "$LOTNEXO_D3_ZIP_30" "$LOTNEXO_D3_ZIP_31" "$LOTNEXO_D3_ZIP_32" "$LOTNEXO_D3_ZIP_33" "$LOTNEXO_D3_ZIP_34" "$LOTNEXO_D3_ZIP_35" "$LOTNEXO_D3_ZIP_36" "$LOTNEXO_D3_ZIP_37" > blind-03.b64
+      - name: Reconstruct and validate the private photo-only archive
         env:
           LOTNEXO_D3_BLIND_URL: ${{ secrets.LOTNEXO_D3_BLIND_URL }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/lotnexo-d3"
           umask 077
-          timeout 30s env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py --fetch blind.zip
+          trap 'rm -f blind-01.b64 blind-02.b64 blind-03.b64' EXIT
+          if [[ -s blind-01.b64 || -s blind-02.b64 || -s blind-03.b64 ]]; then
+            timeout 30s env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py --assemble blind.zip
+          else
+            timeout 30s env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py --fetch blind.zip
+          fi
           timeout 30s env -u PYTHONPATH .venv/bin/python -B runtime/diagnostic_three_live.py --validate blind.zip
       - name: Check model access, free token counting and read-only eBay taxonomy
         env:

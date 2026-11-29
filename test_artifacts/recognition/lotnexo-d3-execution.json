@@ -15,7 +15,7 @@
     "catalogue_identifiers.json": "9883e0718d95235f47ce61241c634e052514c5346fe986f29f0cecbb2e1452fa",
     "catalogue_labels.py": "e6a9e3d49b64900b0352376bc98ce86be107e1d4ab2d79e561084c809003e5d7",
     "diagnostic_three.py": "3278aed4693620a4ba1848036fbb853a695611d8bb1da38173bb4deb6771ef0c",
-    "diagnostic_three_live.py": "1def9f23331c48dcb79dc192906df8467605f0d5d93ec6ef2af83291c6d2d05b",
+    "diagnostic_three_live.py": "c7d6a90aaf1cc89f08feb1299ca3bb73009ff17c882bfc06ee79abc74eb6697d",
     "ebay_sandbox_probe.py": "95031c5bf709cb4bbaa97901ae4ee532e854bdcf4435d9c397230d8ae4dc3a3e",
     "hold_package.py": "b84b10628fead89c6d6b13778a7f61ec922f9d3363234dccb8c674b1bda75a1d",
     "holdout10_acceptance.py": "d497843139469cc1abf95c6f4a173dd94676735e1d5fd4e6439dc10f9d51d0bd",

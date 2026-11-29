@@ -1,5 +1,7 @@
 """Run the frozen D3 diagnostic in its isolated, single-use Actions job."""
 import argparse
+from base64 import b64decode
+from binascii import Error as Base64Error
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -30,6 +32,8 @@ CAP = Decimal('1.60')
 RESERVATION = 'LOTNEXO_D3_RESERVED'
 URL_SECRET = 'LOTNEXO_D3_BLIND_URL'
 MAX_ARCHIVE_BYTES = 10_000_000
+D3_SECRET_GROUPS = ('blind-01.b64', 'blind-02.b64', 'blind-03.b64')
+D3_MAX_SECRET_GROUP_BYTES = 598_000
 
 
 def sealed_runtime(root=ROOT):
@@ -67,10 +71,28 @@ def fetch_archive(manifest, signed_url, output):
             content.extend(chunk)
             if len(content) > MAX_ARCHIVE_BYTES:
                 raise StopRun('D3_PRIVATE_PACKAGE_TOO_LARGE')
+    save_archive(manifest, content, output)
+
+
+def save_archive(manifest, content, output):
     if sha256(content).hexdigest() != manifest['blind']['sha256']:
         raise StopRun('D3_PRIVATE_PACKAGE_CHECKSUM_MISMATCH')
     with output.open('xb') as target:
         target.write(content)
+
+
+def assemble_archive(manifest, directory, output):
+    content = bytearray()
+    for name in D3_SECRET_GROUPS:
+        with (directory / name).open('rb') as source:
+            part = source.read(D3_MAX_SECRET_GROUP_BYTES + 1)
+        if not 0 < len(part) <= D3_MAX_SECRET_GROUP_BYTES:
+            raise StopRun('D3_PRIVATE_PACKAGE_SECRET_GROUP_MISSING_OR_OVERSIZE')
+        try:
+            content.extend(b64decode(part, validate=True))
+        except Base64Error:
+            raise StopRun('D3_PRIVATE_PACKAGE_SECRET_GROUP_INVALID') from None
+    save_archive(manifest, content, output)
 
 
 class ProtectedD3Budget(DiagnosticBudget):
@@ -130,16 +152,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--fetch', type=Path)
+    mode.add_argument('--assemble', type=Path)
     mode.add_argument('--validate', type=Path)
     mode.add_argument('--preflight', type=Path)
     mode.add_argument('--execute', type=Path)
     parser.add_argument('--archive', type=Path)
     args = parser.parse_args()
-    report = args.fetch or args.preflight or args.execute
+    report = args.fetch or args.assemble or args.preflight or args.execute
     try:
         manifest = sealed_runtime()
         if args.fetch:
             fetch_archive(manifest, os.environ.pop(URL_SECRET, ''), args.fetch)
+            return 0
+        if args.assemble:
+            assemble_archive(manifest, args.assemble.parent, args.assemble)
             return 0
         archive = args.validate or args.archive
         if archive is None:

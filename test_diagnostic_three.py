@@ -1,4 +1,5 @@
 """Offline regression for the three-object diagnostic plan and bounded optional pass."""
+from base64 import b64encode
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -11,7 +12,8 @@ from unittest.mock import MagicMock, patch
 from PIL import Image, ImageDraw
 
 from diagnostic_three import CAP, LOTS, DiagnosticBudget, escalation_needed, run_diagnostic, verified_inputs
-from diagnostic_three_live import CAP as LIVE_CAP, ProtectedD3Budget, fetch_archive
+from diagnostic_three_live import (CAP as LIVE_CAP, D3_SECRET_GROUPS, ProtectedD3Budget,
+                                   assemble_archive, fetch_archive)
 from identity_evidence import ALTERNATE_RESEARCH_PREFIX
 from s1_acceptance import StopRun
 from recognition_research import DETAILS_RESEARCH_PREFIX
@@ -26,6 +28,26 @@ MANIFEST = Path(__file__).parent / 'test_artifacts' / 'recognition' / 'lotnexo-d
 
 
 class DiagnosticThreeTests(unittest.TestCase):
+    def test_private_secret_parts_reassemble_only_the_exact_sealed_archive(self):
+        parts = (b'test photo/', b'sealed original', b'13')
+        original = b''.join(parts)
+        manifest = {'blind': {'sha256': sha256(original).hexdigest()}}
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for name, part in zip(D3_SECRET_GROUPS, parts):
+                (directory / name).write_bytes(b64encode(part))
+            output = directory / 'blind.zip'
+            assemble_archive(manifest, directory, output)
+            self.assertEqual(output.read_bytes(), original)
+            (directory / D3_SECRET_GROUPS[0]).write_bytes(b64encode(b'wrong'))
+            rejected = directory / 'reject.zip'
+            with self.assertRaisesRegex(StopRun, 'D3_PRIVATE_PACKAGE_CHECKSUM_MISMATCH'):
+                assemble_archive(manifest, directory, rejected)
+            self.assertFalse(rejected.exists())
+            (directory / D3_SECRET_GROUPS[0]).write_bytes(b'')
+            with self.assertRaisesRegex(StopRun, 'D3_PRIVATE_PACKAGE_SECRET_GROUP_MISSING_OR_OVERSIZE'):
+                assemble_archive(manifest, directory, rejected)
+
     def test_private_input_download_requires_the_sealed_bytes_and_disables_redirects(self):
         archive = b'photo-only package'
         manifest = {'blind': {'sha256': sha256(archive).hexdigest()}}
