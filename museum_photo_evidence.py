@@ -20,7 +20,7 @@ ACCESSION = r'[0-9]{4}\.[0-9]+(?:\.[A-Za-z0-9-]+)*'
 MAX_RECORDS_TO_VERIFY = 3
 # Use object designations from exact records. Collection and artwork titles can be free-form.
 OBJECT_DESIGNATION = re.compile(
-    r'\b(?:baskets?|bottles?|bowls?|boxes?|buckles?|candelabr(?:a|um)|candlesticks?|cases?|chairs?|'
+    r'\b(?:baskets?|bottles?|bowls?|box(?:es)?|buckles?|candelabr(?:a|um)|candlesticks?|cases?|chairs?|'
     r'chests?|clocks?|cups?|dishes?|drums?|flasks?|jars?|jugs?|lamps?|mirrors?|panels?|pens?|pendants?|'
     r'plates?|rings?|screens?|spoons?|tables?|textiles?|tools?|trays?|vases?|washers?|watches?|'
     r'covers?|lids?|handles?|holders?|stands?)\b', re.I,
@@ -156,7 +156,9 @@ def museum_claims(candidate, observed_urls, photo_digests, *, markings=(), load=
     if not proposed and not candidate.get('type'):
         description = catalogue_type_phrase(title)
         # A title alone is not a type. Only use a bounded designation of a physical object.
-        if description and OBJECT_DESIGNATION.search(description):
+        collection_type = normalized_claim(str(data.get('type') or ''))
+        if (description and OBJECT_DESIGNATION.search(description)
+                and not re.search(r'\b(?:painting|photograph|drawing|print)s?\b', collection_type)):
             kind = title
     if isinstance(kind, str) and 3 <= len(kind) <= 65 and not UNCERTAIN_CLAIM.search(kind):
         if normalized_claim(kind) in type_labels:

@@ -23,7 +23,7 @@ from unittest.mock import patch
 from PIL import Image, ImageOps
 import requests
 
-from visual_protocol import VISUAL_TEXT, visual_response_issue
+from visual_protocol import LEGACY_VISUAL_PROMPT, LEGACY_VISUAL_TEXT, VISUAL_TEXT, visual_response_issue
 
 
 # Public Standard Responses prices in USD per million tokens, checked 2026-11-24.
@@ -344,6 +344,9 @@ def run(data, photos, limits, *, live_web=None):
         model: (float(rate), float(out)) for model, (_, rate, out) in PILOT_MODELS.items()
     }):
         if live_web is not None:
+            if getattr(live_web, 'legacy_visual_contract', False) is True:
+                optional.enter_context(patch.multiple(vintage, VISUAL_PROMPT=LEGACY_VISUAL_PROMPT,
+                                                      VISUAL_TEXT=LEGACY_VISUAL_TEXT))
             live_environment = getattr(live_web, 'live_environment', None)
             environment = {
                 'VINTAGE_RESEARCH_ROUTE': 'hybrid', 'VINTAGE_EXPERIMENT_VISION_MODEL': 'gpt-6-luna',
@@ -452,6 +455,7 @@ def run(data, photos, limits, *, live_web=None):
             evidence = evidence or {}
             candidates = vintage._research_machine_json(market, 'CATEGORY_CANDIDATE_JSON')
             status = 'NO_DRAFT'
+            restored_photos = None
             if draft:
                 status = 'DRAFT'
                 if draft.get('hold_preview'):
@@ -463,15 +467,23 @@ def run(data, photos, limits, *, live_web=None):
                 if not row:
                     live_web.stop('HOLD_RECORD_MISSING')
                 vintage.LOT002_DRAFT_CACHE.pop(picker)
+                vintage.PHOTO_CACHE.pop(picker, None)
                 opened = client.post('/ebay/hold-queue/open', data={'hold_csrf': csrf, 'record_id': row['id']})
                 if opened.status_code != 303 or vintage.LOT002_DRAFT_CACHE.get(picker) != draft:
                     live_web.stop('HOLD_RECORD_NOT_RESTORED')
+                restored = vintage.PHOTO_CACHE.get(picker, [])
+                if len(restored) != len(photos) or any(
+                        vintage._mobile_original_bytes(item) != path.read_bytes()
+                        for item, path in zip(restored, photos)):
+                    live_web.stop('HOLD_ORIGINAL_PHOTOS_NOT_RESTORED')
+                restored_photos = len(restored)
             review = {'title': draft.get('title'), 'evidence': evidence, 'observations': observations,
                       'reference_decisions': references, 'market_check': vintage._market_price_quality(market),
                       'unverified_category': candidates,
                       'draft_status': status}
             if getattr(live_web, 'verify_hold_reopen', False):
                 review['hold_reopened'] = status == 'HOLD'
+                review['original_photos_restored'] = restored_photos
         observed = {
             field: list(dict.fromkeys(row['value'] for row in evidence.get(field, [])
                                       if row['status'] in {'PHOTO_OBSERVATION', 'SELLER_VERIFIED'}))

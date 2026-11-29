@@ -183,7 +183,8 @@ def _identifier_corrections(evidence):
 
 def _structured_attributes(evidence, kind, identity, model_marking):
     values = {field: evidence_value(evidence, field, DIRECT | DOCUMENTED)
-              for field in ('brand', 'model', 'country', 'period', 'purpose', 'commercial_name')}
+              for field in ('brand', 'model', 'country', 'purpose', 'commercial_name')}
+    values['period'] = evidence_value(evidence, 'period', DOCUMENTED | {'SELLER_VERIFIED'})
     values['material'] = display_material(evidence)
     attributes = {}
     for field, value in values.items():
@@ -267,6 +268,15 @@ def _observed_title_feature(evidence):
     return None
 
 
+def _hold_identity_value(evidence, attributes, field):
+    # A documented model hypothesis can be useful for research without being a specimen identifier.
+    observed = evidence_value(evidence, field, DIRECT)
+    entry = attributes.get(field, {})
+    if observed is None and any(row.get('catalogue_photo_match') for row in entry.get('evidence', [])):
+        return entry['value']
+    return observed
+
+
 def hold_seo_preview(review):
     """Build internal SEO text from checked fields, without pricing or shipping guesses."""
     kind = review['type']
@@ -274,8 +284,8 @@ def hold_seo_preview(review):
         return None
     evidence = review['fields']
     attributes = review.get('attributes') or {}
-    brand = (attributes.get('brand') or {}).get('value') or evidence_value(evidence, 'brand', DIRECT)
-    model = (attributes.get('model') or {}).get('value') or evidence_value(evidence, 'model', DIRECT)
+    brand = _hold_identity_value(evidence, attributes, 'brand')
+    model = _hold_identity_value(evidence, attributes, 'model')
     model_marking = review.get('model_marking')
     model_title = ' '.join(model_marking['labels']) if model_marking else model
     if model_marking:
@@ -285,7 +295,7 @@ def hold_seo_preview(review):
     refined_material = display_material(evidence)
     exact_material = refined_material and any(row.get('catalogue_photo_match') and row['value'] == refined_material
                                               for row in evidence.get('material', []))
-    if exact_material and len(refined_material) <= 45 and ';' not in refined_material:
+    if exact_material:
         material = refined_material
     title = kind
     for value in (model_title, brand):
@@ -327,7 +337,7 @@ def hold_seo_preview(review):
         if detail and len(f'{title} - {detail}') <= 80:
             title = f'{title} - {detail}'
     specifics = {'Type': kind}
-    country = (attributes.get('country') or {}).get('value') or evidence_value(evidence, 'country', DIRECT)
+    country = _hold_identity_value(evidence, attributes, 'country')
     period = (attributes.get('period') or {}).get('value')
     for label, value in (('Brand', brand), ('Model', model), ('Material', material),
                          ('Country/Region of Manufacture', country), ('Time Period Manufactured', period)):

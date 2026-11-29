@@ -123,6 +123,8 @@ class R10ChainRegressionTests(unittest.TestCase):
             ('sewing box', 'Trays', 'Home & Garden > Kitchen > Trays', False),
             ('pyrography pen', 'Wood Burning Tools', 'Crafts > Woodworking > Wood Burning Tools', True),
             ('flask case', 'Flasks', 'Collectibles > Flasks', False),
+            ('volumetric flask', 'Lab Flasks', 'Business & Industrial > Lab Glassware > Lab Flasks', True),
+            ('volumetric flask', 'Flasks', 'Home & Garden > Barware > Flasks', False),
             ('buckle', 'Belt Buckles', 'Clothing, Shoes & Accessories > Belt Buckles', False),
         ]
         for item, leaf, path, accepted in scenarios:
@@ -137,3 +139,9 @@ class R10ChainRegressionTests(unittest.TestCase):
             self.assertEqual(m._p092_choose_complete_category('local', draft, [candidate]), candidate)
         self.assertEqual(draft['category_missing_aspects'], ['Brand'])
         self.assertEqual(draft['category_resolved_aspects'], {'Type': ['Mirror']})
+
+        draft['item_specifics']['Brand'] = 'Verified label'
+        other = (0, '10', 'Decorative Mirrors', '', 'Antiques > Decorative Mirrors')
+        with patch.object(m, '_current_aspect_metadata', return_value=meta):
+            with self.assertRaises(m.CategoryAmbiguityError):
+                m._p092_choose_complete_category('local', draft, [candidate, other])

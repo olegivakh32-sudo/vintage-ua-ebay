@@ -35,9 +35,10 @@ FURNISHING_MIRROR = r'(?:dressing table|tabletop|table top|wall|floor|vanity|dec
 CANDLE_FIXTURE = r'(?:(?:pair|set) of )?(?:candelabr(?:a|um)|candle holders?|candlesticks?)'
 BELT_BUCKLE = r'(?:decorative |antique )?belt buckles?'
 PYROGRAPHY = r'(?:wood burning|pyrography) (?:pens?|tools?|kits?)'
-SEWING_ACCESSORY = r'(?:sewing (?:tools? )?(?:trays?|boxes?|kits?)|(?:trays?|boxes?) for sewing tools?)'
+SEWING_ACCESSORY = r'(?:sewing (?:tools? )?(?:trays?|box(?:es)?|kits?)|(?:trays?|box(?:es)?) for sewing tools?)'
 ART_BRUSH_ACCESSORY = r'(?:paint(?:ing)? )?(?:brush washers?|brush rinse cups?)'
-DRINK_CONTAINER = r'(?:[a-z0-9]+ ){0,3}(?:flasks?|canteens?)'
+LAB_FLASK = r'(?:laboratory|lab|erlenmeyer|volumetric|round bottom|distillation|reaction|filtering) flasks?'
+FLASK = r'(?:[a-z0-9]+ ){0,3}(?:flasks?|canteens?)'
 PURPOSE_BRANCHES = (
     (DEVELOPMENT_BOARD,
      r'electronic components and semiconductors|semiconductors and actives|electrical equipment and supplies'),
@@ -64,8 +65,9 @@ PURPOSE_BRANCHES = (
     (SEWING_ACCESSORY, r'sewing|crafts|sewing (?:and )?crafts|sewing (?:tools|supplies|accessories)'),
     (ART_BRUSH_ACCESSORY, r'art supplies|painting supplies|painting|crafts'),
     (PYROGRAPHY, r'crafts|woodworking|woodworking tools'),
-    (DRINK_CONTAINER, r'collectibles|bottles (?:and )?insulators|kitchen dining (?:and )?bar|'
-                      r'barware|outdoor recreation|camping (?:and )?hiking|antiques'),
+    (LAB_FLASK, r'lab(?:oratory)? (?:equipment|supplies|glassware)|healthcare lab (?:and )?dental'),
+    (FLASK, r'collectibles|bottles (?:and )?insulators|kitchen dining (?:and )?bar|'
+            r'barware|outdoor recreation|camping (?:and )?hiking|antiques'),
     (CHAIR, r'furniture|home and garden'),
     (CALCULATOR, r'office|office equipment|office supplies|business and industrial'),
     (SITAR, r'musical instruments and gear|string instruments|folk and world'),
@@ -111,7 +113,7 @@ def compatible_category_leaf(primary, leaf):
         (SEWING_ACCESSORY, r'sewing (?:boxes|baskets|tools|accessories|storage)|sewing boxes (?:and )?baskets'),
         (ART_BRUSH_ACCESSORY, r'brush washers?|brush washers? (?:and )?holders'),
         (PYROGRAPHY, r'wood burning|wood burning tools|pyrography tools'),
-        (DRINK_CONTAINER, r'flasks?|bottles (?:and )?flasks|canteens?'),
+        (FLASK, r'(?:lab(?:oratory)? )?flasks?|bottles (?:and )?flasks|canteens?'),
         (CHAIR, r'chairs?|chairs and stools'),
         (CALCULATOR, r'calculators?'),
         (SITAR, r'sitars?'),

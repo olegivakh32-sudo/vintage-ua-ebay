@@ -1,0 +1,890 @@
+{
+  "archived_responses": 17,
+  "missing": [],
+  "new_provider_requests": 0,
+  "lots": {
+    "R10-01": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [],
+      "type": "Dressing Table Mirror",
+      "model": null,
+      "material": "bronze and Favrile glass mosaic",
+      "title": "bronze and Favrile glass mosaic Dressing Table Mirror",
+      "description": "Item shown in the photos: Dressing Table Mirror. Documented catalogue material: bronze and Favrile glass mosaic. Recorded period: c. 1900–1902. Round mirror surrounded by a ring of small blue-colored insets. Broad feather-patterned base with blue-green eye-like details. Circular backing with feather-like decoration and visible fasteners. Refer to the photographs for visible condition and included parts.",
+      "item_specifics": {
+        "Type": "Dressing Table Mirror",
+        "Material": "bronze and Favrile glass mosaic",
+        "Time Period Manufactured": "c. 1900–1902"
+      },
+      "attributes": {
+        "commercial_name": {
+          "value": "Dressing Table Mirror",
+          "evidence": [
+            {
+              "value": "Dressing Table Mirror",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1977.168",
+                  "kind": "MUSEUM",
+                  "excerpt": "1977.168 · Dressing Table Mirror"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "period": {
+          "value": "c. 1900–1902",
+          "evidence": [
+            {
+              "value": "c. 1900–1902",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1977.168",
+                  "kind": "MUSEUM",
+                  "excerpt": "1977.168 · c. 1900–1902"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "material": {
+          "value": "bronze and Favrile glass mosaic",
+          "evidence": [
+            {
+              "value": "bronze and Favrile glass mosaic",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1977.168",
+                  "kind": "MUSEUM",
+                  "excerpt": "1977.168 · bronze and Favrile glass mosaic"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "type": {
+          "value": "Dressing Table Mirror",
+          "evidence": [
+            {
+              "previous": [
+                "Tabletop mirror"
+              ],
+              "type": "Dressing Table Mirror",
+              "anchor": "Збіг з офіційною фотографією каталогу",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1977.168",
+                  "kind": "MUSEUM",
+                  "excerpt": "1977.168 · Dressing Table Mirror"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "photos_retained_from_partial_reply": false,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [
+        "Overall: 32.1 x 33 x 18.6 cm (12 5/8 x 13 x 7 5/16 in.)"
+      ],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": "Tabletop mirror",
+      "offline_identity_reviewed_correct": true
+    },
+    "R10-02": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [],
+      "type": "Janiform Head Flask",
+      "model": null,
+      "material": "glass, mold-blown",
+      "title": "Glass, Mold-Blown Janiform Head Flask",
+      "description": "Item shown in the photos: Janiform Head Flask. Documented catalogue material: glass, mold-blown. Recorded period: 100–400 CE. Raised human faces on the body. Long narrow neck with flared rim. Multicolored iridescent surface. Refer to the photographs for visible condition and included parts.",
+      "item_specifics": {
+        "Type": "Janiform Head Flask",
+        "Material": "glass, mold-blown",
+        "Time Period Manufactured": "100–400 CE"
+      },
+      "attributes": {
+        "commercial_name": {
+          "value": "Janiform Head Flask",
+          "evidence": [
+            {
+              "value": "Janiform Head Flask",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1923.945",
+                  "kind": "MUSEUM",
+                  "excerpt": "1923.945 · Janiform Head Flask"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "period": {
+          "value": "100–400 CE",
+          "evidence": [
+            {
+              "value": "100–400 CE",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1923.945",
+                  "kind": "MUSEUM",
+                  "excerpt": "1923.945 · 100–400 CE"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "material": {
+          "value": "glass, mold-blown",
+          "evidence": [
+            {
+              "value": "glass, mold-blown",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1923.945",
+                  "kind": "MUSEUM",
+                  "excerpt": "1923.945 · glass, mold-blown"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "type": {
+          "value": "Janiform Head Flask",
+          "evidence": [
+            {
+              "previous": [
+                "Decorative vessel",
+                "Double-faced head flask"
+              ],
+              "type": "Janiform Head Flask",
+              "anchor": "Збіг з офіційною фотографією каталогу",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1923.945",
+                  "kind": "MUSEUM",
+                  "excerpt": "1923.945 · Janiform Head Flask"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "photos_retained_from_partial_reply": false,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [
+        "Diameter: 4.6 cm (1 13/16 in.); Overall: 6.4 cm (2 1/2 in.)"
+      ],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": "Decorative vessel",
+      "offline_identity_reviewed_correct": true
+    },
+    "R10-03": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [],
+      "type": "Tray for Sewing Tools",
+      "model": null,
+      "material": "lacquer with mother-of-pearl inlay",
+      "title": "Tray for Sewing Tools with Mother-of-Pearl Inlay",
+      "description": "Item shown in the photos: Tray for Sewing Tools. Documented catalogue material: lacquer with mother-of-pearl inlay. Recorded period: 1800s. Black finish with iridescent pictorial decoration. Birds, turtles, deer and plants. Shallow open form with raised rim. Refer to the photographs for visible condition and included parts.",
+      "item_specifics": {
+        "Type": "Tray for Sewing Tools",
+        "Material": "lacquer with mother-of-pearl inlay",
+        "Time Period Manufactured": "1800s"
+      },
+      "attributes": {
+        "purpose": {
+          "value": "Sewing Tools",
+          "evidence": [
+            {
+              "value": "Sewing Tools",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1987.42",
+                  "kind": "MUSEUM",
+                  "excerpt": "1987.42 · Sewing Tools"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "commercial_name": {
+          "value": "Tray for Sewing Tools with Mother-of-Pearl Inlay",
+          "evidence": [
+            {
+              "value": "Tray for Sewing Tools with Mother-of-Pearl Inlay",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1987.42",
+                  "kind": "MUSEUM",
+                  "excerpt": "1987.42 · Tray for Sewing Tools with Mother-of-Pearl Inlay"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "period": {
+          "value": "1800s",
+          "evidence": [
+            {
+              "value": "1800s",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1987.42",
+                  "kind": "MUSEUM",
+                  "excerpt": "1987.42 · 1800s"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "material": {
+          "value": "lacquer with mother-of-pearl inlay",
+          "evidence": [
+            {
+              "value": "lacquer with mother-of-pearl inlay",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1987.42",
+                  "kind": "MUSEUM",
+                  "excerpt": "1987.42 · lacquer with mother-of-pearl inlay"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "type": {
+          "value": "Tray for Sewing Tools",
+          "evidence": [
+            {
+              "previous": [
+                "Decorative bowl",
+                "Лоток для швейного приладдя"
+              ],
+              "type": "Tray for Sewing Tools",
+              "anchor": "Збіг з офіційною фотографією каталогу",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1987.42",
+                  "kind": "MUSEUM",
+                  "excerpt": "1987.42 · Tray for Sewing Tools with Mother-of-Pearl Inlay"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "photos_retained_from_partial_reply": false,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [
+        "Diameter: 33.1 cm (13 1/16 in.); Overall: 9.6 cm (3 3/4 in.)"
+      ],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": "Tray",
+      "offline_identity_reviewed_correct": true
+    },
+    "R10-04": {
+      "http": {
+        "visual": 422,
+        "research": null,
+        "draft": null
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [
+        "PHOTO_ANALYSIS",
+        "IDENTITY"
+      ],
+      "type": "",
+      "model": null,
+      "material": null,
+      "title": "Предмет потребує ідентифікації",
+      "description": "",
+      "item_specifics": {},
+      "attributes": {},
+      "photos_retained_from_partial_reply": true,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": null,
+      "offline_identity_reviewed_correct": false
+    },
+    "R10-05": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [],
+      "type": "Buckle",
+      "model": null,
+      "material": null,
+      "title": "Buckle - Ribbed frame sections",
+      "description": "Item shown in the photos: Buckle. Red rounded insets around the frame and tongue. Hinged central tongue. Ribbed frame sections. Visible condition details: Surface wear and discoloration Refer to the photographs for visible condition and included parts.",
+      "item_specifics": {
+        "Type": "Buckle"
+      },
+      "attributes": {
+        "type": {
+          "value": "Buckle",
+          "evidence": [
+            {
+              "value": "Decorative buckle",
+              "status": "PHOTO_OBSERVATION",
+              "photos": [
+                1,
+                2
+              ],
+              "basis": "Open rectangular frame with a hinged central tongue, apparently intended for fastening a strap."
+            }
+          ]
+        }
+      },
+      "photos_retained_from_partial_reply": false,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": "Buckle",
+      "offline_identity_reviewed_correct": false
+    },
+    "R10-06": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [
+        "IDENTITY"
+      ],
+      "type": "",
+      "model": null,
+      "material": null,
+      "title": "Предмет потребує ідентифікації",
+      "description": "",
+      "item_specifics": {},
+      "attributes": {},
+      "photos_retained_from_partial_reply": false,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": null,
+      "offline_identity_reviewed_correct": false
+    },
+    "R10-07": {
+      "http": {
+        "visual": 422,
+        "research": null,
+        "draft": null
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [
+        "PHOTO_ANALYSIS",
+        "IDENTITY"
+      ],
+      "type": "",
+      "model": null,
+      "material": null,
+      "title": "Предмет потребує ідентифікації",
+      "description": "",
+      "item_specifics": {},
+      "attributes": {},
+      "photos_retained_from_partial_reply": true,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": null,
+      "offline_identity_reviewed_correct": false
+    },
+    "R10-08": {
+      "http": {
+        "visual": 422,
+        "research": null,
+        "draft": null
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [
+        "PHOTO_ANALYSIS",
+        "IDENTITY"
+      ],
+      "type": "",
+      "model": null,
+      "material": null,
+      "title": "Предмет потребує ідентифікації",
+      "description": "",
+      "item_specifics": {},
+      "attributes": {},
+      "photos_retained_from_partial_reply": true,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": null,
+      "offline_identity_reviewed_correct": false
+    },
+    "R10-09": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [
+        "SALE_SCOPE"
+      ],
+      "type": "Pair of candelabra",
+      "model": null,
+      "material": "cut and polished steel with gold and silvered decoration",
+      "title": "Pair of Candelabra cut and polished steel with gold and silvered decoration",
+      "description": "Item shown in the photos: Pair of candelabra. Documented catalogue material: cut and polished steel with gold and silvered decoration. Recorded period: c. 1790–95. Three visible candle cups on each candelabrum. Draped spherical bead strands. Silver-tone finish with gold-tone accents. Refer to the photographs for visible condition and included parts.",
+      "item_specifics": {
+        "Type": "Pair of candelabra",
+        "Material": "cut and polished steel with gold and silvered decoration",
+        "Time Period Manufactured": "c. 1790–95"
+      },
+      "attributes": {
+        "commercial_name": {
+          "value": "Pair of Candelabra",
+          "evidence": [
+            {
+              "value": "Pair of Candelabra",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/2010.2",
+                  "kind": "MUSEUM",
+                  "excerpt": "2010.2 · Pair of Candelabra"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "period": {
+          "value": "c. 1790–95",
+          "evidence": [
+            {
+              "value": "c. 1790–95",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/2010.2",
+                  "kind": "MUSEUM",
+                  "excerpt": "2010.2 · c. 1790–95"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "material": {
+          "value": "cut and polished steel with gold and silvered decoration",
+          "evidence": [
+            {
+              "value": "cut and polished steel with gold and silvered decoration",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/2010.2",
+                  "kind": "MUSEUM",
+                  "excerpt": "2010.2 · cut and polished steel with gold and silvered decoration"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "type": {
+          "value": "Pair of candelabra",
+          "evidence": [
+            {
+              "previous": [
+                "Candelabra",
+                "Candelabrum"
+              ],
+              "type": "Pair of candelabra",
+              "anchor": "Збіг з офіційною фотографією каталогу",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/2010.2",
+                  "kind": "MUSEUM",
+                  "excerpt": "2010.2 · Pair of candelabra"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "photos_retained_from_partial_reply": false,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [
+        "Overall: 40.7 x 24.8 cm (16 x 9 3/4 in.)"
+      ],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_SALE_SCOPE",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": "Pair of candelabra",
+      "offline_identity_reviewed_correct": true
+    },
+    "R10-10": {
+      "http": {
+        "visual": 200,
+        "research": 200,
+        "draft": 200
+      },
+      "hold_reopened": true,
+      "original_photos_restored": 2,
+      "hold_pending": [],
+      "type": "Brush Washer",
+      "model": null,
+      "material": "porcelaneous stoneware, Ru ware",
+      "title": "porcelaneous stoneware, Ru ware Brush Washer",
+      "description": "Item shown in the photos: Brush Washer. Documented catalogue material: porcelaneous stoneware, Ru ware. Recorded period: late 1000s–1127. Pale green-gray glaze. Fine crackle pattern. Wide, shallow rounded form. Refer to the photographs for visible condition and included parts.",
+      "item_specifics": {
+        "Type": "Brush Washer",
+        "Material": "porcelaneous stoneware, Ru ware",
+        "Time Period Manufactured": "late 1000s–1127"
+      },
+      "attributes": {
+        "commercial_name": {
+          "value": "Brush Washer",
+          "evidence": [
+            {
+              "value": "Brush Washer",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1957.40",
+                  "kind": "MUSEUM",
+                  "excerpt": "1957.40 · Brush Washer"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "period": {
+          "value": "late 1000s–1127",
+          "evidence": [
+            {
+              "value": "late 1000s–1127",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1957.40",
+                  "kind": "MUSEUM",
+                  "excerpt": "1957.40 · late 1000s–1127"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "material": {
+          "value": "porcelaneous stoneware, Ru ware",
+          "evidence": [
+            {
+              "value": "porcelaneous stoneware, Ru ware",
+              "status": "CATALOGUE_REFERENCE",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1957.40",
+                  "kind": "MUSEUM",
+                  "excerpt": "1957.40 · porcelaneous stoneware, Ru ware"
+                }
+              ],
+              "contradictions": [],
+              "catalogue_photo_match": true
+            }
+          ]
+        },
+        "type": {
+          "value": "Brush Washer",
+          "evidence": [
+            {
+              "previous": [
+                "Shallow bowl",
+                "Shallow bowl or dish"
+              ],
+              "type": "Brush Washer",
+              "anchor": "Збіг з офіційною фотографією каталогу",
+              "photos": [
+                1
+              ],
+              "references": [
+                {
+                  "url": "https://www.clevelandart.org/art/1957.40",
+                  "kind": "MUSEUM",
+                  "excerpt": "1957.40 · Brush Washer"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "photos_retained_from_partial_reply": false,
+      "measurement_actual": {
+        "weight_kg": null,
+        "length_cm": null,
+        "width_cm": null,
+        "height_cm": null
+      },
+      "documentary_dimensions": [
+        "Diameter: 12.8 cm (5 1/16 in.); Overall: 3.8 cm (1 1/2 in.)"
+      ],
+      "category": "UNVERIFIED",
+      "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+      "market_price": null,
+      "compliance": "REVIEW",
+      "live_type_before": "Shallow bowl",
+      "offline_identity_reviewed_correct": true
+    }
+  },
+  "cohorts": {
+    "S1": {
+      "archived_responses": 17,
+      "holds": 10
+    },
+    "M12": {
+      "archived_responses": 19,
+      "holds": 12
+    },
+    "N12": {
+      "archived_responses": 23,
+      "holds": 12
+    },
+    "MV": {
+      "archived_responses": 6,
+      "holds": 3
+    },
+    "Live6": {
+      "archived_responses": 12,
+      "holds": 6
+    },
+    "H10": {
+      "archived_responses": 19,
+      "holds": 10
+    },
+    "R10": {
+      "archived_responses": 17,
+      "holds": 10
+    }
+  },
+  "photo_analysis_audit": {
+    "truncations": {
+      "R10-04": {
+        "trailing_whitespace_chars": 19357,
+        "output_tokens": 2000
+      },
+      "R10-07": {
+        "trailing_whitespace_chars": 8240,
+        "output_tokens": 2000
+      },
+      "R10-08": {
+        "trailing_whitespace_chars": 6383,
+        "output_tokens": 2000
+      }
+    },
+    "completed_output_tokens_range": [
+      468,
+      806
+    ],
+    "completed_output_tokens_median": 730
+  },
+  "mode": "offline_regression_archived_provider_and_verified_catalogue_only",
+  "archived_raw_responses_inspected": 211,
+  "model_comparison_responses_rescored": 96,
+  "live_r10_exact": 2,
+  "r10_offline_exact": 5,
+  "taxonomy_live_confirmations": 0,
+  "publications": 0
+}

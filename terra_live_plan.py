@@ -18,7 +18,7 @@ from ebay_sandbox_probe import production_taxonomy, production_taxonomy_token
 from multiview_acceptance import ARTIFACTS, blind_inputs
 from recognition_research import DETAILS_RESEARCH_PREFIX, reduce_research_context
 from s1_acceptance import RATES_EXPIRE, LotFailure, StageBudget, StopRun, durable_report, run_lots
-from visual_protocol import VISUAL_TEXT, machine_object
+from visual_protocol import LEGACY_VISUAL_TEXT, VISUAL_TEXT, machine_object
 
 
 ARCHIVE = ARTIFACTS / 'lotnexo-terra-live6-blind.zip'
@@ -250,7 +250,7 @@ class Live6Budget(StageBudget):
         if self.status != 'RUNNING' or self.pending:
             self.stop('REQUEST_ALREADY_BOUND_OR_RUN_CLOSED')
         content = original['input'][0]['content']
-        if original.get('text') == VISUAL_TEXT and not original.get('tools'):
+        if original.get('text') in (VISUAL_TEXT, LEGACY_VISUAL_TEXT) and not original.get('tools'):
             step = 'photos'
         elif original.get('tools') == [{'type': 'web_search'}]:
             step = 'details' if content[0]['text'].startswith(DETAILS_RESEARCH_PREFIX) else 'research'
@@ -275,7 +275,7 @@ class Live6Budget(StageBudget):
             payload.update(tools=[{'type': 'web_search', 'external_web_access': True}],
                            tool_choice='required', max_tool_calls=searches)
         else:
-            payload['text'] = VISUAL_TEXT
+            payload['text'] = original['text']
         self.state.pop('free_input_count', None)
         # Do not share nested input objects with the request the application will send.
         self.pending = lot, step, json.loads(json.dumps(payload))
@@ -370,6 +370,8 @@ class Live6Budget(StageBudget):
 
 
 class Live6PhotoReplay(Live6Budget):
+    legacy_visual_contract = True
+
     def send(self, request, session, kwargs):
         if self.status != 'RUNNING' or not self.pending:
             return super().send(request, session, kwargs)

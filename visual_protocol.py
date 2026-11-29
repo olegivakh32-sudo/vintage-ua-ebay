@@ -1,5 +1,6 @@
 """Responses API contract for seller-photo evidence and legacy checkpoint decoding."""
 
+from copy import deepcopy
 import json
 import re
 
@@ -11,9 +12,9 @@ from sellable_scope import PART_ROLES
 VISUAL_FORMAT_NAME = 'seller_photo_evidence'
 PHOTO_ROLES = ('EBAY_PRODUCT', 'EBAY_EVIDENCE', 'EVIDENCE_ONLY', 'NEEDS_REVIEW')
 
-VISUAL_PROMPT = """Extract seller-photo evidence for an eBay.com listing. Return compact JSON only, without pretty printing, alignment or repeated whitespace.
+LEGACY_VISUAL_PROMPT = """Extract seller-photo evidence for an eBay.com listing. Return the requested JSON only.
 Classify every original photo by number. External scales, rulers, tapes, calipers and packing-only frames are EVIDENCE_ONLY. A tool for sale may be EBAY_PRODUCT. Use NEEDS_REVIEW if unsure. Use EBAY_EVIDENCE for buyer-useful details, marks, defects and barcodes. A digital display alone is not a scale. Look for the platform, item and unit. Check the margins for ticks, tools or cropped readouts. FULL_SET requires every offered physical part to be visible together.
-Inventory distinct visible components once across views. PRODUCT is an independent offered item. PACKAGING and LABEL are retail packaging or labels for that item. COMPONENT is a part of it and ACCESSORY is an accessory visibly belonging to it. A separate spare product counts as PRODUCT. Use UNKNOWN for ambiguous parts. Set physical_item_count to the number of independent products. Use UNCERTAIN with count 0 if unclear. Packaging alone cannot prove new condition. Never infer function, authenticity, completeness, age, exact alloy, origin, maker or model without direct evidence. Give a concise generic English noun phrase for the type. Put detailed purpose and appearance in the observation basis. Record the highest-value observations first, one row per fact. Give up to five named variant-distinguishing features. Omit unknown rows and record only visible defects. Keep each evidence basis to one short sentence. Keep brand, exact model, country and date unknown when their corresponding mark is unreadable. Never treat decorative or quality marks as a maker. Use broad visually supported materials.
+Inventory distinct visible components once across views. PRODUCT is an independent offered item. PACKAGING and LABEL are retail packaging or labels for that item. COMPONENT is a part of it and ACCESSORY is an accessory visibly belonging to it. A separate spare product counts as PRODUCT. Use UNKNOWN for ambiguous parts. Set physical_item_count to the number of independent products. Use UNCERTAIN with count 0 if unclear. Packaging alone cannot prove new condition. Never infer function, authenticity, completeness, age, exact alloy, origin, maker or model without direct evidence. Give a concise generic English noun phrase for the type. Put detailed purpose and appearance in the observation basis. Give up to five named variant-distinguishing features. Omit unknown rows and record only visible defects. Keep brand, exact model, country and date unknown when their corresponding mark is unreadable. Never treat decorative or quality marks as a maker. Use broad visually supported materials.
 Transcribe up to six marks in their original script and order. Mark unreadable characters [?] and separate plausible OCR alternatives or conflicting readings in the brief Ukrainian summary. Mark kinds include MAKER, MODEL_NUMBER, SERIAL, QUALITY_MARK, INSCRIPTION and UNKNOWN. Describe up to six visible symbols without asserting attribution. Default Untested or Not applicable.
 Record a type observation with the visible object and its purpose, including board versus component, when the photos support it. Give every feature a short name separate from its value. Visible parts alone cannot establish that the full inventory is present. Apparent heft or shine cannot establish a material or alloy.
 For equipment, record visible mating connectors, release latches and mounting surfaces as named features. Check whether the visible parts support standalone operation or attachment to another product. When the photos do not distinguish those functions, describe the visible construction and leave the function unresolved.
@@ -25,18 +26,15 @@ def _object(**fields):
     return {'type': 'object', 'properties': fields, 'required': list(fields), 'additionalProperties': False}
 
 
-def _array(items, *, maximum=None):
-    schema = {'type': 'array', 'items': items}
-    if maximum is not None:
-        schema['maxItems'] = maximum
-    return schema
+def _array(items):
+    return {'type': 'array', 'items': items}
 
 
 def _enum(*values):
     return {'type': 'string', 'enum': list(values)}
 
 
-_STR = {'type': 'string', 'pattern': r'^[^\r\n\t]{0,240}$'}
+_STR = {'type': 'string'}
 _INT = {'type': 'integer'}
 _NUM = {'type': 'number'}
 _BOOL = {'type': 'boolean'}
@@ -48,10 +46,9 @@ _RULER = _object(source_photo=_INT, axis=_enum('length', 'width', 'thickness'), 
 _OBSERVATION = _object(field=_enum(*sorted(VISUAL_FIELDS)), value=_STR, photos=_array(_INT),
                        basis=_STR, confidence=_INT, name={'type': ['string', 'null']})
 
-VISUAL_TEXT = {'format': {'type': 'json_schema', 'name': VISUAL_FORMAT_NAME, 'strict': True, 'schema': _object(
-    photos=_array(_object(photo=_INT, role=_enum(*PHOTO_ROLES), scene=_enum(*sorted(SCENE_TYPES)), confidence=_INT),
-                  maximum=32),
-    observations=_array(_OBSERVATION, maximum=24),
+LEGACY_VISUAL_TEXT = {'format': {'type': 'json_schema', 'name': VISUAL_FORMAT_NAME, 'strict': True, 'schema': _object(
+    photos=_array(_object(photo=_INT, role=_enum(*PHOTO_ROLES), scene=_enum(*sorted(SCENE_TYPES)), confidence=_INT)),
+    observations=_array(_OBSERVATION),
     scope=_object(scope=_enum('ONE_PHYSICAL_ITEM', 'MULTIPLE_PHYSICAL_ITEMS', 'UNCERTAIN'),
                   physical_item_count=_INT, confidence=_INT, note=_STR,
                   components=_array(_object(label=_STR, role=_enum(*PART_ROLES), quantity=_INT, photos=_array(_INT)))),
@@ -59,12 +56,39 @@ VISUAL_TEXT = {'format': {'type': 'json_schema', 'name': VISUAL_FORMAT_NAME, 'st
                   tested_status=_enum('Untested', 'Tested working', 'Tested not working', 'Not applicable'),
                   completeness=_enum('Unknown', 'Complete', 'Incomplete'), brand=_STR, origin=_STR,
                   marking_present=_BOOL, brand_evidence=_STR, confidence=_INT,
-                  markings=_array(_object(photo=_INT, literal=_STR, language=_STR, kind=_STR), maximum=6),
-                  symbols=_array(_object(photo=_INT, description=_STR), maximum=6)),
+                  markings=_array(_object(photo=_INT, literal=_STR, language=_STR, kind=_STR)),
+                  symbols=_array(_object(photo=_INT, description=_STR))),
     physical=_object(scale={'anyOf': [_SCALE, _NULL]}, dimension_readings=_array(_RULER)),
     summary=_STR,
 )}}
 
+
+VISUAL_PROMPT = """Extract visible seller-photo evidence for an eBay.com draft. Return compact JSON only.
+Keep every original photo number. Use EVIDENCE_ONLY for an external scale, ruler, tape, caliper or packing frame.
+Check the edges for cropped tools. A display alone is not a scale. A measuring tool being sold can be EBAY_PRODUCT.
+Use EBAY_EVIDENCE for useful details, marks, defects and barcodes, and NEEDS_REVIEW for uncertain roles.
+Use FULL_SET only when all offered parts are visible together.
+Inventory each physical component once across views. Separate PRODUCT items from their PACKAGING, LABEL, COMPONENT and
+ACCESSORY. A separate spare is a PRODUCT. Use UNKNOWN for an ambiguous part, and UNCERTAIN with zero count if unclear.
+Give a concise English object type and up to five named distinguishing features. Keep each basis to one short sentence.
+Show visible connectors, latches, mounting surfaces and battery or charging labels. Distinguish standalone equipment
+from attached parts only when supported. Record visible defects. Packaging does not prove new condition.
+Transcribe up to six visible marks in order and in the original script. Use [?] for unreadable characters.
+Keep conflicting readings in the short Ukrainian summary. Describe up to six symbols without attributing them.
+Use broad visually supported materials. Leave unsupported function, maker, model, age, origin, authenticity,
+completeness and hidden battery chemistry unknown. Never use a decorative mark as maker evidence. Default to Untested
+or Not applicable. Use literal scale digits in g or kg and readable signed ruler endpoints in cm only.
+Omit unknown observation rows. Do not estimate physical readings, research, price or assign a category."""
+
+VISUAL_TEXT = deepcopy(LEGACY_VISUAL_TEXT)
+_photo_properties = VISUAL_TEXT['format']['schema']['properties']
+_photo_properties['photos']['maxItems'] = 32
+_photo_properties['observations']['maxItems'] = 24
+_photo_properties['facts']['properties']['markings']['maxItems'] = 6
+_photo_properties['facts']['properties']['symbols']['maxItems'] = 6
+
+# The schema shares unbounded text nodes. Constrain their lengths in the new contract only.
+_photo_properties['summary']['pattern'] = r'^[^\r\n\t]{0,240}$'
 
 def visual_response_issue(response):
     """Return a safe diagnostic code without retaining provider text."""
@@ -116,7 +140,6 @@ def recover_visual_analysis(response, photo_count):
         return ''
     if (not isinstance(photos, list) or len(photos) != photo_count
             or not re.match(r'\s*,\s*"observations"\s*:\s*\[', text[end:])
-            or re.search(r'"photos"\s*:', text[end:])
             or any(not isinstance(photo, dict) or set(photo) != {'photo', 'role', 'scene', 'confidence'}
                    or type(photo['photo']) is not int or photo['role'] not in PHOTO_ROLES
                    or not isinstance(photo['scene'], str) or photo['scene'] not in SCENE_TYPES

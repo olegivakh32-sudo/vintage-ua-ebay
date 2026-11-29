@@ -11938,8 +11938,8 @@ def _p092_choose_complete_category(token,draft,candidates):
     hold_aspects = {}
     for candidate in candidates:
         _,cid,name,_,path=candidate
-        if selected and (object_words(name) != object_words(selected[2]) or
-                         catalog_key(path) == catalog_key(selected[4])):
+        if selected and (catalog_key(path) == catalog_key(selected[4])
+                         or (not hold and object_words(name) != object_words(selected[2]))):
             continue
         if hold:
             # HOLD reports evidence already present, without adding the
