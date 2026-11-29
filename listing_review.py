@@ -23,6 +23,7 @@ MATERIAL_REFINEMENTS = {
     'wood': r'\b(?:wood|oak|walnut|mahogany|beech|pine|teak|cedar|maple|birch|rosewood)\b',
     'metal': r'\b(?:metal|bronze|brass|steel|copper|iron|alumin(?:ium|um)|silver|gold|tin|pewter)\b',
     'glass': r'\bglass\b',
+    'ceramic': r'\b(?:ceramics?|stoneware|porcelain|earthenware|terracotta)\b',
 }
 FORM_CLUES = {
     'panel': r'\b(?:flat|rectangular|square|planar)\b',
@@ -180,11 +181,41 @@ def _identifier_corrections(evidence):
     return corrections
 
 
+def _structured_attributes(evidence, kind, identity, model_marking):
+    values = {field: evidence_value(evidence, field, DIRECT | DOCUMENTED)
+              for field in ('brand', 'model', 'country', 'period', 'purpose', 'commercial_name')}
+    values['material'] = display_material(evidence)
+    attributes = {}
+    for field, value in values.items():
+        if value is None:
+            continue
+        rows = [row for row in evidence.get(field, []) if row['status'] in DIRECT | DOCUMENTED
+                and normalized_claim(row['value']) == normalized_claim(value)]
+        if rows:
+            attributes[field] = {'value': value, 'evidence': deepcopy(rows)}
+    if identity:
+        attributes['type'] = {'value': kind, 'evidence': [deepcopy(identity)]}
+    elif kind:
+        attributes['type'] = {'value': kind, 'evidence': deepcopy([
+            row for row in evidence.get('type', []) if row['status'] in DIRECT
+        ])}
+    if model_marking:
+        attributes['model_marking'] = deepcopy(model_marking)
+    return attributes
+
+
 def export_review(evidence, suggested_type=''):
     """Keep all observations, source statuses and the original OCR in the export."""
-    return {'type': canonical_product_type(evidence, suggested_type), 'fields': deepcopy(evidence),
-            'identity_review': deepcopy(reviewed_product_type(evidence)),
-            'model_marking': _model_marking(evidence),
+    identity = reviewed_product_type(evidence)
+    kind = canonical_product_type(evidence, suggested_type)
+    model_marking = _model_marking(evidence)
+    return {'type': kind, 'fields': deepcopy(evidence),
+            'identity_review': deepcopy(identity),
+            'attributes': _structured_attributes(evidence, kind, identity, model_marking),
+            'documentary_dimensions': deepcopy([row for row in evidence.get('research_note', [])
+                                                if row.get('name') == 'Catalogue dimensions'
+                                                and row['status'] in DOCUMENTED]),
+            'model_marking': model_marking,
             'ocr_corrections': _identifier_corrections(evidence),
             'measurements': {field: {
                 'actual': evidence_value({field: [row for row in evidence.get(field, [])
@@ -242,8 +273,9 @@ def hold_seo_preview(review):
     if not kind:
         return None
     evidence = review['fields']
-    brand = evidence_value(evidence, 'brand', DIRECT)
-    model = evidence_value(evidence, 'model', DIRECT)
+    attributes = review.get('attributes') or {}
+    brand = (attributes.get('brand') or {}).get('value') or evidence_value(evidence, 'brand', DIRECT)
+    model = (attributes.get('model') or {}).get('value') or evidence_value(evidence, 'model', DIRECT)
     model_marking = review.get('model_marking')
     model_title = ' '.join(model_marking['labels']) if model_marking else model
     if model_marking:
@@ -267,7 +299,9 @@ def hold_seo_preview(review):
             identity = f'{brand} {identity}'
         if model_title and not re.search(r'(?<![\w-])' + re.escape(model_title) + r'(?![\w-])', identity, re.I):
             identity = f'{identity} {model_title}'
-        description_title = identity if normalized_claim(kind) in normalized_claim(identity) else f'{identity} {kind}'
+        full_identity = review.get('identity_review')
+        description_title = (identity if full_identity or normalized_claim(kind) in normalized_claim(identity)
+                             else f'{identity} {kind}')
         if len(description_title) <= 80:
             title = description_title
         elif len(identity) <= 80:
@@ -293,12 +327,14 @@ def hold_seo_preview(review):
         if detail and len(f'{title} - {detail}') <= 80:
             title = f'{title} - {detail}'
     specifics = {'Type': kind}
+    country = (attributes.get('country') or {}).get('value') or evidence_value(evidence, 'country', DIRECT)
+    period = (attributes.get('period') or {}).get('value')
     for label, value in (('Brand', brand), ('Model', model), ('Material', material),
-                         ('Country/Region of Manufacture', evidence_value(evidence, 'country', DIRECT))):
+                         ('Country/Region of Manufacture', country), ('Time Period Manufactured', period)):
         if value:
             specifics[label] = value
     details = [f'Item shown in the photos: {kind}.']
-    if model:
+    if model_marking or (model and evidence_value(evidence, 'model', DIRECT)):
         details.append(f'Visible model marking: {model}.')
     for field, label in (('brand', 'maker'), ('model', 'model'), ('country', 'country of manufacture')):
         if evidence_value(evidence, field, DIRECT) is None:

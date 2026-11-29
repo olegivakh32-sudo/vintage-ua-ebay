@@ -96,7 +96,8 @@ from product_evidence import (
 from sellable_scope import resolve_scope
 
 from visual_protocol import (
-    VISUAL_FORMAT_NAME, VISUAL_PROMPT, VISUAL_TEXT, machine_object, normalize_visual_analysis, visual_response_issue,
+    VISUAL_FORMAT_NAME, VISUAL_PROMPT, VISUAL_TEXT, machine_object, normalize_visual_analysis,
+    recover_visual_analysis, visual_response_issue,
 )
 
 from flask import (
@@ -2239,6 +2240,11 @@ def _p054_openai_request(payload, timeout=180, usage_picker_id=None, final_draft
                 pass
             if (payload.get('text') or {}).get('format', {}).get('name') == VISUAL_FORMAT_NAME:
                 issue = visual_response_issue(data)
+                if issue == 'incomplete_max_output_tokens':
+                    photo_count = sum(part.get('type') == 'input_image' for message in payload.get('input', [])
+                                      for part in message.get('content', []) if isinstance(part, dict))
+                    if recovered := recover_visual_analysis(data, photo_count):
+                        return recovered
                 if issue:
                     raise RuntimeError(f'Visual response unavailable ({issue}). Usage retained.')
             result=extract_openai_text(data)
@@ -3368,7 +3374,8 @@ def _hold_category_review(draft, market):
             missing = proposal.get('category_missing_aspects', [])
             return status | {'status': 'TAXONOMY_INCOMPLETE' if missing else 'TAXONOMY_CHECKED',
                              'id': category, 'path': proposal['category_path'], 'tree_id': proposal['category_tree_id'],
-                             'version': proposal['category_tree_version'], 'missing_aspects': missing}
+                             'version': proposal['category_tree_version'], 'missing_aspects': missing,
+                             'resolved_aspects': proposal.get('category_resolved_aspects', {})}
         return status | {'reason': 'TAXONOMY_SNAPSHOT_REJECTED' if note else 'TAXONOMY_TREE_VERSION_MISSING'}
     except CategoryReviewFailure as error:
         status['reason'] = error.reason
@@ -5003,13 +5010,6 @@ def picker_analyze():
                 "reasoning": {"effort": "low"}, "max_output_tokens": output_cap, "store": False, "text": VISUAL_TEXT,
             }, timeout=120), count)
             parsed_roles=_photo_roles_from_analysis(analysis,len(items))
-            # Keep the experimental first-pass result attributable to its chosen model.
-            if parsed_roles is None and route not in {'hybrid', PAIRED_RESEARCH_ROUTE}:
-                analysis = normalize_visual_analysis(call_openai({
-                    "model": "gpt-5.6-sol", "input": [{"role": "user", "content": content}],
-                    "reasoning": {"effort": "low"}, "max_output_tokens": output_cap, "store": False, "text": VISUAL_TEXT,
-                }, timeout=150), count)
-                parsed_roles=_photo_roles_from_analysis(analysis,len(items))
             if parsed_roles is None:
                 return page("Перевірка фото", "<h2>ШІ повернув неповний розподіл фото</h2>"
                             "<p>Лот і фото збережено.</p><a href='/picker/editor'>Відкрити редактор</a>"), 422
@@ -5056,6 +5056,10 @@ def picker_analyze():
         if _scope_stage_a and picker_id not in ITEM_STRUCTURE_CACHE:
             ITEM_STRUCTURE_CACHE[picker_id]=_scope_stage_a
         _refresh_ebay_photo_order(items,picker_id)
+    if _research_machine_json(analysis, 'VISUAL_PARTIAL_JSON'):
+        return page('Перевірка фото', '<h2>Аналіз предмета залишився неповним</h2>'
+                    '<p>Фото та відновлені ролі збережено. Перевірте їх у редакторі.</p>'
+                    '<a href="/picker/editor">До редактора фото</a>'), 422
     facts=AUTO_FACT_CACHE.get(picker_id) or _auto_facts_from_analysis(analysis)
     # P034 quality-first: focused brand re-scan is enabled by default when visible marking exists.
     # Seller confirmation remains authoritative.
@@ -11931,6 +11935,7 @@ def _p092_choose_complete_category(token,draft,candidates):
     hold = draft.get('hold_preview') is True
     base = {} if hold else _current_aspects(draft)
     incomplete = []
+    hold_aspects = {}
     for candidate in candidates:
         _,cid,name,_,path=candidate
         if selected and (object_words(name) != object_words(selected[2]) or
@@ -11939,7 +11944,11 @@ def _p092_choose_complete_category(token,draft,candidates):
         if hold:
             # HOLD reports evidence already present, without adding the
             # seller-only publication defaults or converting missing facts.
-            resolved = draft.get('item_specifics', {})
+            names = {catalog_key(row['localizedAspectName']): row['localizedAspectName']
+                     for row in _current_aspect_metadata(token, cid)
+                     if isinstance(row, dict) and row.get('localizedAspectName')}
+            resolved = {names[key]: value for name, value in (draft.get('item_specifics') or {}).items()
+                        if (key := catalog_key(name)) in names}
         else:
             enriched=_enrich_recommended_aspects(token,cid,draft,base)
             resolved,_=_fill_required_aspects(token,cid,draft,enriched)
@@ -11947,6 +11956,8 @@ def _p092_choose_complete_category(token,draft,candidates):
             resolved=_sanitize_identity_aspects(draft,resolved)
         resolved=_sanitize_aspect_cardinality(token,cid,resolved)
         missing=_p092_missing_required(token,cid,resolved)
+        if hold:
+            hold_aspects[cid] = resolved
         if not missing:
             if selected:
                 raise CategoryAmbiguityError('CATEGORY SAFETY STOP — item evidence fits the same category name in different '
@@ -11957,9 +11968,12 @@ def _p092_choose_complete_category(token,draft,candidates):
         if hold:
             incomplete.append((candidate, missing))
     if selected:
+        if hold:
+            draft['category_resolved_aspects'] = hold_aspects[selected[1]]
         return selected
     if len(incomplete) == 1:
         candidate, draft['category_missing_aspects'] = incomplete[0]
+        draft['category_resolved_aspects'] = hold_aspects[candidate[1]]
         return candidate
     if incomplete:
         raise CategoryAmbiguityError('Multiple semantic categories have unresolved required aspects.')
@@ -12051,7 +12065,7 @@ def _current_category(token,title,draft=None):
             continue
         semantic_ok, semantic_note=_category_semantic_match(primary,cname,path)
         if not semantic_ok:
-            rejected.append(f'{cid} — {cname} ({semantic_note})')
+            rejected.append(f'{cid} — {path} ({semantic_note})')
             continue
 
         scope_ok,scope_note=_p077_category_scope(draft,cname)

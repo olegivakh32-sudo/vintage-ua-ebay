@@ -24,7 +24,7 @@ REVISION = 'a' * 40
 
 class Repair10AcceptanceTests(unittest.TestCase):
     def test_frozen_photos_task_and_reference_do_not_share_runtime(self):
-        plan = r10.sealed_plan()
+        plan = r10.read_frozen_plan()
         self.assertEqual(len(sealed_references(plan)), 10)
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -40,11 +40,11 @@ class Repair10AcceptanceTests(unittest.TestCase):
                 mapped[source] = target
             with patch.multiple(r10, ROOT=root, PLAN=mapped[r10.PLAN], ARCHIVE=mapped[r10.ARCHIVE],
                                 DOCUMENTS=mapped[r10.DOCUMENTS], BLIND_FILES=set(mapped.values())):
-                r10.sealed_plan(isolated=True)
+                r10.verify_runtime_isolation(plan)
                 leaked = r10.PLAN.with_name('lotnexo-repair10-reference.json')
                 leaked.write_text('{}')
                 with self.assertRaisesRegex(StopRun, 'R10_BLIND_ISOLATION_FAILED'):
-                    r10.sealed_plan(isolated=True)
+                    r10.verify_runtime_isolation(plan)
 
     def test_cap_stops_before_generation_and_keeps_completed_responses(self):
         with TemporaryDirectory() as temporary:
@@ -115,7 +115,7 @@ class Repair10AcceptanceTests(unittest.TestCase):
               patch.object(m, 'OPENAI_API_KEY', 'fixture-only'), patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
               patch.object(requests.Session, 'request', autospec=True, side_effect=transport)):
             root = Path(temporary)
-            lots = r10.blind_inputs(r10.ARCHIVE, r10.sealed_plan(), root)
+            lots = r10.blind_inputs(r10.ARCHIVE, r10.read_frozen_plan(), root)
             out = root / 'results'
             budget = r10.Repair10Budget(out, REVISION, 'fixture-only')
             budget.state['preflight'] = r10.binding(REVISION)

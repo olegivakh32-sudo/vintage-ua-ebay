@@ -11,12 +11,20 @@ import requests
 from urllib3.exceptions import HTTPError
 
 from identity_evidence import UNCERTAIN_CLAIM, normalized_claim
+from product_evidence import catalogue_type_phrase
 
 
 API = 'https://openaccess-api.clevelandart.org/api/artworks/'
 IMAGE_HOST = 'openaccess-cdn.clevelandart.org'
 ACCESSION = r'[0-9]{4}\.[0-9]+(?:\.[A-Za-z0-9-]+)*'
 MAX_RECORDS_TO_VERIFY = 3
+# Use object designations from exact records. Collection and artwork titles can be free-form.
+OBJECT_DESIGNATION = re.compile(
+    r'\b(?:baskets?|bottles?|bowls?|boxes?|buckles?|candelabr(?:a|um)|candlesticks?|cases?|chairs?|'
+    r'chests?|clocks?|cups?|dishes?|drums?|flasks?|jars?|jugs?|lamps?|mirrors?|panels?|pens?|pendants?|'
+    r'plates?|rings?|screens?|spoons?|tables?|textiles?|tools?|trays?|vases?|washers?|watches?|'
+    r'covers?|lids?|handles?|holders?|stands?)\b', re.I,
+)
 
 
 def record_key(url):
@@ -145,6 +153,11 @@ def museum_claims(candidate, observed_urls, photo_digests, *, markings=(), load=
         head = normalized_claim(title_head)
         if normalized_claim(data['type']) in {head, head + 's'}:
             kind = title_head
+    if not proposed and not candidate.get('type'):
+        description = catalogue_type_phrase(title)
+        # A title alone is not a type. Only use a bounded designation of a physical object.
+        if description and OBJECT_DESIGNATION.search(description):
+            kind = title
     if isinstance(kind, str) and 3 <= len(kind) <= 65 and not UNCERTAIN_CLAIM.search(kind):
         if normalized_claim(kind) in type_labels:
             # An official title may give two names for the same photographed item.
@@ -152,6 +165,9 @@ def museum_claims(candidate, observed_urls, photo_digests, *, markings=(), load=
             if normalized_claim(kind) == normalized_claim(title) and ' or ' in title.casefold():
                 kind = re.split(r'\s+or\s+', title, maxsplit=1, flags=re.I)[0]
             fields.append(('type', None, kind))
+            purpose = re.fullmatch(r'.+?\s+for\s+(.+)', catalogue_type_phrase(kind), flags=re.I)
+            if purpose and not data.get('purpose'):
+                fields.append(('purpose', None, purpose[1]))
     return [dict(field=field, name=name, value=value.strip(), photos=photos, status='CATALOGUE_REFERENCE',
                  catalogue_photo_match=True, contradictions=[],
                  references=[dict(url=source, kind='MUSEUM', excerpt=f'{accession} · {value.strip()}')])

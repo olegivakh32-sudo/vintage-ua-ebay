@@ -31,6 +31,13 @@ CHAIR = r'(?:(?:side|dining|accent) )?chairs?'
 CALCULATOR = r'(?:(?:graphing|scientific|financial|desktop) )?calculators?'
 SITAR = r'sitars?'
 FLATWARE = r'(?:(?:table|dinner|tea|dessert|soup) )?(?:spoons?|forks?)'
+FURNISHING_MIRROR = r'(?:dressing table|tabletop|table top|wall|floor|vanity|decorative) mirrors?'
+CANDLE_FIXTURE = r'(?:(?:pair|set) of )?(?:candelabr(?:a|um)|candle holders?|candlesticks?)'
+BELT_BUCKLE = r'(?:decorative |antique )?belt buckles?'
+PYROGRAPHY = r'(?:wood burning|pyrography) (?:pens?|tools?|kits?)'
+SEWING_ACCESSORY = r'(?:sewing (?:tools? )?(?:trays?|boxes?|kits?)|(?:trays?|boxes?) for sewing tools?)'
+ART_BRUSH_ACCESSORY = r'(?:paint(?:ing)? )?(?:brush washers?|brush rinse cups?)'
+DRINK_CONTAINER = r'(?:[a-z0-9]+ ){0,3}(?:flasks?|canteens?)'
 PURPOSE_BRANCHES = (
     (DEVELOPMENT_BOARD,
      r'electronic components and semiconductors|semiconductors and actives|electrical equipment and supplies'),
@@ -51,6 +58,14 @@ PURPOSE_BRANCHES = (
     (r'(?:wireless |computer )?mouse',
      r'computers tablets (?:and )?networking|computer (?:peripherals|accessories)|keyboards mice (?:and )?pointers'),
     (TABLE_LAMP, r'lamps lighting|lighting|lamps and lighting|home and garden'),
+    (FURNISHING_MIRROR, r'home and garden|home decor|furniture|antiques'),
+    (CANDLE_FIXTURE, r'home and garden|home decor|candles (?:and )?holders|decorative collectibles|antiques'),
+    (BELT_BUCKLE, r'clothing shoes (?:and )?accessories|accessories|vintage accessories|western americana'),
+    (SEWING_ACCESSORY, r'sewing|crafts|sewing (?:and )?crafts|sewing (?:tools|supplies|accessories)'),
+    (ART_BRUSH_ACCESSORY, r'art supplies|painting supplies|painting|crafts'),
+    (PYROGRAPHY, r'crafts|woodworking|woodworking tools'),
+    (DRINK_CONTAINER, r'collectibles|bottles (?:and )?insulators|kitchen dining (?:and )?bar|'
+                      r'barware|outdoor recreation|camping (?:and )?hiking|antiques'),
     (CHAIR, r'furniture|home and garden'),
     (CALCULATOR, r'office|office equipment|office supplies|business and industrial'),
     (SITAR, r'musical instruments and gear|string instruments|folk and world'),
@@ -89,6 +104,14 @@ def compatible_category_leaf(primary, leaf):
         (SINGLE_BOARD_COMPUTER, r'single board computers(?: and microcontrollers)?'),
         (DIGITAL_CAMERA, r'digital cameras?'),
         (TABLE_LAMP, r'lamps?|table lamps?'),
+        (FURNISHING_MIRROR, r'mirrors?|decorative mirrors?|vanity mirrors?'),
+        (CANDLE_FIXTURE, r'candle holders?|candle sticks (?:and )?holders|candlesticks?|candelabr(?:a|um)|'
+                         r'candlesticks (?:and )?candelabra'),
+        (BELT_BUCKLE, r'belt buckles?'),
+        (SEWING_ACCESSORY, r'sewing (?:boxes|baskets|tools|accessories|storage)|sewing boxes (?:and )?baskets'),
+        (ART_BRUSH_ACCESSORY, r'brush washers?|brush washers? (?:and )?holders'),
+        (PYROGRAPHY, r'wood burning|wood burning tools|pyrography tools'),
+        (DRINK_CONTAINER, r'flasks?|bottles (?:and )?flasks|canteens?'),
         (CHAIR, r'chairs?|chairs and stools'),
         (CALCULATOR, r'calculators?'),
         (SITAR, r'sitars?'),

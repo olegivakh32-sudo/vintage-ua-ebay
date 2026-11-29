@@ -35,6 +35,14 @@ def concise_type(value):
     return phrase if text_value(phrase, 65) and not AMBIGUOUS_TYPE.search(value) else ''
 
 
+def catalogue_type_phrase(value):
+    """Preserve object purpose and part relationships from an exact record."""
+    if not isinstance(value, str) or AMBIGUOUS_TYPE.search(value):
+        return ''
+    phrase = re.split(r'\s+(?:with|featuring|depicting|showing|commemorating)\s+|[;\n]', value, maxsplit=1)[0]
+    return text_value(phrase.strip(' .,:/-'), 65)
+
+
 def no_visible_defect(value):
     return isinstance(value, str) and bool(NO_VISIBLE_DEFECT.fullmatch(' '.join(value.split())))
 
@@ -177,7 +185,8 @@ def reviewed_product_type(evidence):
         return None
     for row in documented:
         anchor = row.get('visual_anchor')
-        replacement = concise_type(row['value'])
+        replacement = (catalogue_type_phrase(row['value']) if row.get('catalogue_photo_match')
+                       else concise_type(row['value']))
         previous = list(dict.fromkeys(item['value'] for item in types
                         if item['status'] in {'PHOTO_OBSERVATION', 'PHOTO_CANDIDATE', 'HYPOTHESIS'}
                         and normalized_claim(item['value']) != normalized_claim(replacement)))

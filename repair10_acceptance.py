@@ -33,7 +33,7 @@ MINIMUM_CORRECT = 9
 MINIMUM_REOPENED = 10
 
 
-def sealed_plan(*, isolated=False):
+def read_frozen_plan():
     plan = json.loads(PLAN.read_bytes())
     expected = {'stage': STAGE, 'status': 'PREPARED_ONLY', 'algorithm_revision': ALGORITHM,
                 'lots': list(PHOTO_COUNTS), 'photo_counts': PHOTO_COUNTS, 'blind_sha256': BLIND_SHA,
@@ -60,14 +60,23 @@ def sealed_plan(*, isolated=False):
     manifest = json.dumps(algorithm, sort_keys=True, separators=(',', ':')).encode()
     if set(controls) != CONTROLS or sha256(manifest).hexdigest() != ALGORITHM_FILES_SHA:
         raise StopRun('R10_RUNTIME_MANIFEST_MISMATCH')
-    paths = {ROOT / name for name in algorithm | controls}
+    return plan
+
+
+def verify_runtime_isolation(plan):
+    paths = {ROOT / name for name in plan['algorithm_files'] | plan['control_files']}
+    files = {file for file in ROOT.rglob('*') if file.is_file() or file.is_symlink()}
+    if files != paths | BLIND_FILES or any(file.is_symlink() for file in files):
+        raise StopRun('R10_BLIND_ISOLATION_FAILED')
+
+
+def sealed_plan(*, isolated=False):
+    plan = read_frozen_plan()
     if any((ROOT / name).resolve() != ROOT / name or sha(ROOT / name) != digest
-           for name, digest in (algorithm | controls).items()):
+           for name, digest in (plan['algorithm_files'] | plan['control_files']).items()):
         raise StopRun('R10_RUNTIME_CHANGED')
     if isolated:
-        files = {file for file in ROOT.rglob('*') if file.is_file() or file.is_symlink()}
-        if files != paths | BLIND_FILES or any(file.is_symlink() for file in files):
-            raise StopRun('R10_BLIND_ISOLATION_FAILED')
+        verify_runtime_isolation(plan)
     return plan
 
 

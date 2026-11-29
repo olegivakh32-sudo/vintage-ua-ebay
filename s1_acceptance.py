@@ -19,7 +19,7 @@ from ai_pilot import PilotLimits, run, write_report
 from blind_live_pilot import API, MODEL, RESEARCH_BLOCKS, compact_research, free_preflight, meter, prediction
 from identity_evidence import ALTERNATE_RESEARCH_PREFIX
 from openai_auth_diagnostic import safe_error
-from visual_protocol import PHOTO_ROLES, VISUAL_TEXT, machine_object, visual_response_issue
+from visual_protocol import PHOTO_ROLES, VISUAL_TEXT, machine_object, recover_visual_analysis, visual_response_issue
 
 
 PLAN_SHA = 'c22c46084eb98f2a59b1c3c8ff6880cbfd56528a2e08895fce355aed5929edc4'
@@ -285,6 +285,10 @@ class StageBudget:
                     if not reason:
                         row['status'] = 'COMPLETE'
                         return response
+                    if (step == 'photos' and reason == 'INCOMPLETE_RESPONSE'
+                            and recover_visual_analysis(result, self.photo_counts.get(lot, 1))):
+                        row['partial_photo_inventory'] = True
+                        return response
         except requests.RequestException:
             reason = 'TRANSPORT_UNCERTAIN'
         except (ValueError, AttributeError, KeyError, TypeError, RuntimeError):
@@ -295,10 +299,13 @@ class StageBudget:
                 if reason in METERED_LOT_FAILURES and 'metered_usd' in row:
                     row.update(status='LOT_FAILED', reason=reason)
                     self.save()
-                    raise LotFailure(reason)
-                row['status'] = 'STOPPED'
-                self.stop(reason)
-            self.save()
+                    if not row.get('partial_photo_inventory'):
+                        raise LotFailure(reason)
+                else:
+                    row['status'] = 'STOPPED'
+                    self.stop(reason)
+            else:
+                self.save()
 
 
 def response_issue(result, step, row, *, photo_count=1):

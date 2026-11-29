@@ -12,7 +12,7 @@ from holdout10_review import stage_components
 from listing_review import DIRECT, DOCUMENTED, display_material, evidence_value
 from multiview_review import FIELDS, grade, reported_fields, review_run
 from repair10_acceptance import (
-    ALGORITHM, ARCHIVE, ARTIFACTS, CAP, PHOTO_COUNTS, PLAN, REFERENCE_SHA, STAGE, sealed_plan,
+    ALGORITHM, ARCHIVE, ARTIFACTS, CAP, PHOTO_COUNTS, PLAN, REFERENCE_SHA, STAGE, read_frozen_plan,
 )
 
 REFERENCE = ARTIFACTS / 'lotnexo-repair10-reference.json'
@@ -53,7 +53,7 @@ def stored_fields(card):
 
 
 def review(results, revision, judgments):
-    plan = sealed_plan()
+    plan = read_frozen_plan()
     references = sealed_references(plan)
     binding = {'stages': {STAGE: plan}, 'algorithm_revision': revision, 'reference_sha256': REFERENCE_SHA}
     summary = review_run(binding, STAGE, references, results)
@@ -117,7 +117,7 @@ if __name__ == '__main__':
         marks = json.loads(args.judgments.read_bytes()) if args.judgments else {}
         report = review(args.results, args.revision, marks)
     else:
-        references = sealed_references(sealed_plan())
+        references = sealed_references(read_frozen_plan())
         report = {'lots': len(references), 'photos': sum(PHOTO_COUNTS.values()),
                   'reference_coverage': {field: sum(field in row for row in references.values())
                                          for field in FIELDS}, 'live': 'NOT_RUN'}
