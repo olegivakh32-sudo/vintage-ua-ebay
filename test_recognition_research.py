@@ -78,6 +78,11 @@ class RecognitionResearchTests(unittest.TestCase):
             self.assertEqual(client.post(stage, data=token | {'stage': 'photos'}).status_code, 200)
             result = client.post(stage, data=token | {'stage': 'research'})
             self.assertEqual(result.json, {'open': '/picker/review-item-scope'})
+            pending = client.get('/picker/hold-draft.json').json
+            self.assertIn('SALE_SCOPE', pending['hold_pending'])
+            self.assertIsNone(pending['market_valuation']['price'])
+            self.assertEqual(pending['shipping_status'], 'NEEDS_SALE_SCOPE')
+            self.assertEqual(client.post('/picker/confirm-final-draft', data=token).status_code, 409)
             request = provider.call_args.args[0]
             self.assertEqual(request['tool_choice'], 'required')
             self.assertIn('Identify the photographed physical subjects separately',

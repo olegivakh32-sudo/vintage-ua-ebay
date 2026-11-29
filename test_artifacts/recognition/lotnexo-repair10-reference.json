@@ -1,0 +1,352 @@
+[
+  {
+    "lot": "R10-01",
+    "reference_id": "CMA-1977.168",
+    "identity": [
+      "dressing table mirror"
+    ],
+    "source": "https://www.clevelandart.org/art/1977.168",
+    "source_record": "Dressing Table Mirror",
+    "material": "bronze and Favrile glass mosaic",
+    "documented_period": "c. 1900–1902",
+    "documentary_dimensions": "Overall: 32.1 x 33 x 18.6 cm (12 5/8 x 13 x 7 5/16 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1977.168/1977.168_web.jpg",
+        "sha256": "5806d41657aa87d069e2eefa63bb44b3e807e09c1e6a0bfcfb4e76fe8475f4ce",
+        "original_sha256": "82465762044134544da82c836896b8254bef72841afafada31d3e3263ec248f9",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1977.168/1977.168_alt0_web.jpg",
+        "sha256": "c7c7719c0a41d7fa80773b43a55332624f6e8d0a69794eb79eed5e589a6273fd",
+        "original_sha256": "2f1ff0a5469a1d26e455269fce9d66f516c4460a74c10b652209b107c0aa19d1",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-02",
+    "reference_id": "CMA-1923.945",
+    "identity": [
+      "glass flask"
+    ],
+    "source": "https://www.clevelandart.org/art/1923.945",
+    "source_record": "Janiform Head Flask",
+    "material": "glass, mold-blown",
+    "documented_period": "100–400 CE",
+    "documentary_dimensions": "Diameter: 4.6 cm (1 13/16 in.); Overall: 6.4 cm (2 1/2 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1923.945/1923.945_web.jpg",
+        "sha256": "c22b3947a4e312f5a9546bc3c6f572fa414ef37dbecad94099a120b382adc7aa",
+        "original_sha256": "31b6ca14cb899a2dab31f6c8f128bfcb6b34edcd229bcef2535b9e6641a83fa2",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1923.945/1923.945_alt0_web.jpg",
+        "sha256": "c3a72bbbdc09d3b3a5e0c41c667ef9bb643e0cd7985c6e7b2b8b9ebb4f3dd85b",
+        "original_sha256": "ef1fa6807b4b655e08bca9b8a65de341e84fa4db51b30ad57288ee9e0b535400",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-03",
+    "reference_id": "CMA-1987.42",
+    "identity": [
+      "sewing tool tray"
+    ],
+    "source": "https://www.clevelandart.org/art/1987.42",
+    "source_record": "Tray for Sewing Tools with Mother-of-Pearl Inlay",
+    "material": "lacquer with mother-of-pearl inlay",
+    "documented_period": "1800s",
+    "documentary_dimensions": "Diameter: 33.1 cm (13 1/16 in.); Overall: 9.6 cm (3 3/4 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1987.42/1987.42_web.jpg",
+        "sha256": "ca6ab2f049cbb89838c02e1ccecc4c67bd1bfe5daf7f61f5040e0e74cb16646e",
+        "original_sha256": "032a6250d168141a67111a487ad0326de2827bef4fe641cecb4a9cdbc6a41273",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1987.42/1987.42_alt0_web.jpg",
+        "sha256": "e98d979f606f8e62aa91e2efd83f6b2e48e010abbaf8eaa28782f36934c8ef2a",
+        "original_sha256": "d8b9a492671f9139ca1446b2ed3d2b9e3c24810e0df61c8fb9589906d1e54f57",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-04",
+    "reference_id": "CMA-1967.153",
+    "identity": [
+      "clock"
+    ],
+    "source": "https://www.clevelandart.org/art/1967.153",
+    "source_record": "Clock",
+    "material": "tortoise shell and brass inlay, gilt bronze",
+    "documented_period": "c. 1695",
+    "documentary_dimensions": "Overall: 113.7 cm (44 3/4 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1967.153/1967.153_web.jpg",
+        "sha256": "55b5dad0cc8229d5aba4207d68de44053e5b396afcc4b526f8cab59384bb65c9",
+        "original_sha256": "0cb216a2e1896eb461788a0c270ec3d5734745972ea5757e24657b45c3cc09dd",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1967.153/1967.153_alt0_web.jpg",
+        "sha256": "76b117eb844f3ea27c507c27818498d40d0911f7e082057b88cd9be970068a33",
+        "original_sha256": "355db8730fdc78c90f6c7f66cab0cf805d3c99e3a7031f97acd5e7d3a50f4c8b",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-05",
+    "reference_id": "CMA-1981.9",
+    "identity": [
+      "belt buckle"
+    ],
+    "source": "https://www.clevelandart.org/art/1981.9",
+    "source_record": "Buckle with Animal-Shaped Thorn and Belt Plate",
+    "material": "bronze with traces of gilding and garnets",
+    "documented_period": "400s CE",
+    "documentary_dimensions": "Overall: 4.3 x 4.5 cm (1 11/16 x 1 3/4 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1981.9/1981.9_web.jpg",
+        "sha256": "875f16f893daf4774ac8995816b5678a4b7f768e3b48833bb601e94b40946131",
+        "original_sha256": "9e24f6e2e2e8a29bdea87bc73961dfdc3a0304cd5452707119efe86bc951310b",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1981.9/1981.9_alt0_web.jpg",
+        "sha256": "742514292fa9e2dd11c0d3b738d67f5f17738a5d546020ec6ad00184f07b1ff8",
+        "original_sha256": "4036ed8bcc2a1e7ee3217f290cc4062a60003ffba96782eaae0951c179fa275a",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-06",
+    "reference_id": "CMA-2022.37",
+    "identity": [
+      "drum"
+    ],
+    "source": "https://www.clevelandart.org/art/2022.37",
+    "source_record": "Painted Drum",
+    "material": "Animal hide, gesso, wooden slats, pigment",
+    "documented_period": "500–1000",
+    "documentary_dimensions": "Overall: 27 x 28 x 12 cm (10 5/8 x 11 x 4 3/4 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/2022.37/2022.37_web.jpg",
+        "sha256": "8feb7cb50e693db125ffc5c0ff2c9f4258dd483d32210a2ed1ec6df1803bc80e",
+        "original_sha256": "4a01a63fc27d1f8fc1a89a0fc61cd14139ca999bc999248c7a9eab6671aea486",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/2022.37/2022.37_alt0_web.jpg",
+        "sha256": "fabdc42041f1961de69e72d61a25ab2fe40fe806a800931578a1e83bc3f1ffc5",
+        "original_sha256": "5ead1319d2fe07837360088810c02d982a439b60c3fbb2787c43db70d0307c0d",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-07",
+    "reference_id": "CMA-1926.22",
+    "identity": [
+      "decorative textile"
+    ],
+    "source": "https://www.clevelandart.org/art/1926.22",
+    "source_record": "Textile with field of poppies on a golden ground",
+    "material": "silk and gilt-metal thread: twill weave with supplementary weft, stamped",
+    "documented_period": "1600–1750",
+    "documentary_dimensions": "Overall: 85.7 x 71.1 cm (33 3/4 x 28 in.); Mounted: 92.7 x 78.7 cm (36 1/2 x 31 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1926.22/1926.22_web.jpg",
+        "sha256": "c98b40920741acc36c46e9cd07abde28f373c79ab3f109fb91b7a3fbf56fe43e",
+        "original_sha256": "0a04426266bd2d933b9b5de7ebe00b44eb35106d98a2c7bcefd6704c0379a679",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1926.22/1926.22_alt0_web.jpg",
+        "sha256": "d8f5d60276880843f352bf3a13162288629c674dac7052bfaf9def8ed1d5ae76",
+        "original_sha256": "e929feb72a79b8134fc24f1dc2bbde8a78dc02e1306d39626e9c20ecdd8cba12",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-08",
+    "reference_id": "CMA-1995.72",
+    "identity": [
+      "lidded bowl"
+    ],
+    "source": "https://www.clevelandart.org/art/1995.72",
+    "source_record": "Lidded Bowl with Iguana",
+    "material": "ceramic, slip",
+    "documented_period": "c. 600–1100 (Thermoluminescence date, 995–1395)",
+    "documentary_dimensions": "Base: 15.1 x 35 cm (5 15/16 x 13 3/4 in.); Lid: 29.9 x 38 cm (11 3/4 x 14 15/16 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1995.72/1995.72_web.jpg",
+        "sha256": "527335afd502dda958c60a70d66ef8e1db243d31f44229c009fc0d84e7796b77",
+        "original_sha256": "9e8c490d4f1364b99d5ec820248db4662a6057f0b29ec78b6e70ca762c75c477",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1995.72/1995.72_alt0_web.jpg",
+        "sha256": "556bff65f1ccfe42e37c7405166e80116d9ca01ec879494d004a9887993f3fa6",
+        "original_sha256": "a07790705c5c20c28c9ec38a38e5961d5977076525a3e6b204a3d2a3aea70ba2",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-09",
+    "reference_id": "CMA-2010.2",
+    "identity": [
+      "pair of candelabra"
+    ],
+    "source": "https://www.clevelandart.org/art/2010.2",
+    "source_record": "Pair of Candelabra",
+    "material": "cut and polished steel with gold and silvered decoration",
+    "documented_period": "c. 1790–95",
+    "documentary_dimensions": "Overall: 40.7 x 24.8 cm (16 x 9 3/4 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/2010.2/2010.2_web.jpg",
+        "sha256": "e3b3ecb62fd1b491d46f405e90dfd6d9adbc7178b438d3e03b318cb8bc2ad596",
+        "original_sha256": "b0992e92d04e51e51c484e1613e0af799d2c0d054c8e4225177fccf1d12434c8",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/2010.2/2010.2_alt0_web.jpg",
+        "sha256": "11e5871c63bd5c20df33259cbb05dae2f21999051514859877de073d38d34c0c",
+        "original_sha256": "cd0b0bbf422a1489cc148ddc99364a7697d165ada9c57ee2ee26092fcb802679",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  },
+  {
+    "lot": "R10-10",
+    "reference_id": "CMA-1957.40",
+    "identity": [
+      "brush washer"
+    ],
+    "source": "https://www.clevelandart.org/art/1957.40",
+    "source_record": "Brush Washer",
+    "material": "porcelaneous stoneware, Ru ware",
+    "documented_period": "late 1000s–1127",
+    "documentary_dimensions": "Diameter: 12.8 cm (5 1/16 in.); Overall: 3.8 cm (1 1/2 in.)",
+    "actual_weight_kg": null,
+    "actual_dimensions_cm": null,
+    "leaf_category_id": null,
+    "completed_sales": null,
+    "checked_on": "2026-11-29",
+    "photos": [
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1957.40/1957.40_web.jpg",
+        "sha256": "40a67a9b85aa8a0c695aa38cae9587fe63976ab04d42b3a56c951f9e5d778884",
+        "original_sha256": "2938c7696053aab7cf67b7b1f02347b03b78d2ac48cf3ecc709535e567044724",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      {
+        "url": "https://openaccess-cdn.clevelandart.org/1957.40/1957.40_alt0_web.jpg",
+        "sha256": "2f03c6251c566ae2530985a481975d6d952bd25ffb2d233c50b4650544c4ac16",
+        "original_sha256": "b8af9d097670070cad8c3f4622f90f814690f968e7d15ed06a5b0f250c3a3dc0",
+        "attribution": "The Cleveland Museum of Art",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    ]
+  }
+]

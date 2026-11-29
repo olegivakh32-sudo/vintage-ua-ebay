@@ -1,0 +1,1655 @@
+{
+  "baseline_revision": "60940c1",
+  "new_paid_api_calls": 0,
+  "ebay_publication_calls": 0,
+  "h10_paid_exact_identity_score": 6,
+  "h10_paid_identity_target": 9,
+  "input_sha256": "5f1196ce42495f0c79ac08263ea8bd06b338ab815f9b37ec8c5361a11799911e",
+  "catalogue_snapshot_sha256": "256d193390d21fe004a4d3d687bbeda6e617d78e89d4872d4008a5df90511f7d",
+  "responses": [
+    {
+      "lot": "H10-01",
+      "stage": "photos",
+      "file": "H10-01-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Table lamp",
+      "usage": {
+        "input_tokens": 2085,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 752,
+        "output_tokens_details": {
+          "reasoning_tokens": 28
+        },
+        "total_tokens": 2837
+      },
+      "metered_usd": "0.005845",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-01",
+      "stage": "research",
+      "file": "H10-01-research-response.json",
+      "status": "completed",
+      "type_in_response": "Electric table lamp",
+      "usage": {
+        "input_tokens": 24350,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 1191,
+        "output_tokens_details": {
+          "reasoning_tokens": 248
+        },
+        "total_tokens": 25541
+      },
+      "metered_usd": "0.050305",
+      "search_queries": [
+        "lamp iridescent green shade beaded rim pivot curved support green cabochons base museum",
+        "adjustable pivot green iridescent shade jeweled base desk lamp museum collection",
+        "museum \"lamp\" \"jeweled\" \"turtleback\" pivot desk green tiffany",
+        "museum desk lamp \"turtleback\" \"beaded\" green base adjustable",
+        "art nouveau desk lamp iridescent green oval shade jeweled base beaded pivot museum",
+        "\"turtleback\" \"desk lamp\" museum collection tiffany jeweled",
+        "\"tiffany\" \"desk lamp\" \"turtleback\" museum collection 801"
+      ],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-02",
+      "stage": "photos",
+      "file": "H10-02-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Graphing calculator",
+      "usage": {
+        "input_tokens": 6816,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 604,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 7420
+      },
+      "metered_usd": "0.009836",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-02",
+      "stage": "research",
+      "file": "H10-02-research-response.json",
+      "status": "completed",
+      "type_in_response": "Graphing calculator",
+      "usage": {
+        "input_tokens": 21413,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 843,
+        "output_tokens_details": {
+          "reasoning_tokens": 182
+        },
+        "total_tokens": 22256
+      },
+      "metered_usd": "0.035628",
+      "search_queries": [
+        "Texas Instruments \"TI-84 Plus Silver Edition\" manual batteries specifications dimensions weight",
+        "TI-84 Plus Silver Edition calculator ebay graphing calculator price"
+      ],
+      "documents_opened": [
+        "https://captainmath.net/apstats/TI84PlusGuidebook.pdf"
+      ],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-03",
+      "stage": "photos",
+      "file": "H10-03-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Decorative ring fitting",
+      "usage": {
+        "input_tokens": 2219,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 496,
+        "output_tokens_details": {
+          "reasoning_tokens": 51
+        },
+        "total_tokens": 2715
+      },
+      "metered_usd": "0.004699",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-03",
+      "stage": "research",
+      "file": "H10-03-research-response.json",
+      "status": "completed",
+      "type_in_response": "UNKNOWN",
+      "usage": {
+        "input_tokens": 17381,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 811,
+        "output_tokens_details": {
+          "reasoning_tokens": 176
+        },
+        "total_tokens": 18192
+      },
+      "metered_usd": "0.031436",
+      "search_queries": [
+        "museum collection ring ribbed sides leaf ornament beaded circular top handle",
+        "museum collection earring ribbed hoop leaf granulation wire coiled",
+        "museum collection drawer drop pull ring coiled sides floral mount leaf",
+        "museum earring hoop \"coiled\" \"lotus\" earrings gold ring"
+      ],
+      "documents_opened": [
+        "https://www.clevelandart.org/art/1916.230"
+      ],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-04",
+      "stage": "photos",
+      "file": "H10-04-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Rug",
+      "usage": {
+        "input_tokens": 2114,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 544,
+        "output_tokens_details": {
+          "reasoning_tokens": 21
+        },
+        "total_tokens": 2658
+      },
+      "metered_usd": "0.004834",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-04",
+      "stage": "research",
+      "file": "H10-04-research-response.json",
+      "status": "completed",
+      "type_in_response": "Prayer rug",
+      "usage": {
+        "input_tokens": 20676,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 1074,
+        "output_tokens_details": {
+          "reasoning_tokens": 264
+        },
+        "total_tokens": 21750
+      },
+      "metered_usd": "0.036046",
+      "search_queries": [
+        "rug prayer arch diamond lattice small red flowers ivory field geometric border museum",
+        "museum carpet arch prayer niche lattice floral diamond red angular border textile"
+      ],
+      "documents_opened": [
+        "https://www.clevelandart.org/art/1945.166",
+        "https://www.clevelandart.org/art/1945.166"
+      ],
+      "candidate_url": "https://www.clevelandart.org/art/1945.166"
+    },
+    {
+      "lot": "H10-05",
+      "stage": "photos",
+      "file": "H10-05-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Chair",
+      "usage": {
+        "input_tokens": 1905,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 466,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 2371
+      },
+      "metered_usd": "0.004235",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-05",
+      "stage": "research",
+      "file": "H10-05-research-response.json",
+      "status": "completed",
+      "type_in_response": "side chair",
+      "usage": {
+        "input_tokens": 17459,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 1055,
+        "output_tokens_details": {
+          "reasoning_tokens": 345
+        },
+        "total_tokens": 18514
+      },
+      "metered_usd": "0.032734",
+      "search_queries": [
+        "chair crossed curved back supports brown seat decorative curved supports legs museum",
+        "museum chair art nouveau crossed back curved supports apron padded seat",
+        "\"1982.4\" \"chair\" Gaillard cleveland mahogany",
+        "\"side chair\" \"cross\" \"Gaillard\" Cleveland 1982.4",
+        "wood dining chair weight kg dimensions single chair manufacturer",
+        "wooden side chair weight kg dimensions upholstered seat furniture manufacturer"
+      ],
+      "documents_opened": [
+        "https://www.clevelandart.org/art/1982.4"
+      ],
+      "candidate_url": "https://www.clevelandart.org/art/1982.4"
+    },
+    {
+      "lot": "H10-06",
+      "stage": "photos",
+      "file": "H10-06-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Game controller",
+      "usage": {
+        "input_tokens": 6816,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 1000,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 7816
+      },
+      "metered_usd": "0.011816",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-06",
+      "stage": "research",
+      "file": "H10-06-research-response.json",
+      "status": "completed",
+      "type_in_response": "Wii-style video game controller",
+      "usage": {
+        "input_tokens": 21371,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 500,
+        "output_tokens_details": {
+          "reasoning_tokens": 167
+        },
+        "total_tokens": 21871
+      },
+      "metered_usd": "0.033871",
+      "search_queries": [
+        "wii remote controller black circle directional pad white power home third party controller",
+        "Nintendo Wii remote operations manual controller buttons battery AA official"
+      ],
+      "documents_opened": [
+        "https://isound.com/content/sell_sheets/DGWII-3177.pdf"
+      ],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-07",
+      "stage": "photos",
+      "file": "H10-07-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Long-necked stringed musical instrument",
+      "usage": {
+        "input_tokens": 2044,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 548,
+        "output_tokens_details": {
+          "reasoning_tokens": 46
+        },
+        "total_tokens": 2592
+      },
+      "metered_usd": "0.004784",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-07",
+      "stage": "research",
+      "file": "H10-07-research-response.json",
+      "status": "completed",
+      "type_in_response": "Sitar",
+      "usage": {
+        "input_tokens": 24520,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 1107,
+        "output_tokens_details": {
+          "reasoning_tokens": 304
+        },
+        "total_tokens": 25627
+      },
+      "metered_usd": "0.050055",
+      "search_queries": [
+        "museum musical instrument long neck raised frets many side pegs floral painted pear shaped body",
+        "museum long neck lute floral painted red body sympathetic strings frets instrument",
+        "site:clevelandart.org \"sitar\" floral instrument 1918 neck",
+        "museum \"sitar\" \"floral\" \"red\" lute painted sympathetic strings"
+      ],
+      "documents_opened": [
+        "https://www.clevelandart.org/art/1918.346?utm_source=openai"
+      ],
+      "candidate_url": "https://www.clevelandart.org/art/1918.346"
+    },
+    {
+      "lot": "H10-08",
+      "stage": "photos",
+      "file": "H10-08-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Platform sandals",
+      "usage": {
+        "input_tokens": 1905,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 445,
+        "output_tokens_details": {
+          "reasoning_tokens": 35
+        },
+        "total_tokens": 2350
+      },
+      "metered_usd": "0.00413",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-08",
+      "stage": "research",
+      "file": "H10-08-research-response.json",
+      "status": "completed",
+      "type_in_response": "Raised toe-peg sandals",
+      "usage": {
+        "input_tokens": 24177,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 1254,
+        "output_tokens_details": {
+          "reasoning_tokens": 346
+        },
+        "total_tokens": 25431
+      },
+      "metered_usd": "0.050447",
+      "search_queries": [
+        "museum pair elevated sandals carved animal head toe knobs platform feet",
+        "museum carved animal head pegs raised blocks objects foot shaped ceremonial supports",
+        "\"1929.566\" sandals cleveland pair animal",
+        "museum animal head sculpted footstool raised supports carved animal head stool africa"
+      ],
+      "documents_opened": [
+        "https://www.clevelandart.org/print/art/1929.566?utm_source=openai"
+      ],
+      "candidate_url": "https://www.clevelandart.org/print/art/1929.566"
+    },
+    {
+      "lot": "H10-09",
+      "stage": "photos",
+      "file": "H10-09-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Spoon",
+      "usage": {
+        "input_tokens": 2149,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 430,
+        "output_tokens_details": {
+          "reasoning_tokens": 35
+        },
+        "total_tokens": 2579
+      },
+      "metered_usd": "0.004299",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-09",
+      "stage": "research",
+      "file": "H10-09-research-response.json",
+      "status": "completed",
+      "type_in_response": "Spoon",
+      "usage": {
+        "input_tokens": 23023,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 1066,
+        "output_tokens_details": {
+          "reasoning_tokens": 228
+        },
+        "total_tokens": 24089
+      },
+      "metered_usd": "0.048353",
+      "search_queries": [
+        "museum spoon \"long curved handle\" \"oval\" spoon collection",
+        "museum long curved handle elongated oval bowl implement scoop archaeological",
+        "site:clevelandart.org/art spoon bronze \"curved\" \"handle\" korea spoon",
+        "site:clevelandart.org/art \"spoon\" \"curved handle\" goryeo"
+      ],
+      "documents_opened": [],
+      "candidate_url": null
+    },
+    {
+      "lot": "H10-10",
+      "stage": "photos",
+      "file": "H10-10-photos-response.json",
+      "status": "completed",
+      "type_in_response": "Woven basket",
+      "usage": {
+        "input_tokens": 2488,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_12h_tokens": 0,
+            "ttl_30m_tokens": 0
+          },
+          "cached_tokens": 0
+        },
+        "output_tokens": 455,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 2943
+      },
+      "metered_usd": "0.004763",
+      "search_queries": [],
+      "documents_opened": [],
+      "candidate_url": null
+    }
+  ],
+  "h10_pipeline_before": {
+    "archived_responses": 19,
+    "missing": [
+      [
+        "H10-02",
+        "details"
+      ]
+    ],
+    "new_provider_requests": 0,
+    "lots": {
+      "H10-01": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Table lamp",
+        "model": null,
+        "material": null,
+        "title": "Table lamp",
+        "description": "Item shown in the photos: Table lamp. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-02": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Graphing calculator",
+        "model": "TI-84 Plus Silver Edition",
+        "material": "Plastic",
+        "title": "Texas Instruments TI-84 Plus Silver Edition Graphing calculator Plastic",
+        "description": "Item shown in the photos: Graphing calculator. Visible model marking: TI-84 Plus Silver Edition. Material: Plastic. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_CARRIER_REVIEW",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-03": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 409
+        },
+        "hold_reopened": false,
+        "hold_pending": [],
+        "type": null,
+        "model": null,
+        "material": null,
+        "title": null,
+        "description": null,
+        "measurement_actual": {},
+        "documentary_dimensions": [],
+        "category": null,
+        "shipping": null,
+        "market_price": null,
+        "compliance": null
+      },
+      "H10-04": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Prayer rug",
+        "model": null,
+        "material": null,
+        "title": "Prayer Rug Textile",
+        "description": "Item shown in the photos: Prayer rug. Material: Textile. Recorded period: c. 1800s. Visible condition details: Uneven and frayed fringe Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [
+          "Overall: 102.9 x 127 cm (40 1/2 x 50 in.)"
+        ],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-05": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "side chair",
+        "model": null,
+        "material": null,
+        "title": "Side Chair Wood",
+        "description": "Item shown in the photos: side chair. Material: Wood. Recorded period: c. 1900. Visible condition details: Scuffing and finish wear at lower front legs Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [
+          "Overall: 96.5 x 46.1 x 49.5 cm (38 x 18 1/8 x 19 1/2 in.)"
+        ],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-06": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Game controller",
+        "model": null,
+        "material": null,
+        "title": "Game controller",
+        "description": "Item shown in the photos: Game controller. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-07": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Sitar",
+        "model": null,
+        "material": "Gourd and wood with pigment, ivory, and bone; copper alloy: frets; iron alloy: strings (with one modern copper replacement)",
+        "title": "Sitar",
+        "description": "Item shown in the photos: Sitar. Documented catalogue material: Gourd and wood with pigment, ivory, and bone; copper alloy: frets; iron alloy: strings (with one modern copper replacement). Recorded period: c. 1850. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [
+          "Overall: 95.2 x 15.3 cm (37 1/2 x 6 in.)"
+        ],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-08": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 409
+        },
+        "hold_reopened": false,
+        "hold_pending": [],
+        "type": null,
+        "model": null,
+        "material": null,
+        "title": null,
+        "description": null,
+        "measurement_actual": {},
+        "documentary_dimensions": [],
+        "category": null,
+        "shipping": null,
+        "market_price": null,
+        "compliance": null
+      },
+      "H10-09": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Spoon",
+        "model": null,
+        "material": null,
+        "title": "Spoon",
+        "description": "Item shown in the photos: Spoon. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-10": {
+        "http": {
+          "visual": 409,
+          "research": null,
+          "draft": null
+        },
+        "hold_reopened": false,
+        "hold_pending": [],
+        "type": null,
+        "model": null,
+        "material": null,
+        "title": null,
+        "description": null,
+        "measurement_actual": {},
+        "documentary_dimensions": [],
+        "category": null,
+        "shipping": null,
+        "market_price": null,
+        "compliance": null
+      }
+    }
+  },
+  "h10_pipeline_after": {
+    "archived_responses": 19,
+    "missing": [
+      [
+        "H10-02",
+        "details"
+      ],
+      [
+        "H10-10",
+        "research"
+      ]
+    ],
+    "new_provider_requests": 0,
+    "lots": {
+      "H10-01": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Table lamp",
+        "model": null,
+        "material": null,
+        "title": "Table lamp - Green and gold iridescent shade",
+        "description": "Item shown in the photos: Table lamp. Green and gold iridescent shade. Beaded decorative shade surround. Curved support with side pivots. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-02": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Graphing calculator",
+        "model": "TI-84 Plus Silver Edition",
+        "material": "Plastic",
+        "title": "Texas Instruments TI-84 Plus Silver Edition Graphing calculator Plastic",
+        "description": "Item shown in the photos: Graphing calculator. Visible model marking: TI-84 Plus Silver Edition. Material: Plastic. Rectangular display with graphing function keys. Four-way directional pad. Removable light-colored protective cover. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_CARRIER_REVIEW",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-03": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [
+          "SALE_SCOPE",
+          "IDENTITY"
+        ],
+        "type": "",
+        "model": null,
+        "material": null,
+        "title": "Предмет потребує ідентифікації",
+        "description": "",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_SALE_SCOPE",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-04": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Prayer rug",
+        "model": null,
+        "material": "wool and linen; ghiordes knot, extended tabby, fringe",
+        "title": "Prayer Rug Textile",
+        "description": "Item shown in the photos: Prayer rug. Material: Textile. Documented catalogue material: wool and linen; ghiordes knot, extended tabby, fringe. Recorded period: c. 1800s. Geometric lattice with small repeated motifs. Arch-shaped central design. Multiple geometric borders. Visible condition details: Uneven and frayed fringe Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [
+          "Overall: 102.9 x 127 cm (40 1/2 x 50 in.)"
+        ],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-05": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "side chair",
+        "model": null,
+        "material": "mahogany",
+        "title": "Side Chair mahogany",
+        "description": "Item shown in the photos: side chair. Documented catalogue material: mahogany. Recorded period: c. 1900. Crossed curved back supports. Brown padded-looking seat. Curved decorative frame members. Visible condition details: Scuffing and finish wear at lower front legs Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [
+          "Overall: 96.5 x 46.1 x 49.5 cm (38 x 18 1/8 x 19 1/2 in.)"
+        ],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-06": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Game controller",
+        "model": null,
+        "material": null,
+        "title": "Game controller",
+        "description": "Item shown in the photos: Game controller. White body with black front accent. Directional pad and multiple front buttons. Rear trigger and removable-looking cover. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-07": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Sitar",
+        "model": null,
+        "material": "Gourd and wood with pigment, ivory, and bone; copper alloy: frets; iron alloy: strings (with one modern copper replacement)",
+        "title": "Sitar",
+        "description": "Item shown in the photos: Sitar. Documented catalogue material: Gourd and wood with pigment, ivory, and bone; copper alloy: frets; iron alloy: strings (with one modern copper replacement). Recorded period: c. 1850. Rounded, reddish-brown body with a long narrow neck. Multiple lateral tuning pegs along the neck and head. Strings running over raised neck bands to a bridge on the body. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [
+          "Overall: 95.2 x 15.3 cm (37 1/2 x 6 in.)"
+        ],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-08": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [
+          "SALE_SCOPE"
+        ],
+        "type": "Sandals",
+        "model": null,
+        "material": "Wood and glass beads",
+        "title": "Wood and glass beads Sandals",
+        "description": "Item shown in the photos: Sandals. Documented catalogue material: Wood and glass beads. Recorded period: c. 1800s. Animal-head-shaped upright pegs. Raised block supports. Carved linear and geometric decoration. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [
+          "Overall: 6 x 10.2 cm (2 3/8 x 4 in.); Part 2: 4.5 x 12.4 cm (1 3/4 x 4 7/8 in.); Part 3: 6 x 9.5 cm (2 3/8 x 3 3/4 in.); Part 4: 3.2 x 12.1 cm (1 1/4 x 4 3/4 in.)"
+        ],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_SALE_SCOPE",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-09": {
+        "http": {
+          "visual": 200,
+          "research": 200,
+          "draft": 200
+        },
+        "hold_reopened": true,
+        "hold_pending": [],
+        "type": "Spoon",
+        "model": null,
+        "material": null,
+        "title": "Spoon",
+        "description": "Item shown in the photos: Spoon. Long, narrow, curved handle. Elongated oval bowl. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      },
+      "H10-10": {
+        "http": {
+          "visual": 200,
+          "research": 500,
+          "draft": null
+        },
+        "hold_reopened": true,
+        "hold_pending": [
+          "RESEARCH"
+        ],
+        "type": "Woven basket",
+        "model": null,
+        "material": null,
+        "title": "Woven basket",
+        "description": "Item shown in the photos: Woven basket. Rounded body with a narrower neck and flared rim. Tan ground with dark brown and reddish geometric bands. Coiled woven construction. Refer to the photographs for visible condition and included parts.",
+        "measurement_actual": {
+          "weight_kg": null,
+          "length_cm": null,
+          "width_cm": null,
+          "height_cm": null
+        },
+        "documentary_dimensions": [],
+        "category": "UNVERIFIED",
+        "shipping": "NEEDS_VERIFIED_MEASUREMENTS",
+        "market_price": null,
+        "compliance": "REVIEW"
+      }
+    }
+  },
+  "prior_series": {
+    "S1": {
+      "before": {
+        "saved": 5,
+        "reopened": 0,
+        "internal_pending": 0,
+        "lots": 10,
+        "consumed": 17,
+        "by_lot": {
+          "P001": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "P002": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "P003": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Round portrait medallion"
+          },
+          "P004": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Retractable tape measure"
+          },
+          "P006": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Printed artwork depicting a religious meal scene"
+          },
+          "P010": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Coin-like round object"
+          },
+          "P013": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Low, wide ceramic vessel"
+          },
+          "P022": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "P039": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "P053": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          }
+        }
+      },
+      "after": {
+        "saved": 10,
+        "reopened": 0,
+        "internal_pending": 5,
+        "lots": 10,
+        "consumed": 17,
+        "by_lot": {
+          "P001": {
+            "draft_status": "HOLD",
+            "pending": [
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "P002": {
+            "draft_status": "HOLD",
+            "pending": [
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "P003": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Round portrait medallion"
+          },
+          "P004": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Retractable tape measure"
+          },
+          "P006": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Printed artwork depicting a religious meal scene"
+          },
+          "P010": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Coin-like round object"
+          },
+          "P013": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Low, wide ceramic vessel"
+          },
+          "P022": {
+            "draft_status": "HOLD",
+            "pending": [
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "P039": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH"
+            ],
+            "type": "Digital wristwatch"
+          },
+          "P053": {
+            "draft_status": "HOLD",
+            "pending": [
+              "PHOTO_ANALYSIS",
+              "IDENTITY"
+            ],
+            "type": ""
+          }
+        }
+      }
+    },
+    "M12": {
+      "before": {
+        "saved": 7,
+        "reopened": 0,
+        "internal_pending": 0,
+        "lots": 12,
+        "consumed": 19,
+        "by_lot": {
+          "MV-201": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Ceramic handled jar"
+          },
+          "MV-202": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-203": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Tall floor clock"
+          },
+          "MV-204": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-205": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative hair comb"
+          },
+          "MV-206": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-207": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-208": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-209": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Woven basket"
+          },
+          "MV-210": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Carved relief plaque"
+          },
+          "MV-211": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "laptop computer"
+          },
+          "MV-212": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Desktop computer unit"
+          }
+        }
+      },
+      "after": {
+        "saved": 12,
+        "reopened": 0,
+        "internal_pending": 5,
+        "lots": 12,
+        "consumed": 19,
+        "by_lot": {
+          "MV-201": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Ceramic handled jar"
+          },
+          "MV-202": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH",
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "MV-203": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Tall floor clock"
+          },
+          "MV-204": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH",
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "MV-205": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative hair comb"
+          },
+          "MV-206": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH"
+            ],
+            "type": "Decorative rectangular box"
+          },
+          "MV-207": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH"
+            ],
+            "type": "Fringed textile shawl"
+          },
+          "MV-208": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH",
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "MV-209": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Woven basket"
+          },
+          "MV-210": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Carved relief plaque"
+          },
+          "MV-211": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "laptop computer"
+          },
+          "MV-212": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Desktop computer unit"
+          }
+        }
+      }
+    },
+    "N12": {
+      "before": {
+        "saved": 6,
+        "reopened": 0,
+        "internal_pending": 0,
+        "lots": 12,
+        "consumed": 23,
+        "by_lot": {
+          "MV-301": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative handled vessel"
+          },
+          "MV-302": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Carved wooden cabinet"
+          },
+          "MV-303": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Glazed ceramic bowl"
+          },
+          "MV-304": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-305": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-306": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-307": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative storage chest"
+          },
+          "MV-308": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-309": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-310": {
+            "draft_status": "NO_DRAFT",
+            "pending": [],
+            "type": null
+          },
+          "MV-311": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Digital camera body"
+          },
+          "MV-312": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Handheld video game console"
+          }
+        }
+      },
+      "after": {
+        "saved": 12,
+        "reopened": 0,
+        "internal_pending": 6,
+        "lots": 12,
+        "consumed": 23,
+        "by_lot": {
+          "MV-301": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative handled vessel"
+          },
+          "MV-302": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Carved wooden cabinet"
+          },
+          "MV-303": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Glazed ceramic bowl"
+          },
+          "MV-304": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH"
+            ],
+            "type": "Pair of ornate drop earrings"
+          },
+          "MV-305": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH",
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "MV-306": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH",
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "MV-307": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative storage chest"
+          },
+          "MV-308": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH",
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "MV-309": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH",
+              "IDENTITY"
+            ],
+            "type": ""
+          },
+          "MV-310": {
+            "draft_status": "HOLD",
+            "pending": [
+              "RESEARCH"
+            ],
+            "type": "Fragmented decorative textile panel"
+          },
+          "MV-311": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Digital camera body"
+          },
+          "MV-312": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Handheld video game console"
+          }
+        }
+      }
+    },
+    "Live6": {
+      "before": {
+        "saved": 6,
+        "reopened": 6,
+        "internal_pending": 0,
+        "lots": 6,
+        "consumed": 12,
+        "by_lot": {
+          "TL-401": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Ewer"
+          },
+          "TL-402": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Textile panel"
+          },
+          "TL-403": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative tile"
+          },
+          "TL-404": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Figurine"
+          },
+          "TL-405": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Digital SLR camera body"
+          },
+          "TL-406": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Handheld game console"
+          }
+        }
+      },
+      "after": {
+        "saved": 6,
+        "reopened": 6,
+        "internal_pending": 0,
+        "lots": 6,
+        "consumed": 12,
+        "by_lot": {
+          "TL-401": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Ewer"
+          },
+          "TL-402": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Textile panel"
+          },
+          "TL-403": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Decorative tile"
+          },
+          "TL-404": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Figurine"
+          },
+          "TL-405": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Digital SLR camera body"
+          },
+          "TL-406": {
+            "draft_status": "HOLD",
+            "pending": [],
+            "type": "Handheld game console"
+          }
+        }
+      }
+    },
+    "MV3": {
+      "before": {
+        "lots": 3,
+        "reopened": 3,
+        "consumed": 6
+      },
+      "after": {
+        "lots": 3,
+        "reopened": 3,
+        "consumed": 6
+      }
+    },
+    "model_comparison": {
+      "archived_responses_reviewed": 96,
+      "identical_offline_evaluation": true
+    }
+  }
+}

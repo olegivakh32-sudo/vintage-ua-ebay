@@ -288,9 +288,10 @@ class AndroidTests(unittest.TestCase):
         self.client.post('/mobile/upload', data={'hold_csrf': self.csrf, 'photos': frames})
         response = ('PHOTO_ROLES_JSON: {"roles":{"1":"EBAY_PRODUCT","2":"EBAY_PRODUCT","3":"EBAY_PRODUCT"}}\n'
                     'PHOTO_SCENES_JSON: {"1":["GENERAL_PRODUCT",97],"2":["FULL_SET",94],"3":["SCALE",95]}')
-        with patch.dict(m.os.environ, {'ALLOW_PAID_AI': '1'}), patch.object(
-            m, 'OPENAI_API_KEY', 'fixture'
-        ), patch.object(m, 'call_openai', return_value=response):
+        with (patch.dict(m.os.environ, {'ALLOW_PAID_AI': '1'}),
+              patch.object(m, 'OPENAI_API_KEY', 'fixture'),
+              patch.object(m, '_mobile_evidence_hint', return_value='display'),
+              patch.object(m, 'call_openai', return_value=response)):
             result = self.client.post('/mobile/prepare-stage', data={'hold_csrf': self.csrf, 'stage': 'photos'})
         self.assertEqual(result.status_code, 200)
         with self.client.session_transaction() as state:

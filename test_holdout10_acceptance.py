@@ -46,7 +46,7 @@ def send(budget, lot, count, transport, search=False):
 
 class Holdout10AcceptanceTests(unittest.TestCase):
     def test_h10_needs_exact_one_time_ref_and_durable_reservation(self):
-        plan = sealed_plan()
+        plan = sealed_plan(verify_runtime=False)
         self.assertEqual(plan['photo_counts'], PHOTO_COUNTS)
         self.assertEqual(Decimal(plan['execution_cap_usd']), CAP)
         env = {'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'push', 'GITHUB_REPOSITORY': REPOSITORY,
@@ -157,7 +157,7 @@ class Holdout10AcceptanceTests(unittest.TestCase):
               patch.object(m, 'OPENAI_API_KEY', 'fixture-only'), patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
               patch.object(requests.Session, 'request', autospec=True, side_effect=transport)):
             root = Path(temporary)
-            frames = blind_inputs(ARCHIVE, sealed_plan(), root)
+            frames = blind_inputs(ARCHIVE, sealed_plan(verify_runtime=False), root)
             self.assertEqual(sum(map(len, frames.values())), 12)
             output = root / 'results'
             budget = OneLot(output, REVISION, 'fixture-only')

@@ -231,6 +231,19 @@ class CategoryTests(unittest.TestCase):
                 self.assertEqual(m._visual_category_conflict(draft, path), '')
         self.assertFalse(m._category_semantic_match('Board', 'Development Kits & Boards', board)[0])
 
+    def test_leaf_aliases_preserve_the_object_and_require_the_correct_branch(self):
+        for kind, leaf, ancestor, wrong_leaf in (
+            ('Reading lamp', 'Lamps', 'Home & Garden > Lamps, Lighting & Ceiling Fans', 'Lamp Shades'),
+            ('Dining chair', 'Chairs', 'Antiques > Furniture', 'Doll Chairs'),
+            ('Scientific calculator', 'Calculators', 'Business & Industrial > Office', 'Calculator Cases'),
+            ('Dinner fork', 'Single Flatware Pieces', 'Home & Garden > Kitchen, Dining & Bar', 'Spoon Rests'),
+            ('Sitar', 'Sitars', 'Musical Instruments & Gear > String', 'Other Folk & World Drums'),
+        ):
+            with self.subTest(kind=kind):
+                self.assertTrue(m._category_semantic_match(kind, leaf, f'{ancestor} > {leaf}')[0])
+                self.assertFalse(m._category_semantic_match(kind, leaf, f'Toys & Hobbies > {leaf}')[0])
+                self.assertFalse(m._category_semantic_match(kind, wrong_leaf, f'{ancestor} > {wrong_leaf}')[0])
+
     def test_saved_category_is_rechecked_against_current_tree(self):
         saved = {
             "title": "Network switch", "category_path": "Computers > Networking > Network Switches",

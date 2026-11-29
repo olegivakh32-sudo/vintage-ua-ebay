@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-from identity_evidence import PRIMARY, normalized_claim
+from identity_evidence import PRIMARY, UNCERTAIN_CLAIM, normalized_claim
 from product_evidence import AMBIGUOUS_TYPE, PHYSICAL_FIELDS, TYPE_TAIL, concise_type, photo_type, reviewed_product_type, text_value
 
 
@@ -14,6 +14,16 @@ IDENTIFIER = re.compile(r'[A-Z0-9]+(?:-[A-Z0-9]+)+')
 VISUAL_SUBSTITUTIONS = {frozenset(pair) for pair in ('I1', 'O0', 'S5', 'B8', 'Z2', 'G6')}
 CODE_RECORDS = Path(__file__).with_name('catalogue_identifiers.json')
 TITLE_FEATURE = re.compile(r'^(pierced|engraved|embossed|scalloped|folding|retractable|adjustable)\b', re.I)
+TITLE_DETAIL = re.compile(r'\b(?:carved|embossed|engraved|geometric|glazed|inlaid|iridescent|patterned|ribbed|woven)\b', re.I)
+VISUAL_PROSE_EXCLUDE = re.compile(
+    r'\b(?:appears?|seems?|estimated|shipping|pricing|tested|operational|working|authentic)\b|'
+    r'\d\s*(?:mm|cm|kg|lbs?|oz|inches|grams?)\b', re.I)
+MATERIAL_REFINEMENTS = {
+    'textile': r'\b(?:wool|linen|cotton|silk|hemp|felt|polyester|nylon)\b',
+    'wood': r'\b(?:wood|oak|walnut|mahogany|beech|pine|teak|cedar|maple|birch|rosewood)\b',
+    'metal': r'\b(?:metal|bronze|brass|steel|copper|iron|alumin(?:ium|um)|silver|gold|tin|pewter)\b',
+    'glass': r'\bglass\b',
+}
 FORM_CLUES = {
     'panel': r'\b(?:flat|rectangular|square|planar)\b',
     'strip': r'\b(?:long and narrow|narrow strip|elongated and narrow)\b',
@@ -46,6 +56,20 @@ def evidence_value(evidence, field, statuses):
            for row in evidence.get('marking', [])):
         return value
     return None
+
+
+def display_material(evidence):
+    """Promote a compatible exact catalogue refinement while preserving seller overrides."""
+    observed = evidence_value(evidence, 'material', DIRECT)
+    documented = evidence_value(evidence, 'material', DOCUMENTED)
+    if any(row['status'] == 'SELLER_VERIFIED' for row in evidence.get('material', [])):
+        return observed
+    if documented and any(row.get('catalogue_photo_match') and row['value'] == documented
+                          for row in evidence.get('material', [])):
+        compatible = MATERIAL_REFINEMENTS.get(normalized_claim(observed or ''))
+        if not observed or (compatible and re.search(compatible, documented, re.I)):
+            return documented
+    return observed or evidence_value(evidence, 'material', DIRECT | DOCUMENTED)
 
 
 def canonical_product_type(evidence, suggested=''):
@@ -226,6 +250,11 @@ def hold_seo_preview(review):
         model = model_marking['code']
     material = evidence_value(evidence, 'material', DIRECT)
     reference_material = evidence_value(evidence, 'material', DOCUMENTED)
+    refined_material = display_material(evidence)
+    exact_material = refined_material and any(row.get('catalogue_photo_match') and row['value'] == refined_material
+                                              for row in evidence.get('material', []))
+    if exact_material and len(refined_material) <= 45 and ';' not in refined_material:
+        material = refined_material
     title = kind
     for value in (model_title, brand):
         if value and normalized_claim(value) not in normalized_claim(title) and len(value) + len(title) < 80:
@@ -252,6 +281,17 @@ def hold_seo_preview(review):
             title += f' {title_material}'
     if feature and not re.search(rf'\b{re.escape(feature)}\b', title, re.I) and len(f'{feature} {title}') <= 80:
         title = f'{feature} {title}'
+    features = list(dict.fromkeys(row['value'] for row in evidence.get('feature', [])
+                                 if row['status'] == 'PHOTO_OBSERVATION' and 8 <= len(row['value']) <= 110
+                                 and not UNCERTAIN_CLAIM.search(row['value'])
+                                 and not VISUAL_PROSE_EXCLUDE.search(row['value'])))
+    if title == kind:
+        known_words = set(normalized_claim(kind).split())
+        detail = next((value for value in features if 8 <= len(value) <= 38
+                       and re.fullmatch(r'[\w -]+', value) and TITLE_DETAIL.search(value)
+                       and not known_words.intersection(normalized_claim(value).split())), None)
+        if detail and len(f'{title} - {detail}') <= 80:
+            title = f'{title} - {detail}'
     specifics = {'Type': kind}
     for label, value in (('Brand', brand), ('Model', model), ('Material', material),
                          ('Country/Region of Manufacture', evidence_value(evidence, 'country', DIRECT))):
@@ -265,9 +305,9 @@ def hold_seo_preview(review):
             documented = evidence_value(evidence, field, DOCUMENTED)
             if documented and not any(row['status'] in DIRECT for row in evidence.get(field, [])):
                 details.append(f'Documented {label}: {documented}.')
-    if material:
+    if material and (not exact_material or material != reference_material):
         details.append(f'Material: {material}.')
-    elif reference_material:
+    if reference_material and (exact_material or normalized_claim(reference_material) != normalized_claim(material or '')):
         details.append(f'Documented catalogue material: {reference_material}.')
     period = evidence_value(evidence, 'period', DOCUMENTED | {'SELLER_VERIFIED'})
     if period:
@@ -276,6 +316,8 @@ def hold_seo_preview(review):
         measurement = review.get('measurements', {}).get(field, {}).get('actual')
         if type(measurement) in (int, float):
             specifics[label] = f"{measurement:g} {'kg' if field == 'weight_kg' else 'cm'}"
+    if features:
+        details.extend(value.rstrip('.!?') + '.' for value in features[:3])
     defects = [row['value'] for row in evidence.get('defect', []) if row['status'] == 'PHOTO_OBSERVATION']
     if defects:
         details.append('Visible condition details: ' + ' '.join(defects))

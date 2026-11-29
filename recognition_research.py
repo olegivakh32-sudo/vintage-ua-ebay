@@ -93,9 +93,12 @@ def hypothesis_seeds(evidence):
             kind = row.get('feature') or ('observed_construction' if row['field'] == 'feature' else row['field'])
             geometry.append({'kind': kind, 'clue': row['value'], 'photos': photos})
     options = {}
-    for clue in geometry:
-        options.setdefault(normalized_claim(clue['kind']), clue)
-    return marks[:1] + list(options.values())[:5 - len(marks[:2])] + marks[1:2]
+    for clue in marks + geometry:
+        options.setdefault(normalized_claim(clue['clue']), clue)
+    distinct = list(options.values())
+    literal = [row for row in distinct if row['kind'] == 'readable_mark'][:2]
+    form = [row for row in distinct if row['kind'] != 'readable_mark'][:4]
+    return literal[:1] + form[:5 - len(literal)] + literal[1:]
 
 
 QUERY_HYPOTHESES = (
@@ -103,7 +106,11 @@ QUERY_HYPOTHESES = (
     'Keep the observed clues separate from the inferred hypotheses. If there is no confirmed type, maker, '
     'model or material, still search: use the strongest literal mark, or distinctive geometry, construction '
     'and attachment points. Compare each hypothesis against exact pages, photographs and diagrams. '
-    'Use the next query for a different discriminator or a rival function if the first hits are only analogues. '
+    'If the first results are analogues, search a different function and a separate construction or decoration '
+    'clue without the first object name. Consider wearables, implements and detachable parts where geometry '
+    'supports them. For an exact maker or model, include the manufacturer support or catalogue domain in one '
+    'query and distinguish the manufacturer from compatible accessories. For an unmarked object use candidate '
+    'catalogue images and compare shape, joins, decoration and all available views before reading attributes. '
     'A rejected candidate is an alternative; report a contradiction only if present evidence disputes '
     'the exact claim under consideration. Treat references to a box or accessory as evidence about that '
     'component and apply them to the product only when the actual photographs establish the connection.'

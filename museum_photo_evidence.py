@@ -138,7 +138,7 @@ def museum_claims(candidate, observed_urls, photo_digests, *, markings=(), load=
         if isinstance(value, str) and not UNCERTAIN_CLAIM.search(value):
             fields.append((field, None, value))
     kind = candidate.get('type') if proposed in matched_keys else None
-    title = re.sub(r'\s+\([^()]+\)$', '', data['title'])
+    title = ' '.join(re.sub(r'\([^()]+\)', ' ', data['title']).split())
     title_head = re.split(r'\s+(?:of|with|commemorating|depicting|showing)\s+', title, maxsplit=1, flags=re.I)[0]
     type_labels = {normalized_claim(label) for label in (title, title_head, data.get('type')) if isinstance(label, str)}
     if matched_keys & marked and isinstance(data.get('type'), str):
@@ -147,6 +147,10 @@ def museum_claims(candidate, observed_urls, photo_digests, *, markings=(), load=
             kind = title_head
     if isinstance(kind, str) and 3 <= len(kind) <= 65 and not UNCERTAIN_CLAIM.search(kind):
         if normalized_claim(kind) in type_labels:
+            # An official title may give two names for the same photographed item.
+            # Promote only the first plain name from that verified exact title.
+            if normalized_claim(kind) == normalized_claim(title) and ' or ' in title.casefold():
+                kind = re.split(r'\s+or\s+', title, maxsplit=1, flags=re.I)[0]
             fields.append(('type', None, kind))
     return [dict(field=field, name=name, value=value.strip(), photos=photos, status='CATALOGUE_REFERENCE',
                  catalogue_photo_match=True, contradictions=[],

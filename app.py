@@ -3279,7 +3279,9 @@ def _product_evidence_for_review(analysis, identification, market, items, seller
     parts = scope.get('components') or []
     sole_subject = (scope.get('scope') == 'ONE_PHYSICAL_ITEM' and scope.get('confidence', 0) >= 90
                     and len(parts) == 1 and parts[0]['role'] == 'PRODUCT')
-    if (confirmed_single or sole_subject) and os.environ.get('VINTAGE_VERIFY_PUBLIC_CATALOGUE') == '1':
+    catalogue_group = (scope.get('scope') == 'MULTIPLE_PHYSICAL_ITEMS' and scope.get('confidence', 0) >= 90
+                       and parts and all(part['role'] == 'PRODUCT' for part in parts))
+    if (confirmed_single or sole_subject or catalogue_group) and os.environ.get('VINTAGE_VERIFY_PUBLIC_CATALOGUE') == '1':
         candidate = _research_machine_json(identification, 'REFERENCE_OBJECT_JSON')
         digests = {slot: item['mobile_original_sha256'] for slot, item in enumerate(items, 1)
                    if item.get('mobile_original_sha256')}
@@ -3385,20 +3387,26 @@ def _hold_category_review(draft, market):
         return status | {'reason': 'TAXONOMY_MATCH_UNAVAILABLE'}
 
 
-def _save_hold_listing(picker_id, analysis, identification, market, measurements, *, shipping_status, seller=None):
+def _save_hold_listing(picker_id, analysis, identification, market, measurements, *, shipping_status, seller=None,
+                       pending=()):
     items = PHOTO_CACHE.get(picker_id) or []
     evidence, observations, references = _product_evidence_for_review(analysis, identification, market, items,
                                                                        seller or {}, measurements)
     hint = _research_machine_json(identification, 'IDENTITY_JSON').get('type')
     review = export_review(evidence or {}, hint)
+    pending = list(pending)
     draft = hold_seo_preview(review)
     if draft is None:
-        return page('Огляд HOLD', '<h2>Потрібне підтвердження типу предмета</h2>'), 409
+        pending.append('IDENTITY')
+        draft = {'title': 'Предмет потребує ідентифікації', 'description': '', 'item_specifics': {},
+                 'seo_keywords': [], 'condition_note': ''}
     draft.update(hold_preview=True, product_evidence=review['fields'], product_export=review,
                  primary_type=review['type'], observation_decisions=observations,
-                 reference_decisions=references, shipping_status=shipping_status)
-    draft['market_valuation'] = _completed_sale_review(review)
-    draft['category_review'] = _hold_category_review(draft, market)
+                 reference_decisions=references, shipping_status=shipping_status, hold_pending=pending)
+    draft['market_valuation'] = (dict(status='NEEDS_SALE_SCOPE', price=None, currency='USD', sales=[])
+                                 if 'SALE_SCOPE' in pending else _completed_sale_review(review))
+    draft['category_review'] = (dict(status='UNVERIFIED', reason='IDENTITY_PENDING')
+                                if 'IDENTITY' in pending else _hold_category_review(draft, market))
     draft['compliance_review'] = _p083_compliance(draft)
     if os.environ.get('VINTAGE_RESEARCH_ROUTE') == PAIRED_RESEARCH_ROUTE and shipping_status == 'NEEDS_LISTING_REVIEW':
         measured = [review['measurements'][field]['actual'] for field in _MEASUREMENT_FIELDS]
@@ -3412,6 +3420,8 @@ def _save_hold_listing(picker_id, analysis, identification, market, measurements
                                             'package_dimensions_cm': list(dims),
                                             'service': quote['service'],
                                             'basis': 'VERIFIED_ITEM_MEASUREMENTS_AND_ESTIMATED_PACKAGING'}
+            else:
+                draft['shipping_status'] = 'NEEDS_SUPPORTED_TARIFF'
     with _p054_lot_lock('ebay-write:' + _current_lot_sku()):
         previous = LOT002_DRAFT_CACHE.get(picker_id)
         if not previous or previous.get('hold_preview'):
@@ -3428,6 +3438,14 @@ def _save_hold_listing(picker_id, analysis, identification, market, measurements
                 _save_active_lot_checkpoint()
                 return page('Збереження HOLD', '<h2>Не вдалося записати чернетку в HOLD</h2>'), 503
     return redirect('/picker/review-final-draft', code=303)
+
+
+def _save_pending_hold(picker_id, analysis, *pending):
+    shipping = 'NEEDS_SALE_SCOPE' if 'SALE_SCOPE' in pending else 'NEEDS_VERIFIED_MEASUREMENTS'
+    measurements = SELLER_MEASUREMENT_CACHE.get(picker_id) or MEASUREMENT_CACHE.get(picker_id) or {}
+    return app.make_response(_save_hold_listing(
+        picker_id, analysis, IDENTIFICATION_CACHE.get(picker_id) or '', MARKET_CACHE.get(picker_id) or '',
+        measurements, shipping_status=shipping, pending=pending))
 
 
 def _reference_measurements_from_consensus(specs):
@@ -5005,7 +5023,8 @@ def picker_analyze():
                 elif hint in {'ruler', 'scale'}:
                     parsed_roles[i] = ('NEEDS_REVIEW' if scene in {'GENERAL_PRODUCT', 'FULL_SET'}
                                        else 'EVIDENCE_ONLY')
-                elif hint == 'display' and parsed_roles[i] in EBAY_PHOTO_ROLES:
+                elif (hint == 'display' and parsed_roles[i] in EBAY_PHOTO_ROLES
+                      and scene in {None, 'UNCERTAIN'}):
                     parsed_roles[i] = 'NEEDS_REVIEW'
                 elif parsed_roles[i] == 'EBAY_PRODUCT' and scene in {'DETAIL', 'MARKINGS', 'DEFECT', 'BARCODE'}:
                     parsed_roles[i] = 'EBAY_EVIDENCE'
@@ -7562,6 +7581,10 @@ def final_listing(automatic_revision=None):
     picker_id = session.get('picker_session_id')
     structure = ITEM_STRUCTURE_CACHE.get(picker_id) or {}
     if structure.get("research_without_sale_scope") and structure.get("source") != "SELLER":
+        if (automatic_revision is not None or _p058_csrf_valid()) and ANALYSIS_CACHE.get(picker_id):
+            saved = _save_pending_hold(picker_id, ANALYSIS_CACHE[picker_id], 'SALE_SCOPE')
+            if saved.status_code != 303 or automatic_revision is not None:
+                return saved
         return page('Підтвердження складу', '<h2>Підтвердьте склад лота</h2>'
                     '<a href="/picker/review-item-scope">Дослідження та склад лота</a>'), 409
     error = _measurement_form_error(picker_id, automatic_revision)
@@ -7575,6 +7598,9 @@ def final_listing(automatic_revision=None):
     if analysis and identification and market and _picker_carrier_review(picker_id, analysis, identification, market, accepted):
         return _save_hold_listing(picker_id, analysis, identification, market, accepted,
                                   shipping_status='NEEDS_CARRIER_REVIEW')
+    if automatic and analysis and identification and market and os.environ.get('VINTAGE_RESEARCH_ROUTE') == PAIRED_RESEARCH_ROUTE:
+        return _save_hold_listing(picker_id, analysis, identification, market, accepted,
+                                  shipping_status='NEEDS_LISTING_REVIEW')
     measurements = [_p054_positive(accepted.get(key), limit)
                     for key, limit in zip(_MEASUREMENT_FIELDS, (101, 1001, 1001, 1001))]
     if not all(measurements):
@@ -7592,10 +7618,6 @@ def final_listing(automatic_revision=None):
                                       shipping_status='NEEDS_SUPPORTED_TARIFF')
         return page('Дані доставки', '<h2>Потрібна перевірка тарифу доставки</h2>'
                     '<a href="/picker/resume-shipping">Відкрити розрахунок</a>'), 409
-    if (automatic and analysis and identification and market
-            and os.environ.get('VINTAGE_RESEARCH_ROUTE') == PAIRED_RESEARCH_ROUTE):
-        return _save_hold_listing(picker_id, analysis, identification, market, accepted,
-                                  shipping_status='NEEDS_LISTING_REVIEW')
     item_weight, packed_weight = str(measurements[0]), str(packed)
     dimensions = ' x '.join(f'{axis:g}' for axis in size) + ' cm'
     package_dimensions = ' x '.join(f'{axis:g}' for axis in package_size) + ' cm'
@@ -8202,9 +8224,16 @@ def review_final_draft():
                                  for row in draft['product_export']['ocr_corrections'])
         carrier_review = _draft_carrier_review(draft)
         carrier_notice = _carrier_review_html(carrier_review) if carrier_review else ''
+        pending_links = {'PHOTO_ANALYSIS': ('/mobile', 'Продовжити фотоаналіз'),
+                         'PHOTO_EDITOR': ('/picker/editor', 'Перевірити фото'),
+                         'SALE_SCOPE': ('/picker/review-item-scope', 'Підтвердити склад'),
+                         'RESEARCH': ('/mobile', 'Продовжити підготовку'),
+                         'IDENTITY': ('/picker/items', 'Переглянути ідентифікацію')}
+        actions = ' · '.join(f'<a href="{pending_links[key][0]}">{pending_links[key][1]}</a>'
+                             for key in draft.get('hold_pending', []) if key in pending_links)
         return page(label+' — SEO у HOLD', '<h2>SEO-чернетка збережена в HOLD</h2>'
                     '<p>Для публікації потрібні перевірка категорії, ціни та дані доставки.</p>'
-                    + carrier_notice +
+                    + carrier_notice + (f'<p>{actions}</p>' if actions else '') +
                     f'<pre style="white-space:pre-wrap">{html.escape(text)}</pre>'
                     f'<p>{html.escape(corrections)}</p>{evidence}'
                     '<p><a href="/picker/hold-draft.json">Експорт доказів і SEO</a> · '
@@ -8239,7 +8268,7 @@ def export_hold_draft():
         return '', 404
     response = app.make_response({key: draft[key] for key in (
         'title', 'description', 'item_specifics', 'seo_keywords', 'category_review',
-        'market_valuation', 'shipping_status', 'shipping_review', 'compliance_review',
+        'market_valuation', 'shipping_status', 'shipping_review', 'compliance_review', 'hold_pending',
         'observation_decisions', 'reference_decisions',
     ) if key in draft} | {'product_export': draft.get('product_export') or export_review(draft['product_evidence']),
                           'hold_preview': bool(draft.get('hold_preview'))})
@@ -13526,6 +13555,8 @@ def _p058_capture_current(reason='HELD_BY_SELLER',offer_id=None):
     pid=session.get('picker_session_id')
     if not pid or not _p054_has_lot_data(pid):raise ValueError('Немає активного лота для HOLD')
     if session.get('last_published_sku'):raise ValueError('Опублікований лот не додається до активного HOLD')
+    if not session.get('current_lot_number'):
+        session['current_lot_number'] = _current_lot_number()
     if not _save_active_lot_checkpoint():raise RuntimeError('Не вдалося зберегти повну копію лота')
     with open(_checkpoint_file(),encoding='utf-8') as f:snapshot=json.load(f)
     sku=f"LOT-{int(snapshot['current_lot_number']):03d}"
@@ -15029,22 +15060,32 @@ def mobile_prepare_stage():
     if not str(picker_id or '').startswith('mobile-') or not 1 <= len(items) <= 24:
         return {'error': 'Відкрийте лот із завантаженими фото.'}, 409
     existing = LOT002_DRAFT_CACHE.get(picker_id)
-    if existing and (not existing.get('hold_preview') or request.form.get('stage') != 'draft'):
+    if existing and (not existing.get('hold_preview') or
+                     (not existing.get('hold_pending') and request.form.get('stage') != 'draft')):
         return {'open': '/picker/review-final-draft'}
 
     stage = request.form.get('stage')
     analysis = ANALYSIS_CACHE.get(picker_id) or ''
     if stage == 'photos':
         if not analysis and not _paid_ai_enabled():
+            saved = _save_pending_hold(picker_id, '', 'PHOTO_ANALYSIS')
+            if saved.status_code != 303:
+                return {'error': 'Не вдалося записати чернетку в HOLD.'}, saved.status_code
             return {'error': 'Контрольний запуск ШІ очікує окремого погодження. Оригінали збережено.',
                     'open': '/mobile/acceptance-check'}, 503
         response = app.make_response(picker_analyze())
         if response.status_code != 200:
+            saved = _save_pending_hold(picker_id, ANALYSIS_CACHE.get(picker_id) or '', 'PHOTO_ANALYSIS')
+            if saved.status_code != 303:
+                return {'error': 'Не вдалося записати чернетку в HOLD.'}, saved.status_code
             return {'error': 'Не вдалося завершити аналіз фото. Оригінали збережено.',
                     'open': '/picker/items'}, response.status_code
         current_order = _ebay_photo_indices(items, picker_id)
         if not current_order:
-            return {'error': 'Перевірте розподіл кадрів у редакторі.', 'open': '/picker/editor'}, 409
+            saved = _save_pending_hold(picker_id, ANALYSIS_CACHE.get(picker_id) or '', 'PHOTO_EDITOR')
+            if saved.status_code != 303:
+                return {'error': 'Не вдалося записати чернетку в HOLD.', 'open': '/picker/editor'}, saved.status_code
+            return {'open': '/picker/review-final-draft'}
         if not (session.get('photo_editor_approved') and _p056_approved_photo_snapshot_ok(picker_id, current_order)):
             approval = app.make_response(picker_editor_approve(automatic=True))
             if approval.status_code != 302:
@@ -15054,10 +15095,16 @@ def mobile_prepare_stage():
         response = app.make_response(fast_research(known_analysis=analysis))
         if response.status_code == 409 and (ITEM_STRUCTURE_CACHE.get(picker_id) or {}).get(
                 'research_without_sale_scope') and IDENTIFICATION_CACHE.get(picker_id):
+            saved = _save_pending_hold(picker_id, analysis, 'SALE_SCOPE')
+            if saved.status_code != 303:
+                return {'error': 'Не вдалося записати чернетку в HOLD.'}, saved.status_code
             return {'open': '/picker/review-item-scope'}
         if response.status_code != 303:
+            saved = _save_pending_hold(picker_id, analysis, 'RESEARCH')
+            if saved.status_code != 303:
+                return {'error': 'Не вдалося записати чернетку в HOLD.'}, saved.status_code
             return {'error': 'Дослідження зупинилося. Доступні фото й попередні результати.',
-                    'open': '/picker/items'}, response.status_code
+                    'open': '/picker/review-final-draft'}, response.status_code
         return {'next': 'draft'}
     if stage == 'draft' and analysis and IDENTIFICATION_CACHE.get(picker_id) and MARKET_CACHE.get(picker_id):
         response = app.make_response(final_listing(automatic_revision=_measurement_revision(picker_id)))

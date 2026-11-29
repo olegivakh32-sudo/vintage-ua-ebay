@@ -17,7 +17,7 @@ import requests
 from ai_pilot import PilotLimits, run, write_report
 from identity_evidence import (ALTERNATE_OUTPUT_TOKENS, ALTERNATE_SEARCH_CALLS, RESEARCH_FIELD_GUIDANCE,
                                RESEARCH_QUERY_GUIDANCE, TYPE_ANCHOR_GUIDANCE)
-from listing_review import DOCUMENTED, corrected_ocr, evidence_value, export_review
+from listing_review import DOCUMENTED, corrected_ocr, display_material, evidence_value, export_review
 from openai_auth_diagnostic import safe_error
 from visual_protocol import VISUAL_TEXT, machine_object, visual_response_issue
 
@@ -467,6 +467,7 @@ def prediction(result, attempts):
                            for field in ('weight_kg', 'length_cm', 'width_cm', 'height_cm')},
            'cost_usd': float(sum(Decimal(cost) for cost in billed)) if billed and all(billed) else None}
     row.update({field: evidence_value(evidence, field, documented) for field in ('brand', 'model', 'material', 'country', 'period')})
+    row['material'] = display_material(evidence)
     if export['model_marking']:
         row['model'] = export['model_marking']['code']
     row.update({field: evidence_value(evidence, field, observed) for field in ('condition', 'completeness')})

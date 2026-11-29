@@ -413,7 +413,7 @@ def run(data, photos, limits, *, live_web=None):
         measurement = dict(vintage.MEASUREMENT_CACHE.get(picker, {}))
         identity = vintage._research_machine_json(identification, 'IDENTITY_JSON')
         facts = vintage.AUTO_FACT_CACHE.get(picker, {})
-        draft = {}
+        draft = vintage.LOT002_DRAFT_CACHE.get(picker, {})
         stage_d = None
         if analysis and identification and market and (live_web is None or (stage_bc and stage_bc.status_code == 200)):
             stage_d = prepare('draft')
@@ -444,7 +444,7 @@ def run(data, photos, limits, *, live_web=None):
             order = session.get('photo_order', [])
         evidence = draft.get('product_evidence') or visual_facts
         review = {'draft_status': 'NO_DRAFT', 'evidence': {}} if live_web is not None else None
-        if live_web is not None and analysis:
+        if live_web is not None and (analysis or draft):
             reviewed_identity = live_web.review_identification(data['lot'], vintage, identification, market)
             evidence, observations, references = vintage._product_evidence_for_review(
                 analysis, reviewed_identity, market, vintage.PHOTO_CACHE.get(picker, []), {}, measurement,

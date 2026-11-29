@@ -26,6 +26,11 @@ GAME_CONSOLE = r'(?:handheld (?:video )?game|portable (?:video )?game|handheld|(
 SINGLE_BOARD_COMPUTER = r'single board computers?'
 GAME_CONTROLLER = r'(?:video )?game controllers?|gamepads?'
 DIGITAL_CAMERA = r'(?:dslr|digital(?: slr| single lens reflex)?) cameras?(?: bod(?:y|ies))?'
+TABLE_LAMP = r'(?:electric )?(?:table|desk|reading) lamps?'
+CHAIR = r'(?:(?:side|dining|accent) )?chairs?'
+CALCULATOR = r'(?:(?:graphing|scientific|financial|desktop) )?calculators?'
+SITAR = r'sitars?'
+FLATWARE = r'(?:(?:table|dinner|tea|dessert|soup) )?(?:spoons?|forks?)'
 PURPOSE_BRANCHES = (
     (DEVELOPMENT_BOARD,
      r'electronic components and semiconductors|semiconductors and actives|electrical equipment and supplies'),
@@ -45,7 +50,13 @@ PURPOSE_BRANCHES = (
      r'cameras (?:and )?photo|cameras|darkroom|camera accessories|lenses (?:and )?filters'),
     (r'(?:wireless |computer )?mouse',
      r'computers tablets (?:and )?networking|computer (?:peripherals|accessories)|keyboards mice (?:and )?pointers'),
-    (r'wall clocks?|desk lamps?|lamp shades?|coffee grinders?|serving trays?|serving bowls?',
+    (TABLE_LAMP, r'lamps lighting|lighting|lamps and lighting|home and garden'),
+    (CHAIR, r'furniture|home and garden'),
+    (CALCULATOR, r'office|office equipment|office supplies|business and industrial'),
+    (SITAR, r'musical instruments and gear|string instruments|folk and world'),
+    (FLATWARE, r'flatware knives and cutlery|flatware silverware|flatware and silverware|'
+               r'flatware and cutlery|kitchen dining (?:and )?bar'),
+    (r'wall clocks?|lamp shades?|coffee grinders?|serving trays?|serving bowls?',
      r'home (?:and )?garden|clocks|lighting|small appliances|serveware|pottery (?:and )?glass'),
     (r'pocket watches?|watch repair kits?',
      r'jewelry (?:and )?watches|watches|watch accessories|watch parts'),
@@ -77,6 +88,11 @@ def compatible_category_leaf(primary, leaf):
         (GAME_CONTROLLER, r'(?:video game )?controllers(?: and attachments)?|gamepads'),
         (SINGLE_BOARD_COMPUTER, r'single board computers(?: and microcontrollers)?'),
         (DIGITAL_CAMERA, r'digital cameras?'),
+        (TABLE_LAMP, r'lamps?|table lamps?'),
+        (CHAIR, r'chairs?|chairs and stools'),
+        (CALCULATOR, r'calculators?'),
+        (SITAR, r'sitars?'),
+        (FLATWARE, r'single flatware pieces'),
         (r'(?:wireless |computer )?mouse', r'mice (?:and )?trackballs|mice trackballs (?:and )?touchpads'),
         (r'usb(?: c)? (?:(?:charging|data) )?cables?', r'(?:usb )?cables (?:and )?adapters'),
     )

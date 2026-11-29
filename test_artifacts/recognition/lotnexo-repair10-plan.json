@@ -1,0 +1,47 @@
+{
+  "stage": "R10",
+  "status": "PREPARED_ONLY",
+  "publication_disabled": true,
+  "paid_approval_required": true,
+  "lots": [
+    "R10-01",
+    "R10-02",
+    "R10-03",
+    "R10-04",
+    "R10-05",
+    "R10-06",
+    "R10-07",
+    "R10-08",
+    "R10-09",
+    "R10-10"
+  ],
+  "photo_counts": {
+    "R10-01": 2,
+    "R10-02": 2,
+    "R10-03": 2,
+    "R10-04": 2,
+    "R10-05": 2,
+    "R10-06": 2,
+    "R10-07": 2,
+    "R10-08": 2,
+    "R10-09": 2,
+    "R10-10": 2
+  },
+  "blind_sha256": "ab9a0da9a83b5df8574b72f2b96c1cf63a361efa1c528ca336b3e028ccbb5b0e",
+  "reference_sha256": "8f2033c290ecd756998572146d883c435fcd718ed3f7c01228b6c46fc82fd367",
+  "source": "Ten separate public CC0 Cleveland Museum catalogue records, two verified JPEGs each.",
+  "validation_minimum": 9,
+  "release_minimum": "45 correct on 50 independent items",
+  "evaluator_only": [
+    "reference provenance",
+    "documentary material and period",
+    "documentary dimensions"
+  ],
+  "ungraded_without_independent_truth": [
+    "actual measurements",
+    "sold price",
+    "shipping quote",
+    "leaf category ID"
+  ],
+  "runner": "Not configured; verify isolation and authorize a new budget before execution."
+}

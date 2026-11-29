@@ -113,9 +113,10 @@ class S1ReplayTests(unittest.TestCase):
             cards = {p.name.split('-')[0]: json.loads(p.read_bytes()) for p in out.glob('*-card.json')}
             self.assertEqual(len(cards), 10)
             self.assertEqual(cards['P039']['sellable_scope']['physical_item_count'], 1)
-            self.assertEqual(cards['P039']['review_card']['draft_status'], 'NO_DRAFT')
-            self.assertEqual(cards['P053']['review_card']['draft_status'], 'NO_DRAFT')
-            self.assertEqual(cards['P001']['review_card']['draft_status'], 'NO_DRAFT')
+            self.assertEqual(cards['P039']['review_card']['draft_status'], 'HOLD')
+            self.assertIn('RESEARCH', cards['P039']['draft']['hold_pending'])
+            self.assertEqual(cards['P053']['draft']['hold_pending'], ['PHOTO_ANALYSIS', 'IDENTITY'])
+            self.assertEqual(cards['P001']['review_card']['draft_status'], 'HOLD')
             self.assertEqual(cards['P004']['review_card']['draft_status'], 'HOLD')
             self.assertEqual(cards['P004']['draft']['item_specifics']['Model'], '33-425')
             self.assertEqual(cards['P004']['draft']['product_export']['model_marking']['visible_text'],
