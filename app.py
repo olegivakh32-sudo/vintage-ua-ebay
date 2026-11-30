@@ -81,6 +81,8 @@ from market_profit import (
     currency_evidence, domestic_base_quote, kyiv_today, official_usd_rate, olx_fee, projection,
 )
 from measurement_units import metric_value
+from manual_listing import (CONDITIONS, FACT_KEYS, TEST_STATES, TEXT_FIELDS,
+                            parse_fields as parse_manual_fields, seller_evidence)
 from mobile_photos import MEASUREMENT_HINT_VERSION, duplicate_photo_indices, image_sharpness, measurement_hint
 from owner_access import AUDIENCE, load_verifier, valid_pass
 from photo_assessment import (
@@ -4139,11 +4141,13 @@ def _p087_quality_block(draft):
     if not draft: return 'Чернетка відсутня.'
     if draft.get('hold_preview'):
         return 'Внутрішня SEO-чернетка HOLD. Для публікації потрібні виміри та перевірка оголошення.'
+    if draft.get('manual_owner_draft') and (missing := _manual_listing_gaps(draft)):
+        return 'Доповніть чернетку HOLD: ' + ', '.join(missing) + '.'
     if _draft_carrier_review(draft):
         return 'Для маршруту Укрпошти потрібна перевірка батареї. Публікацію зупинено.'
     title=str(draft.get('title') or '').strip()
     desc=str(draft.get('description') or '').strip()
-    if not 30 <= len(title) <= 80 or len(desc.split()) < 25:
+    if not draft.get('manual_owner_draft') and (not 30 <= len(title) <= 80 or len(desc.split()) < 25):
         return 'Чернетка потребує заголовка від 30 до 80 символів та опису від 25 слів. Публікацію заблоковано; дані збережено.'
     if draft.get('category_id'):
         ok,note=_category_semantic_match(_draft_primary_type(draft,title),draft.get('category_name',''),draft.get('category_path',''))
@@ -4152,6 +4156,8 @@ def _p087_quality_block(draft):
 
 
 def _p088_sales_block(draft, photo_count):
+    if draft.get('manual_owner_draft'):
+        return ''  # Explicit owner review uses the field, policy and photo gates, not a copy-length score.
     score,_=_sales_readiness_score(draft,photo_count)
     return 'Якість оголошення '+str(score)+'/100 — нижче порога 70. Лот збережено; публікацію зупинено.' if score<70 else ''
 
@@ -4812,6 +4818,7 @@ def picker_items():
             """
             if all(item.get('mobile_file') for item in items):
                 button += '<p><a href="/picker/editor">Вибрати фото товару без ШІ</a></p>'
+        button += '<p><a href="/picker/manual-listing">Підготувати оголошення вручну</a></p>'
     else:
         status = f"""
         <p style="color:red;">
@@ -8156,6 +8163,150 @@ def _draft_confirmation_digest(draft, sku):
     return _final_publish_digest(reviewed, 'draft-review:' + sku)
 
 
+def _manual_listing_gaps(draft):
+    required = {'primary_type': 'тип товару', 'title': 'заголовок', 'description': 'опис',
+                'condition_note': 'стан і комплектність', 'seller_declared_condition': 'новий або вживаний',
+                'seller_tested_status': 'результат тестування', 'manual_category_id': 'ID категорії eBay US',
+                'physical_item_count': 'кількість предметів', 'price': 'ціна', 'shipping_usd': 'доставка'}
+    missing = [label for key, label in required.items() if not draft.get(key)]
+    if not all((draft.get('measurement_source') or {}).get(key) for key in _MEASUREMENT_FIELDS):
+        missing.append('фактична вага і три габарити')
+    if not draft.get('seller_reviewed'):
+        missing.append('підтвердження власника')
+    return missing
+
+
+def _manual_listing_form(draft, picker_id, values=None, error=''):
+    if values is None:
+        measurements = draft.get('measurement_source') or {}
+        values = {key: draft.get(key) for key in TEXT_FIELDS if key not in _MEASUREMENT_FIELDS}
+        physical = (draft.get('product_export') or {}).get('measurements', {})
+        for key in _MEASUREMENT_FIELDS:
+            values[key] = (physical.get(key) or {}).get('actual')
+            source = (measurements.get('measurement_field_sources') or {}).get(key)
+            source = source or measurements.get('weight_source' if key == 'weight_kg' else 'dimensions_source')
+            if values[key] is None and source in {'SELLER_VERIFIED', 'SELLER_ENTERED', 'SELLER_EDITED'}:
+                values[key] = measurements.get(key)
+        if not draft.get('manual_owner_draft'):
+            draft_type = _draft_primary_type(draft)
+            if not draft_type or draft.get('title') == 'Предмет потребує ідентифікації':
+                values['title'] = ''
+            category = draft.get('category_review') or {}
+            values['primary_type'] = draft_type
+            values['manual_category_id'] = draft.get('category_id') or category.get('id')
+            evidence = draft.get('product_evidence') or {}
+            for key, field in (('seller_brand', 'brand'), ('seller_model', 'model'),
+                               ('confirmed_material', 'material'), ('seller_confirmed_country', 'country'),
+                               ('seller_period', 'period')):
+                values[key] = values.get(key) or evidence_value(evidence, field, {'SELLER_VERIFIED'})
+        values['specifics_text'] = draft.get('manual_specifics_text', '')
+        for key in ('seller_declared_condition', 'seller_tested_status'):
+            values[key] = draft.get(key)
+    fields = []
+    for key, (label, limit) in TEXT_FIELDS.items():
+        value = html.escape(str(values.get(key) or ''), quote=True)
+        attrs = f'name="{key}" maxlength="{limit}"'
+        if key in {'description', 'condition_note', 'specifics_text'}:
+            control = f'<textarea {attrs} rows="{6 if key == "description" else 3}">{value}</textarea>'
+        else:
+            mode = ('decimal' if key in (*_MEASUREMENT_FIELDS, 'price', 'shipping_usd') else
+                    'numeric' if key in {'manual_category_id', 'physical_item_count'} else 'text')
+            control = f'<input {attrs} inputmode="{mode}" value="{value}">'
+        fields.append(f'<label>{label}{control}</label>')
+    for key, label, options in (('seller_declared_condition', 'Стан товару', CONDITIONS),
+                                ('seller_tested_status', 'Справність', TEST_STATES)):
+        choices = ''.join(f'<option value="{option}"{" selected" if values.get(key) == option else ""}>{name}</option>'
+                          for option, name in options.items())
+        fields.append(f'<label>{label}<select name="{key}">{choices}</select></label>')
+    error_html = f'<p role="alert">{html.escape(error)}</p>' if error else ''
+    missing = (draft.get('category_review') or {}).get('missing_aspects', [])
+    required_html = ('<p>Потрібні характеристики eBay: <strong>' + html.escape(', '.join(missing)) +
+                     '</strong></p>') if missing else ''
+    return page('Редагування лота', '<h2>Редагування оголошення в HOLD</h2>' + error_html +
+                '<p>Заповніть відомі дані. Оголошення та фото залишаться в HOLD. '
+                'Кілька предметів у цьому лоті продаються разом. Категорія перевіряється окремо.</p>' + required_html +
+                '<style>.owner-listing{display:grid;gap:1rem;max-width:48rem}.owner-listing label{display:block}'
+                '.owner-listing input:not([type=checkbox]),.owner-listing textarea,.owner-listing select'
+                '{display:block;box-sizing:border-box;width:100%;min-height:44px;font:inherit}</style>'
+                '<form class="owner-listing" method="post">'
+                f'<input type="hidden" name="hold_csrf" value="{_p058_csrf()}">'
+                f'<input type="hidden" name="draft_digest" value="{_draft_confirmation_digest(draft, picker_id)}">'
+                + ''.join(fields) + '<label><input type="checkbox" name="seller_reviewed" value="1"> '
+                'Я перевірив опис, склад лота, характеристики, виміри, ціну й доставку.</label>'
+                '<button type="submit">Зберегти в HOLD і переглянути</button></form>'
+                '<p><a href="/picker/editor">Редактор фото</a> · <a href="/ebay/hold-queue">Відкладені лоти</a></p>')
+
+
+@app.route('/picker/manual-listing', methods=['GET', 'POST'])
+def manual_listing():
+    picker_id = session.get('picker_session_id')
+    if not PHOTO_CACHE.get(picker_id) and _restore_active_lot_checkpoint():
+        picker_id = session.get('picker_session_id')
+    if not PHOTO_CACHE.get(picker_id) or session.get('last_published_sku'):
+        return page('Редагування лота', '<h2>Відкрийте неопублікований лот із фото</h2>'
+                    '<a href="/mobile">Фото з телефона</a>'), 409
+    previous = LOT002_DRAFT_CACHE.get(picker_id) or {}
+    if request.method == 'GET':
+        return _manual_listing_form(previous, picker_id)
+    if not _p058_csrf_valid():
+        return 'Invalid HOLD form', 403
+    with _p054_lot_lock('ebay-write:' + _current_lot_sku()):
+        previous = LOT002_DRAFT_CACHE.get(picker_id) or {}
+        if request.form.get('draft_digest') != _draft_confirmation_digest(previous, picker_id):
+            return page('Чернетка змінилася', '<h2>Відкрийте актуальну чернетку перед збереженням</h2>'
+                        '<a href="/picker/manual-listing">Редагувати поточну версію</a>'), 409
+        try:
+            values, specifics = parse_manual_fields(request.form)
+        except ValueError as error:
+            return _manual_listing_form(previous, picker_id, request.form, str(error)), 400
+        specifics.update({label: values[key] for key, label in FACT_KEYS.items() if values[key]})
+        measured = {key: values.pop(key) for key in _MEASUREMENT_FIELDS}
+        for key, label in zip(_MEASUREMENT_FIELDS, ('Item Weight', 'Item Length', 'Item Width', 'Item Height')):
+            if measured[key] is not None:
+                unit = 'kg' if key == 'weight_kg' else 'cm'
+                specifics[label] = f'{measured[key]:g} {unit}'
+        evidence = seller_evidence(previous.get('product_evidence') or {}, values | measured, specifics)
+        review = export_review(evidence)
+        item_weight, length, width, height = measured.values()
+        dims, package, packed, quote = _shipping_quote(item_weight, length, width, height) if all(measured.values()) else ((), (), None, {})
+        draft = {key: previous[key] for key in ('market_valuation', 'observation_decisions', 'reference_decisions',
+                 'seller_verified_marking') if key in previous}
+        reviewed = request.form.get('seller_reviewed') == '1'
+        draft.update(values, manual_owner_draft=True, hold_preview=False, item_specifics=specifics,
+                     manual_specifics_text=request.form.get('specifics_text', '').strip(),
+                     seller_origin=values['seller_confirmed_country'], product_evidence=evidence, product_export=review,
+                     seller_reviewed=reviewed, price_confirmed=bool(reviewed and values['price']),
+                     shipping_confirmed=bool(reviewed and values['shipping_usd']), price_source='SELLER_MANUAL',
+                     material_confirmed=bool(values['confirmed_material']), sale_mode='ONE_LOT', ebay_quantity=1,
+                     item_weight=f'{item_weight:g} kg' if item_weight else '',
+                     dimensions=' × '.join(f'{axis:g}' for axis in dims) + ' cm' if dims else '',
+                     packed_weight=f'{packed:g} kg' if packed else '',
+                     package_dimensions=' × '.join(f'{axis:g}' for axis in package) + ' cm' if package else '',
+                     measurement_source=measured | {'measurement_field_sources': {key: 'SELLER_VERIFIED'
+                                                                    for key in measured if measured[key]}},
+                     shipping_quote=quote, shipping_status='SELLER_ENTERED' if values['shipping_usd'] else 'PENDING',
+                     category_review={'status': 'UNVERIFIED', 'reason': 'SELLER_CATEGORY_PENDING'},
+                     handling_time_business_days=int(os.environ.get('EBAY_HANDLING_DAYS', '3')))
+        draft['compliance_review'] = _p083_compliance(draft)
+        draft['listing_text'] = (f"1 TITLE\n{draft['title']}\n\n2 PRICE USD\n${draft['price']}"
+                                 f"\n\n3 CONDITION\n{draft['condition_note']}\n\n4 ITEM SPECIFICS\n" +
+                                 '\n'.join(f'{key}: {value}' for key, value in specifics.items()) +
+                                 f"\n\n5 DESCRIPTION\n{draft['description']}")
+        LOT002_DRAFT_CACHE[picker_id] = draft
+        try:
+            record_id = _p058_capture_current('SELLER_DRAFT')
+            if json.loads(_p058_row(record_id)['data'])['snapshot']['draft'] != _p054_json_safe(draft):
+                raise RuntimeError('HOLD did not save the current draft')
+        except (ValueError, RuntimeError, OSError, sqlite3.Error):
+            if previous:
+                LOT002_DRAFT_CACHE[picker_id] = previous
+            else:
+                LOT002_DRAFT_CACHE.pop(picker_id, None)
+            _save_active_lot_checkpoint()
+            return _manual_listing_form(previous, picker_id, request.form, 'Не вдалося записати чернетку в HOLD.'), 503
+    return redirect('/picker/review-final-draft', code=303)
+
+
 @app.route("/picker/confirm-final-draft", methods=["POST"])
 def confirm_final_draft():
     review_link = '<p><a href="/picker/review-final-draft">Відкрити актуальну чернетку</a></p>'
@@ -8164,6 +8315,8 @@ def confirm_final_draft():
     picker_id = session.get('picker_session_id')
     if not LOT002_DRAFT_CACHE.get(picker_id):
         return page('Чернетка недоступна', '<h2>Чернетку лота не знайдено</h2>'), 400
+    if LOT002_DRAFT_CACHE[picker_id].get('manual_owner_draft'):
+        return redirect('/picker/manual-listing', code=303)
     if LOT002_DRAFT_CACHE[picker_id].get('hold_preview'):
         return page('Огляд HOLD', '<h2>Спочатку доповніть виміри й перевірте оголошення</h2>' + review_link), 409
     raw = request.form.get('confirmed_price', '').strip().replace(',', '.')
@@ -8215,9 +8368,31 @@ def confirm_final_draft():
 
 @app.route("/picker/review-final-draft")
 def review_final_draft():
+    if not LOT002_DRAFT_CACHE.get(session.get('picker_session_id')):
+        _restore_active_lot_checkpoint()
     draft=_current_draft(); label=_current_lot_label()
     if not draft:
         return page("Draft missing","<h2>Draft is missing. Nothing was sent to eBay.</h2><p><a href='/picker/items'>Return to photos</a></p>"),400
+    edit_link = '<p><a href="/picker/manual-listing">Редагувати оголошення без ШІ</a></p>'
+    if draft.get('manual_owner_draft'):
+        missing = _manual_listing_gaps(draft)
+        review = draft['category_review']
+        status = ('Потрібно заповнити: ' + ', '.join(missing) if missing else
+                  'Заповнено. Можна перевірити категорію й обов’язкові характеристики eBay.')
+        shipping = (draft.get('shipping_quote') or {}).get('recommended_usd')
+        quote = f'<p>Оцінка тарифу з розрахунковим пакуванням: ${shipping:.2f}.</p>' if type(shipping) in (float, int) else ''
+        order = session.get('photo_order') or []
+        photo = (f'<img src="/picker/approved/{order[0]}" alt="Затверджене головне фото" width="400" '
+                 'style="height:auto;max-width:100%">') if (order and type(order[0]) is int
+                                                           and session.get('photo_editor_approved')) else ''
+        return page(label + ' — перегляд HOLD', '<h2>Оголошення збережено в HOLD</h2>' + edit_link +
+                    f'<p>{html.escape(status)}</p><p>Категорія: {html.escape(str(review.get("path") or "очікує перевірки"))}</p>' +
+                    f'<p>Доставка для покупця: {html.escape(draft["shipping_usd"] or "—")} USD.</p>' + quote +
+                    photo + f'<pre>{html.escape(draft["listing_text"])}</pre>' +
+                    _product_evidence_html(draft['product_evidence'], show_unknown=True) +
+                    '<p><a href="/picker/hold-draft.json">Експорт чернетки</a> · '
+                    '<a href="/picker/editor">Фото лота</a> · <a href="/ebay/hold-queue">До HOLD</a></p>' +
+                    ('<p><a href="/ebay/current-preflight">Перевірити готовність eBay</a></p>' if not missing else ''))
     identity_review = (draft.get('product_export') or {}).get('identity_review')
     identity_notice = ''
     if identity_review:
@@ -8244,7 +8419,7 @@ def review_final_draft():
                              for key in draft.get('hold_pending', []) if key in pending_links)
         return page(label+' — SEO у HOLD', '<h2>SEO-чернетка збережена в HOLD</h2>'
                     '<p>Для публікації потрібні перевірка категорії, ціни та дані доставки.</p>'
-                    + carrier_notice + (f'<p>{actions}</p>' if actions else '') +
+                    + edit_link + carrier_notice + (f'<p>{actions}</p>' if actions else '') +
                     f'<pre style="white-space:pre-wrap">{html.escape(text)}</pre>'
                     f'<p>{html.escape(corrections)}</p>{evidence}'
                     '<p><a href="/picker/hold-draft.json">Експорт доказів і SEO</a> · '
@@ -8254,7 +8429,7 @@ def review_final_draft():
     price=str(draft.get('price') or '')
     material=str(draft.get('confirmed_material') or '')
     digest = _draft_confirmation_digest(draft, _current_lot_sku())
-    evidence_html = identity_notice + _product_evidence_html(draft.get('product_evidence') or {},
+    evidence_html = edit_link + identity_notice + _product_evidence_html(draft.get('product_evidence') or {},
                                                            show_unknown='product_evidence' in draft)
     evidence_html += _observation_diagnostics_html(draft.get('observation_decisions') or [])
     if 'reference_decisions' in draft:
@@ -8280,7 +8455,7 @@ def export_hold_draft():
     response = app.make_response({key: draft[key] for key in (
         'title', 'description', 'item_specifics', 'seo_keywords', 'category_review',
         'market_valuation', 'shipping_status', 'shipping_review', 'compliance_review', 'hold_pending',
-        'observation_decisions', 'reference_decisions',
+        'observation_decisions', 'reference_decisions', 'manual_category_id', 'price', 'shipping_usd',
     ) if key in draft} | {'product_export': draft.get('product_export') or export_review(draft['product_evidence']),
                           'hold_preview': bool(draft.get('hold_preview'))})
     response.headers['Cache-Control'] = 'no-store'
@@ -11413,7 +11588,7 @@ def _p081_saved_passive(draft):
 def _current_draft():
     picker_id = session.get('picker_session_id')
     draft = LOT002_DRAFT_CACHE.get(picker_id) or {}
-    if draft.get('hold_preview'):
+    if draft.get('hold_preview') or draft.get('manual_owner_draft'):
         return draft
     if draft:
         changed=_p081_saved_passive(draft)
@@ -11578,6 +11753,8 @@ def _p084_subject_title(draft):
 
 def _p060_ensure_title_object(draft):
     """Restore a missing broad noun from structured Type; no model/brand inference."""
+    if draft.get('manual_owner_draft'):
+        return False
     if _p084_subject_title(draft): return True
     primary=_draft_primary_type(draft,'')
     names={'cigarette case':'Cigarette Case','fishing reel':'Fishing Reel','clock':'Clock',
@@ -11610,6 +11787,8 @@ def _p073_auto_cards(draft, title=""):
 
 def _draft_primary_type(draft, title=""):
     """Use structured Item Type before SEO/title features when choosing an eBay category."""
+    if (draft or {}).get('manual_owner_draft'):
+        return draft.get('primary_type') or ''
     if (draft or {}).get('hold_preview'):
         return str((draft.get('product_export') or {}).get('type') or '')
     observed_type = photo_type((draft or {}).get('product_evidence') or {})
@@ -12001,6 +12180,8 @@ def _current_category(token,title,draft=None):
 
     taxonomy = _load_category_tree(token)
     tree = taxonomy.tree_id
+    if (draft or {}).get('manual_owner_draft'):
+        return _verify_manual_category(token, taxonomy, draft)
 
     queries=[]
     if _p081_family(primary)=="insignia":
@@ -12116,6 +12297,49 @@ def _current_category(token,title,draft=None):
         draft['category_tree_id'] = taxonomy.tree_id
         draft['category_tree_version'] = taxonomy.version
     return cid,cname
+
+
+def _verify_manual_category(token, taxonomy, draft):
+    # Retrieve the complete tree so a seller may choose a valid leaf outside the suggestion list.
+    cid = draft.get('manual_category_id') or ''
+    if not re.fullmatch(r'[1-9][0-9]{0,11}', cid):
+        raise RuntimeError('Введіть ID кінцевої категорії eBay US у редакторі.')
+    reply = _lot002_request('GET', f'https://api.ebay.com/commerce/taxonomy/v1/category_tree/{taxonomy.tree_id}',
+                            headers=_current_headers(token), timeout=30)
+    if reply.status_code != 200:
+        raise RuntimeError(f'Не вдалося прочитати дерево категорій eBay (HTTP {reply.status_code}).')
+    data = reply.json()
+    if (not isinstance(data, dict) or str(data.get('categoryTreeId')) != taxonomy.tree_id
+            or str(data.get('categoryTreeVersion')) != taxonomy.version or not taxonomy.version):
+        raise RuntimeError('Версія дерева категорій eBay не підтвердилася. Повторіть перевірку.')
+    pending = [(data.get('rootCategoryNode'), ())]
+    while pending:
+        node, ancestors = pending.pop()
+        if not isinstance(node, dict) or not isinstance(node.get('category'), dict):
+            raise RuntimeError('eBay повернув неповну ієрархію категорій.')
+        category = node['category']
+        name = category.get('categoryName')
+        if not isinstance(name, str) or not name.strip():
+            raise RuntimeError('eBay повернув категорію без назви.')
+        hierarchy = (*ancestors, name.strip())
+        children = node.get('childCategoryTreeNodes', [])
+        if not isinstance(children, list):
+            raise RuntimeError('eBay повернув неповну ієрархію категорій.')
+        if str(category.get('categoryId')) == cid:
+            if children or node.get('leafCategoryTreeNode') is not True or not ancestors:
+                raise RuntimeError('Вибрана категорія eBay не є кінцевою.')
+            path = ' > '.join(hierarchy)
+            checked = dict(category_id=cid, category_name=hierarchy[-1], category_path=path,
+                           category_path_category_id=cid, category_guard_version='P057',
+                           category_marketplace_id=taxonomy.marketplace_id, category_tree_id=taxonomy.tree_id,
+                           category_tree_version=taxonomy.version)
+            valid, note = _p057_category_snapshot_check(draft | checked)
+            if not valid:
+                raise RuntimeError('Вибрана категорія: ' + note)
+            draft.update(checked)
+            return cid, hierarchy[-1]
+        pending.extend((child, hierarchy) for child in children)
+    raise RuntimeError('Зазначеного ID немає в чинному дереві категорій eBay US.')
 
 _COND_ENUM={'1000':'NEW','3000':'USED_EXCELLENT','4000':'USED_VERY_GOOD','5000':'USED_GOOD','6000':'USED_ACCEPTABLE','7000':'FOR_PARTS_OR_NOT_WORKING'}
 
@@ -12294,7 +12518,10 @@ def _enrich_recommended_aspects(token, category_id, draft, aspects):
         elif low in ('item length','length') and dims: val=dims['length']
         elif low in ('item width','width') and dims: val=dims['width']
         elif low in ('item height','height') and dims: val=dims['height']
-        elif low=='brand': val=str(draft.get('seller_brand') or '').strip() or known.get('brand') or 'Unbranded'
+        elif low=='brand':
+            val = seller_brand or known.get('brand')
+            if not val and not draft.get('manual_owner_draft'):
+                val = 'Unbranded'
         elif low=='material': val=str(draft.get('confirmed_material') or '').strip() or known.get('material')
         else:
             for candidate in aliases.get(low,[low]):
@@ -12802,6 +13029,13 @@ def ebay_current_preflight():
         return page(label+' preflight','<h2>Draft is missing from current Render memory.</h2>'),400
     if draft.get('hold_preview'):
         return page(label+' HOLD', '<h2>' + html.escape(_p087_quality_block(draft)) + '</h2>'), 409
+    manual = draft.get('manual_owner_draft')
+    edit_link = '<p><a href="/picker/manual-listing">Виправити дані без ШІ</a></p>' if manual else ''
+    if manual and (missing := _manual_listing_gaps(draft)):
+        return page(label+' HOLD', '<h2>Доповніть чернетку</h2><p>' + html.escape(', '.join(missing)) + '</p>' + edit_link), 409
+    original = draft
+    if manual:
+        draft = dict(original)
     try:
         if _p060_ensure_title_object(draft):_save_active_lot_checkpoint()
         title=str(draft.get('title') or '').strip(); price=str(draft.get('price') or '').strip(); ship=str(draft.get('shipping_usd') or '').strip()
@@ -12815,17 +13049,37 @@ def ebay_current_preflight():
         try:
             cat_id,cat_name=_current_category(token,title,draft)
         except CategoryAmbiguityError:
-            if draft.pop('category_guard_version', None):
+            if not manual and draft.pop('category_guard_version', None):
                 _save_active_lot_checkpoint()
             raise
         cond_id,cond_enum=_current_condition(token,cat_id,draft)
         best_offer_supported=_current_best_offer_supported(token,cat_id)
-        base_aspects=_current_aspects(draft); enriched_aspects=_enrich_recommended_aspects(token,cat_id,draft,base_aspects); resolved_aspects, missing_required=_fill_required_aspects(token,cat_id,draft,enriched_aspects)
+        base_aspects=_current_aspects(draft)
+        enriched_aspects=_enrich_recommended_aspects(token,cat_id,draft,base_aspects)
+        if manual:
+            resolved_aspects = enriched_aspects
+        else:
+            resolved_aspects,_=_fill_required_aspects(token,cat_id,draft,enriched_aspects)
         resolved_aspects=_sanitize_country_aspects(draft,resolved_aspects)
         resolved_aspects=_sanitize_identity_aspects(draft,resolved_aspects)
         resolved_aspects=_sanitize_aspect_cardinality(token,cat_id,resolved_aspects)
         missing_required=_p092_missing_required(token,cat_id,resolved_aspects)
-        draft.update({'category_id':cat_id,'category_name':cat_name,'condition_id':cond_id,'condition_enum':cond_enum,'best_offer_supported':best_offer_supported,'resolved_aspects':resolved_aspects,'missing_required_aspects':missing_required}); LOT002_DRAFT_CACHE[session.get('picker_session_id')]=draft
+        draft.update({'category_id':cat_id,'category_name':cat_name,'condition_id':cond_id,'condition_enum':cond_enum,'best_offer_supported':best_offer_supported,'resolved_aspects':resolved_aspects,'missing_required_aspects':missing_required})
+        if manual:
+            draft['category_review'] = {'status': 'TAXONOMY_INCOMPLETE' if missing_required else 'TAXONOMY_CHECKED',
+                                        'id': cat_id, 'path': draft['category_path'], 'version': draft['category_tree_version'],
+                                        'missing_aspects': missing_required, 'resolved_aspects': resolved_aspects}
+            draft['compliance_review'] = _p083_compliance(draft)
+            with _p054_lot_lock('ebay-write:' + sku):
+                if LOT002_DRAFT_CACHE.get(picker_id) is not original:
+                    raise RuntimeError('Чернетка змінилася. Відкрийте чинну версію для перевірки.')
+                LOT002_DRAFT_CACHE[picker_id] = draft
+                if not _save_active_lot_checkpoint() or session.get('hold_save_error'):
+                    LOT002_DRAFT_CACHE[picker_id] = original
+                    _save_active_lot_checkpoint()
+                    raise RuntimeError('Перевірку категорії не вдалося зберегти в HOLD.')
+        else:
+            LOT002_DRAFT_CACHE[picker_id] = draft
         primary_type=str(draft.get('category_primary_type') or _draft_primary_type(draft,title) or '')
         category_ok, category_note=_category_semantic_match(primary_type,cat_name,str(draft.get('category_path') or ''))
         path_ok,path_note=_p057_category_snapshot_check(draft)
@@ -12871,23 +13125,28 @@ def ebay_current_preflight():
         if not category_ok: _blocks.append('category mismatch: '+category_note)
         if evidence_leak: _blocks.append('evidence-only photo is present in eBay photo order')
         if missing_required: _blocks.append('required eBay specifics missing: '+', '.join(missing_required))
+        if manual and draft['compliance_review']['status'] != 'CLEAR':
+            _blocks.append('Compliance ' + draft['compliance_review']['status'])
+            all_ok = False
         content_note=("<p style='padding:12px;border-left:4px solid #b00020;background:#fff1f1'><b>CONTENT BLOCK:</b> "+html.escape('; '.join(_blocks))+". No offer can be created.</p>") if _blocks else "<p style='color:#177a3f'><b>✓ Evidence/status/category guards passed.</b></p>"
         button=('<p><a href="/picker/editor">Відновити затверджені фото в редакторі — без AI</a></p>' if not snapshots_ok else '')
-        if all_ok:
+        if all_ok and _live_publish_enabled() and not manual:
             # P021: shipping was already calculated from seller-verified item measurements.
             # Keep an editable correction field, but do not force a second redundant checkbox.
             button=(f'<form action="/ebay/current-confirm-shipping" method="post" style="margin-bottom:14px">'
                     f'<label><b>Final shipping to USA, USD:</b><br><input type="number" name="confirmed_shipping" min="0.01" step="0.01" value="{html.escape(ship,quote=True)}" required style="font-size:18px;padding:9px;width:160px"></label>'
-                    f'<br><button type="submit" style="margin-top:10px;font-size:16px;padding:10px 14px">CHANGE SHIPPING & RECHECK PREFLIGHT</button></form>'
-                    f'<form action="/ebay/current-setup" method="post"><button type="submit" style="font-size:18px;padding:14px 18px;font-weight:bold">CREATE {label} UNPUBLISHED OFFER — DO NOT PUBLISH</button></form>')
-        if all_ok:button=_p068_publish_button()+button
+                    f'<br><button type="submit" style="margin-top:10px;font-size:16px;padding:10px 14px">CHANGE SHIPPING & RECHECK PREFLIGHT</button></form>')
+        if all_ok and _live_publish_enabled():
+            button = (_p068_publish_button() + button + '<form action="/ebay/current-setup" method="post">'
+                      f'<input type="hidden" name="hold_csrf" value="{_p058_csrf()}">'
+                      f'<button type="submit">Створити неопублікований Offer {label}</button></form>')
         if (len(offers)==1 and str(offers[0].get('status') or '').upper()=='UNPUBLISHED' and
             str(offers[0].get('sku') or '')==sku and category_ok and not quality_block):
             button+='<p><a href="/ebay/current-publish" style="font-weight:bold">Перевірити наявний неопублікований Offer — без повторного створення</a></p>'
             button+='<p><a href="/ebay/current-sync"><b>Переглянути оновлення наявного лота — без AI</b></a></p>'
-        return page(label+' preflight',f'<h2>{label} — eBay Preflight</h2><p><b>{"READY" if all_ok else "SAFETY STOP"}</b></p><p>SKU: <b>{sku}</b><br>Title: <b>{html.escape(title)}</b><br>Price: <b>${html.escape(price)} (reviewed)</b><br>Material(s): <b>{html.escape(str(draft.get('confirmed_material') or 'Unknown / omitted'))} (reviewed)</b><br>Primary type: <b>{html.escape(primary_type or '—')}</b><br>Category: <b>{html.escape(cat_id)} — {html.escape(cat_name)}</b><br>Category path: <b>{html.escape(str(draft.get('category_path') or 'UNVERIFIED'))}</b><br>Category semantic check: <b>{'PASS' if category_ok else 'BLOCK'}</b> — {html.escape(category_note)}<br>Condition: <b>{html.escape(str(draft.get('condition_display_label') or cond_enum or 'NOT APPLICABLE — OMITTED') if cond_id else 'NOT APPLICABLE — OMITTED')} / {html.escape(cond_id or '—')}</b><br>Handling time: <b>{html.escape(str(draft.get('handling_time_business_days') or 3))} business day(s)</b><br>Photos: <b>{len(items)} total / {len(order)} to eBay (maximum 24 eBay photos)</b><br>Main photo: <b>source photo {main}</b><br>Photo order: <b>{html.escape(order_text)}</b><br>Shipping: <b>${html.escape(ship)}</b><br>Best Offer: <b>{'ENABLED' if draft.get('best_offer_supported') else 'not supported by this eBay category'}</b><br>Physical items: <b>{html.escape(str(draft.get('physical_item_count') or 1))}</b><br>Sale mode: <b>{html.escape(str(draft.get('sale_mode') or 'ONE_LOT'))}</b><br>eBay quantity: <b>{html.escape(str(draft.get('ebay_quantity') or 1))}</b><br>Brand: <b>{html.escape(str(draft.get('seller_brand') or 'UNCONFIRMED — OMITTED'))}</b><br>Country: <b>{html.escape(str(draft.get('seller_confirmed_country') or 'UNCONFIRMED — OMITTED'))}</b></p>{_usage_summary_html(picker_id)}{sales_note}{content_note}{req_note}<p>Photo order is seller-authoritative: MAIN PHOTO first, then the remaining photos exactly in the order shown in the editor.</p>{button}')
+        return page(label+' preflight',f'<h2>{label} — eBay Preflight</h2><p><b>{"READY" if all_ok else "SAFETY STOP"}</b></p><p>SKU: <b>{sku}</b><br>Title: <b>{html.escape(title)}</b><br>Price: <b>${html.escape(price)} (reviewed)</b><br>Material(s): <b>{html.escape(str(draft.get('confirmed_material') or 'Unknown / omitted'))} (reviewed)</b><br>Primary type: <b>{html.escape(primary_type or '—')}</b><br>Category: <b>{html.escape(cat_id)} — {html.escape(cat_name)}</b><br>Category path: <b>{html.escape(str(draft.get('category_path') or 'UNVERIFIED'))}</b><br>Category semantic check: <b>{'PASS' if category_ok else 'BLOCK'}</b> — {html.escape(category_note)}<br>Condition: <b>{html.escape(str(draft.get('condition_display_label') or cond_enum or 'NOT APPLICABLE — OMITTED') if cond_id else 'NOT APPLICABLE — OMITTED')} / {html.escape(cond_id or '—')}</b><br>Handling time: <b>{html.escape(str(draft.get('handling_time_business_days') or 3))} business day(s)</b><br>Photos: <b>{len(items)} total / {len(order)} to eBay (maximum 24 eBay photos)</b><br>Main photo: <b>source photo {main}</b><br>Photo order: <b>{html.escape(order_text)}</b><br>Shipping: <b>${html.escape(ship)}</b><br>Best Offer: <b>{'ENABLED' if draft.get('best_offer_supported') else 'not supported by this eBay category'}</b><br>Physical items: <b>{html.escape(str(draft.get('physical_item_count') or 1))}</b><br>Sale mode: <b>{html.escape(str(draft.get('sale_mode') or 'ONE_LOT'))}</b><br>eBay quantity: <b>{html.escape(str(draft.get('ebay_quantity') or 1))}</b><br>Brand: <b>{html.escape(str(draft.get('seller_brand') or 'UNCONFIRMED — OMITTED'))}</b><br>Country: <b>{html.escape(str(draft.get('seller_confirmed_country') or 'UNCONFIRMED — OMITTED'))}</b></p>{_usage_summary_html(picker_id)}{sales_note}{content_note}{req_note}{edit_link}<p>Photo order is seller-authoritative: MAIN PHOTO first, then the remaining photos exactly in the order shown in the editor.</p>{button}')
     except Exception as exc:
-        return page(label+' preflight error',f'<h2>Safety stop</h2><pre>{html.escape(str(exc))}</pre><p><b>Nothing was published.</b></p><p><a href="/ebay/current-preflight">Retry Preflight — no paid AI</a></p><p><a href="/picker/review-final-draft">Return to final draft</a> &nbsp; <a href="/picker/items">Return to photos</a></p>'),409
+        return page(label+' preflight error',f'<h2>Safety stop</h2><pre>{html.escape(str(exc))}</pre><p><b>Nothing was published.</b></p>{edit_link}<p><a href="/ebay/current-preflight">Retry Preflight — no paid AI</a></p><p><a href="/picker/review-final-draft">Return to final draft</a> &nbsp; <a href="/picker/items">Return to photos</a></p>'),409
 
 
 
@@ -12896,6 +13155,8 @@ def ebay_current_confirm_shipping():
     draft=_current_draft(); label=_current_lot_label()
     if not draft:
         return page(label+' shipping','<h2>Draft is missing. Nothing was sent to eBay.</h2>'),400
+    if draft.get('manual_owner_draft'):
+        return redirect('/picker/manual-listing', code=303)
     raw=request.form.get('confirmed_shipping','').strip().replace(',','.')
     try:
         val=float(raw)
@@ -12913,7 +13174,13 @@ def ebay_current_confirm_shipping():
 
 @app.route('/ebay/current-setup',methods=['POST'])
 def ebay_current_setup():
+    if not _live_publish_enabled():
+        return page('Тестовий режим', '<h2>Створення Offer на eBay вимкнено</h2>'), 409
+    if not _p058_csrf_valid():
+        return 'Invalid HOLD form', 403
     draft=_current_draft(); label=_current_lot_label(); sku=_current_lot_sku()
+    if draft.get('manual_owner_draft') and _p083_compliance(draft)['status'] != 'CLEAR':
+        return _p083_review_page(draft)
     if (_p087_quality_block(draft) or _p088_sales_block(draft,len(session.get("photo_order") or []))): return page(label+' quality stop', '<h2>'+html.escape(_p087_quality_block(draft) or _p088_sales_block(draft,len(session.get("photo_order") or [])))+'</h2><a href="/picker/review-final-draft">Відкрити чернетку</a>'),409
     _primary_type=_draft_primary_type(draft or {}, str((draft or {}).get('title') or ''))
     _cat_ok,_cat_note=_category_semantic_match(_primary_type, str((draft or {}).get('category_name') or ''), str((draft or {}).get('category_path') or ''))
@@ -12964,10 +13231,12 @@ def ebay_current_setup():
             raise RuntimeError(f'Could not confirm clean SKU: HTTP {chk.status_code}: {chk.text[:2000]}')
         asp=draft.get('resolved_aspects') if isinstance(draft.get('resolved_aspects'),dict) else _current_aspects(draft)
         asp=_enrich_recommended_aspects(token,draft['category_id'],draft,asp)
-        asp,_=_fill_required_aspects(token,draft['category_id'],draft,asp)
+        if not draft.get('manual_owner_draft'):
+            asp,_=_fill_required_aspects(token,draft['category_id'],draft,asp)
         asp=_sanitize_country_aspects(draft,asp)
         asp=_sanitize_identity_aspects(draft,asp)
-        asp,_=_fill_required_aspects(token,draft['category_id'],draft,asp)
+        if not draft.get('manual_owner_draft'):
+            asp,_=_fill_required_aspects(token,draft['category_id'],draft,asp)
         # FINAL payload boundary: enrichment/required-aspect repair must never reintroduce
         # an inferred country or maker after the earlier safety pass.
         asp=_sanitize_country_aspects(draft,asp)
@@ -13690,6 +13959,8 @@ def _p058_open_record(rid):
     os.replace(temporary,path)
     _restore_active_lot_checkpoint()
     if session.get('picker_session_id')!=new_pid:raise RuntimeError('Не вдалося відновити лот; новий AI не запускався')
+    if (snapshot.get('draft') or {}).get('manual_owner_draft'):
+        return '/picker/review-final-draft'
     if data.get('offer_id'):
         # Recheck current facts/category first; never publish merely by opening HOLD.
         return '/ebay/current-preflight'
@@ -15029,6 +15300,7 @@ def mobile_home():
               if str(pid or '').startswith('mobile-') and getattr(g, 'owner_authenticated', False) else '')
     controls = ('<div class="mobile-actions"><a href="/picker/editor">Редактор фото</a>'
                 '<a href="/picker/items">Поточний лот</a>'
+                '<a href="/picker/manual-listing">Підготувати вручну</a>'
                 '<a href="/mobile/acceptance-check">Локальна перевірка фото</a>' + export + '</div>'
                 f'<form id="mobile-prepare" method="post" action="/mobile/prepare-stage">'
                 f'<input type="hidden" name="hold_csrf" value="{csrf}">'
@@ -15346,6 +15618,10 @@ def _mobile_save_batch(pid, items, converted, batch_id, digest):
                        IDENTIFICATION_CACHE, MARKET_CACHE, AUTO_FACT_CACHE, ITEM_STRUCTURE_CACHE,
                        MEASUREMENT_CACHE, RESEARCH_SPEC_CACHE, LOT002_DRAFT_CACHE)
         removed = [(cache, cache.pop(pid)) for cache in invalidated if pid in cache]
+        previous_draft = next((value for cache, value in removed if cache is LOT002_DRAFT_CACHE), {})
+        if previous_draft.get('manual_owner_draft'):
+            LOT002_DRAFT_CACHE[pid] = dict(previous_draft, seller_reviewed=False, price_confirmed=False,
+                                          shipping_confirmed=False)
         PHOTO_CACHE[pid] = updated
         session['photo_editor_approved'] = False
         for key in ('photo_role_review', 'photo_order', 'main_photo_index', 'main_photo_mode',

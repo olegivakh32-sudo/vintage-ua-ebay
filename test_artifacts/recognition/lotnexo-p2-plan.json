@@ -1,0 +1,52 @@
+{
+  "stage": "P2",
+  "status": "PREPARED_OFFLINE_ONLY",
+  "base_checkpoint": "6f7ede8",
+  "blind": {
+    "lots": [
+      "P2-01",
+      "P2-02"
+    ],
+    "photo_counts": {
+      "P2-01": 2,
+      "P2-02": 2
+    },
+    "sha256": "43d8b5e7dbb1073af7b3ab2c01ec55c9968f342733ebbe757ceb0a9434b7f436",
+    "comparison_zip_sha256": "7dc82b674b64e2a995f610c0830ce5a52b33f829547e1e749527404eec8c5426",
+    "task_sha256": "c44a59f401c39a2069e3388e8c0886fbe5df1c708757d238cdf3c2400ef1e29c"
+  },
+  "sealed_evaluator_sha256": "392d4dbab43046b3b25eae6ec00a4b1330c44cb51e0435b18c279ae5a097c7b2",
+  "reference_input_to_recognizer": false,
+  "guard": {
+    "approval_required": true,
+    "automatic_retry": false,
+    "publication_enabled": false,
+    "model": "gpt-6.1-terra",
+    "reasoning": "low",
+    "max_generation_requests": 4,
+    "photo": {
+      "base_input": 8000,
+      "max_output": 2000,
+      "web_calls": 0,
+      "reserve_usd": "0.018"
+    },
+    "research": {
+      "base_input": 10000,
+      "max_output": 5000,
+      "web_calls": 1,
+      "reserve_usd": "0.6095"
+    },
+    "max_usd": "1.2550",
+    "expected_usd": [
+      "0.0790",
+      "0.1490"
+    ]
+  },
+  "gate": {
+    "identities": 2,
+    "reopened_holds": 2,
+    "restored_originals": 4,
+    "commercial_min_correct": 45,
+    "commercial_min_sample": 50
+  }
+}
