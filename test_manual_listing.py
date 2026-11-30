@@ -17,6 +17,7 @@ import app as m
 class ManualListingTests(TestCase):
     def setUp(self):
         tmp = Path(self.enterContext(TemporaryDirectory()))
+        self.tmp = tmp
         self.enterContext(patch.object(m, 'ACTIVE_LOT_CHECKPOINT_DIR', str(tmp / 'active')))
         self.enterContext(patch.dict(m.os.environ, {'HOLD_QUEUE_DIR': str(tmp / 'hold'), 'ALLOW_PAID_AI': '0',
                                                   'ENABLE_LIVE_PUBLISH': '0'}))
@@ -91,6 +92,68 @@ class ManualListingTests(TestCase):
         self.assertEqual(self.save(price='', manual_category_id='', weight_kg='', seller_reviewed='').status_code, 303)
         self.assertEqual(self.save(post=old).status_code, 409)
         self.assertEqual(self.client.get('/ebay/current-preflight').status_code, 409)
+
+    def test_portable_backup_restores_manual_fields_and_requires_fresh_review(self):
+        self.assertEqual(self.save().status_code, 303)
+        draft = m.LOT002_DRAFT_CACHE[self.picker]
+        draft['category_guard_version'] = 'P057'
+        draft['category_review'] = {'status': 'TAXONOMY_CHECKED', 'id': '58277',
+                                    'path': 'Test Meters & Detectors > Multimeters'}
+        base = 'https://localhost'
+        owner = ('vintage', 'test-server-password')
+        recovery_code = 'owner-recovery-local-example'
+        with patch.dict(m.os.environ, {'VINTAGE_OPERATOR_PASSWORD': owner[1]}):
+            self.assertEqual(self.client.post('/ebay/hold-queue/add', base_url=base, auth=owner,
+                                              data={'hold_csrf': self.csrf}).status_code, 303)
+            with m.closing(m._p058_db()) as db:
+                record_id = db.execute('SELECT id FROM hold_lots WHERE picker_id=?', (self.picker,)).fetchone()['id']
+            with self.client.get('/picker/approved/1', base_url=base, auth=owner) as photo:
+                approved = photo.data
+                self.assertEqual(photo.status_code, 200)
+            with self.client.post(f'/hold/package/{record_id}', base_url=base, auth=owner,
+                                  data={'hold_csrf': self.csrf, 'hold_code': recovery_code}) as package:
+                self.assertEqual(package.status_code, 200)
+                self.assertIn('no-store', package.headers['Cache-Control'])
+                backup = package.data
+
+            for cache in (m.LOT002_DRAFT_CACHE, m.PHOTO_CACHE, m.APPROVED_PHOTO_CACHE, m.PHOTO_ROLE_CACHE):
+                cache.pop(self.picker, None)
+            with (patch.object(m, 'ACTIVE_LOT_CHECKPOINT_DIR', str(self.tmp / 'recovered-active')),
+                  patch.dict(m.os.environ, {'HOLD_QUEUE_DIR': str(self.tmp / 'recovered-hold'),
+                                           'VINTAGE_HOLD_BACKUP_KEY': 'different-server-signing-key'}),
+                  patch.dict(m.app.config, {'SECRET_KEY': 'different-session-key'})):
+                client = m.app.test_client()
+                client.get('/mobile', base_url=base, auth=owner)
+                with client.session_transaction(base_url=base) as session:
+                    csrf = session['hold_csrf']
+
+                def restore(code, verify=''):
+                    return client.post('/hold/package', base_url=base, auth=owner, data={
+                        'hold_csrf': csrf, 'hold_code': code, 'verify_only': verify,
+                        'package': (BytesIO(backup), 'owner-hold.zip'),
+                    })
+
+                self.assertEqual(restore('non-matching-code').status_code, 400)
+                self.assertEqual(restore(recovery_code, '1').json, {'verified': True})
+                self.assertIn('ZIP перевірено', restore(recovery_code, 'browser').get_data(as_text=True))
+                self.assertTrue(client.get('/hold/state', base_url=base, auth=owner).json['fresh'])
+                self.assertEqual(restore(recovery_code).status_code, 303)
+                self.assertEqual(restore(recovery_code).status_code, 409)
+                opened = client.post('/ebay/hold-queue/open', base_url=base, auth=owner,
+                                     data={'hold_csrf': csrf, 'record_id': record_id})
+                self.assertEqual(opened.location, '/picker/review-final-draft')
+                exported = client.get('/picker/hold-draft.json', base_url=base, auth=owner).json
+                self.assertEqual((exported['manual_category_id'], exported['price'], exported['shipping_usd']),
+                                 ('58277', '25.75', '12.99'))
+                self.assertEqual(exported['product_export']['attributes']['model']['value'], 'XY12')
+                self.assertEqual(exported['product_export']['measurements']['weight_kg']['actual'], 0.25)
+                self.assertEqual(exported['category_review']['status'], 'UNVERIFIED')
+                restored = m.LOT002_DRAFT_CACHE[self.picker]
+                self.assertFalse(any(restored[key] for key in ('seller_reviewed', 'price_confirmed', 'shipping_confirmed')))
+                self.assertNotIn('category_guard_version', restored)
+                with client.get('/picker/approved/1', base_url=base, auth=owner) as photo:
+                    self.assertEqual(photo.data, approved)
+                self.assertEqual(m._mobile_original_bytes(m.PHOTO_CACHE[self.picker][0]), self.original)
 
     def test_preflight_requires_valid_leaf_and_selectable_specifics(self):
         def reply(method, url, **kwargs):

@@ -115,7 +115,7 @@ from flask import (
 )
 from flask.sessions import SecureCookieSessionInterface
 
-APP_RELEASE = "P094 · Android 5"
+APP_RELEASE = "P094 · Персональне приймання"
 ACCEPTANCE_HOST = AUDIENCE
 _RENDER_OWNER_VERIFIER = load_verifier()
 app = Flask(__name__)
@@ -8377,6 +8377,9 @@ def review_final_draft():
     if draft.get('manual_owner_draft'):
         missing = _manual_listing_gaps(draft)
         review = draft['category_review']
+        category = review.get('path') or draft.get('manual_category_id') or '—'
+        if review.get('status') == 'UNVERIFIED':
+            category += ' · очікує перевірки'
         status = ('Потрібно заповнити: ' + ', '.join(missing) if missing else
                   'Заповнено. Можна перевірити категорію й обов’язкові характеристики eBay.')
         shipping = (draft.get('shipping_quote') or {}).get('recommended_usd')
@@ -8386,7 +8389,7 @@ def review_final_draft():
                  'style="height:auto;max-width:100%">') if (order and type(order[0]) is int
                                                            and session.get('photo_editor_approved')) else ''
         return page(label + ' — перегляд HOLD', '<h2>Оголошення збережено в HOLD</h2>' + edit_link +
-                    f'<p>{html.escape(status)}</p><p>Категорія: {html.escape(str(review.get("path") or "очікує перевірки"))}</p>' +
+                    f'<p>{html.escape(status)}</p><p>Категорія: {html.escape(category)}</p>' +
                     f'<p>Доставка для покупця: {html.escape(draft["shipping_usd"] or "—")} USD.</p>' + quote +
                     photo + f'<pre>{html.escape(draft["listing_text"])}</pre>' +
                     _product_evidence_html(draft['product_evidence'], show_unknown=True) +
@@ -14187,7 +14190,12 @@ def restore_hold_package():
                     or record['sku'] != f'LOT-{lot:03d}' or record['picker_id'] != pid
                     or record['snapshot']['current_lot_number'] != lot):
                 raise ValueError('Invalid held lot')
-            if request.form.get('verify_only') == '1':
+            verification = request.form.get('verify_only')
+            if verification == 'browser':
+                return page('Перевірка копії HOLD', '<h2>ZIP перевірено</h2>'
+                            '<p>Підпис і контрольні суми фотографій правильні.</p>'
+                            '<a href="/ebay/hold-queue">Повернутися до HOLD</a>')
+            if verification == '1':
                 return {'verified': True}
             original_snapshot = json.dumps(record['snapshot'], sort_keys=True)
             record['offer_id'] = ''
@@ -14197,6 +14205,12 @@ def restore_hold_package():
             if isinstance(draft, dict):
                 draft['seller_reviewed'] = False
                 draft.pop('seller_confirmation_receipt', None)
+                if draft.get('manual_owner_draft'):
+                    draft.update(price_confirmed=False, shipping_confirmed=False)
+                    draft.pop('category_guard_version', None)
+                    draft['category_review'] = (draft.get('category_review') or {}) | {
+                        'status': 'UNVERIFIED', 'reason': 'RESTORED_NEEDS_PREFLIGHT',
+                    }
             target = os.path.join(root, folder)
             with closing(_p058_db()) as db, db:
                 db.execute('BEGIN IMMEDIATE')
@@ -14332,7 +14346,10 @@ def ebay_hold_queue():
             elif archive:
                 actions=f'<form action="/ebay/hold-queue/archive" method="post">{hidden}<input type="hidden" name="restore" value="yes"><button>Повернути в HOLD</button></form>'
             else:
-                actions=f'<form action="/ebay/hold-queue/publish" method="post" onsubmit="this.querySelector(&quot;button&quot;).disabled=true;this.querySelector(&quot;button&quot;).textContent=&quot;Готую до фінального підтвердження…&quot;;this.setAttribute(&quot;aria-busy&quot;,&quot;true&quot;)">{hidden}<button>Підготувати оголошення на eBay</button></form><form action="/ebay/hold-queue/open" method="post">{hidden}<button>Відкрити / продовжити без нового AI</button></form><form action="/ebay/hold-queue/archive" method="post">{hidden}<button style="background:#667085">Прибрати в архів</button></form>'
+                actions=f'<form action="/ebay/hold-queue/open" method="post">{hidden}<button>Відкрити / продовжити без нового AI</button></form><form action="/ebay/hold-queue/archive" method="post">{hidden}<button style="background:#667085">Прибрати в архів</button></form>'
+                if _live_publish_enabled():
+                    publish=f'<form action="/ebay/hold-queue/publish" method="post" onsubmit="this.querySelector(&quot;button&quot;).disabled=true;this.querySelector(&quot;button&quot;).textContent=&quot;Готую до фінального підтвердження…&quot;;this.setAttribute(&quot;aria-busy&quot;,&quot;true&quot;)">{hidden}<button>Підготувати оголошення на eBay</button></form>'
+                    actions = publish + actions
                 if getattr(g, 'owner_authenticated', False) and str(row['picker_id']).startswith('mobile-'):
                     actions += (f'<details><summary>Зберегти лот із фото</summary>'
                                 f'<form method="post" action="/hold/package/{rid}">{hidden}'
@@ -14355,12 +14372,15 @@ def ebay_hold_queue():
                     '<label>ZIP-копія лота <input type="file" name="package" accept=".zip,application/zip" required></label>'
                     '<label>Код відновлення <input type="password" name="hold_code" minlength="12" maxlength="128" '
                     'autocomplete="current-password"></label>'
+                    '<button name="verify_only" value="browser">Перевірити ZIP</button> '
                     '<button>Відновити до HOLD</button></form></details>'
                     if getattr(g, 'owner_authenticated', False) else '')
+        publish_guidance = ('<p>«Підготувати оголошення на eBay» відкриє окремий етап фінального підтвердження.</p>'
+                            if _live_publish_enabled() else '<p>Режим приймання. Оголошення зберігаються в HOLD.</p>')
         body=f'''<h2>HOLD — {'архів' if archive else 'відкладені лоти'}</h2>
 <p><a href="/ebay/hold-queue">Активний HOLD</a> · <a href="/ebay/hold-queue?archive=1">Архів / опубліковані</a></p>
 <p><b>Записів: {total}.</b> Назва, фото й підготовлені дані зберігаються разом. Відкриття черги не запускає AI та не шукає всі товари на eBay.</p>
-<p>«Підготувати оголошення на eBay» перевірить лот, оновить застарілі дані та одразу опублікує його. Натискання означає згоду на публікацію за збереженою ціною й доставкою. Якщо є проблема — процес зупиниться з поясненням. Повторний AI не запускається.</p>
+{publish_guidance}
 <div style="display:flex;gap:8px;flex-wrap:wrap">{add}{clear}</div>{_p059_hold_next_button()}
 {''.join(cards) if cards else '<p>Черга порожня. Додавайте сюди нові лоти кнопкою HOLD або після створення неопублікованої пропозиції.</p>'}{pager}
 <hr><p><a href="/hold/export">Завантажити резервну копію HOLD</a></p>
