@@ -1,6 +1,7 @@
 """Conservative local scene clues for selecting and improving listing photographs."""
 from collections import deque
 from math import isfinite
+import re
 from statistics import median
 
 from PIL import Image, ImageFilter, ImageStat
@@ -11,9 +12,29 @@ EDIT_FIELDS = {
     's': ('color', .70, 1.35), 'h': ('sharpness', .70, 1.50),
 }
 VISUAL_VERSION = 2
-SCENE_TYPES = {'GENERAL_PRODUCT', 'FULL_SET', 'DETAIL', 'MARKINGS', 'DEFECT',
-               'SCALE', 'RULER', 'BARCODE', 'PACKAGE', 'OTHER', 'UNCERTAIN'}
+LEGACY_SCENE_TYPES = {'GENERAL_PRODUCT', 'FULL_SET', 'DETAIL', 'MARKINGS', 'DEFECT',
+                      'SCALE', 'RULER', 'BARCODE', 'PACKAGE', 'OTHER', 'UNCERTAIN'}
+SCENE_TYPES = LEGACY_SCENE_TYPES | {'FRONT_PRODUCT', 'REAR_PRODUCT'}
+PRODUCT_OVERVIEWS = {'GENERAL_PRODUCT', 'FULL_SET', 'FRONT_PRODUCT', 'REAR_PRODUCT'}
 EVIDENCE_SCENES = {'SCALE', 'RULER', 'PACKAGE', 'OTHER'}
+
+
+def named_product_view(filename):
+    """Use an explicit owner label when no model has described the view."""
+    words = set(re.findall(r'[^\W_]+', str(filename or '').casefold()))
+    front = bool(words & {'front', 'obverse', 'recto', 'лице', 'аверс'})
+    rear = bool(words & {'rear', 'back', 'reverse', 'verso', 'зворот', 'реверс'})
+    if front != rear:
+        return 'FRONT_PRODUCT' if front else 'REAR_PRODUCT'
+    return None
+
+
+def cover_rank(scene, quality):
+    if quality <= -6:
+        return -1, quality
+    priority = {'FULL_SET': 4, 'FRONT_PRODUCT': 3, 'GENERAL_PRODUCT': 2,
+                'REAR_PRODUCT': 0, 'DETAIL': 0, 'MARKINGS': 0, 'DEFECT': 0, 'BARCODE': 0}
+    return priority.get(scene, 1), quality
 
 
 def suggested_photo_role(kind, hint, sharpness, duplicate=False):
@@ -181,7 +202,8 @@ def research_photo_indices(representative, count, scenes, label_slots, *, limit=
     product_slots = [slot for slot in range(1, count + 1) if scenes.get(slot) not in EVIDENCE_SCENES]
     fallback = [slot for slot in representative if slot in product_slots]
     overview = [slot for slot in dict.fromkeys([*fallback, *product_slots])
-                if scenes.get(slot) in {'FULL_SET', 'GENERAL_PRODUCT'}]
+                if scenes.get(slot) in PRODUCT_OVERVIEWS - {'REAR_PRODUCT'}]
+    overview.sort(key=lambda slot: cover_rank(scenes[slot], 0), reverse=True)
     labels = [slot for slot in dict.fromkeys([*label_slots, *product_slots])
               if slot in product_slots and (slot in label_slots or scenes.get(slot) in {'MARKINGS', 'BARCODE'})]
     details = [slot for slot in product_slots if scenes.get(slot) in {'DETAIL', 'DEFECT'}]

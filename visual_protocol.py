@@ -4,7 +4,7 @@ from copy import deepcopy
 import json
 import re
 
-from photo_assessment import SCENE_TYPES
+from photo_assessment import LEGACY_SCENE_TYPES, SCENE_TYPES
 from product_evidence import VISUAL_FIELDS
 from sellable_scope import PART_ROLES
 
@@ -47,7 +47,7 @@ _OBSERVATION = _object(field=_enum(*sorted(VISUAL_FIELDS)), value=_STR, photos=_
                        basis=_STR, confidence=_INT, name={'type': ['string', 'null']})
 
 LEGACY_VISUAL_TEXT = {'format': {'type': 'json_schema', 'name': VISUAL_FORMAT_NAME, 'strict': True, 'schema': _object(
-    photos=_array(_object(photo=_INT, role=_enum(*PHOTO_ROLES), scene=_enum(*sorted(SCENE_TYPES)), confidence=_INT)),
+    photos=_array(_object(photo=_INT, role=_enum(*PHOTO_ROLES), scene=_enum(*sorted(LEGACY_SCENE_TYPES)), confidence=_INT)),
     observations=_array(_OBSERVATION),
     scope=_object(scope=_enum('ONE_PHYSICAL_ITEM', 'MULTIPLE_PHYSICAL_ITEMS', 'UNCERTAIN'),
                   physical_item_count=_INT, confidence=_INT, note=_STR,
@@ -65,9 +65,12 @@ LEGACY_VISUAL_TEXT = {'format': {'type': 'json_schema', 'name': VISUAL_FORMAT_NA
 
 VISUAL_PROMPT = """Extract visible seller-photo evidence for an eBay.com draft. Return compact JSON only.
 Keep every original photo number. Use EVIDENCE_ONLY for an external scale, ruler, tape, caliper or packing frame.
-Check the edges for cropped tools. A display alone is not a scale. A measuring tool being sold can be EBAY_PRODUCT.
+Use scene SCALE for an external weighing platform or its reading, and RULER for an external graduated length tool.
+Check the edges for cropped tools beside the item. A display alone is not a scale. A measuring tool being sold can be EBAY_PRODUCT.
 Use EBAY_EVIDENCE for useful details, marks, defects and barcodes, and NEEDS_REVIEW for uncertain roles.
 Use FULL_SET only when all offered parts are visible together.
+For a whole item use FRONT_PRODUCT when its identifying face is visible and REAR_PRODUCT when the viewer sees its back.
+If the visual evidence does not distinguish the sides, use GENERAL_PRODUCT. Do not guess based on photo order.
 Inventory each physical component once across views. Separate PRODUCT items from their PACKAGING, LABEL, COMPONENT and
 ACCESSORY. A separate spare is a PRODUCT. Use UNKNOWN for an ambiguous part, and UNCERTAIN with zero count if unclear.
 Give a concise English object type and up to five named distinguishing features. Keep each basis to one short sentence.
@@ -77,12 +80,14 @@ Transcribe up to six visible marks in order and in the original script. Use [?] 
 Keep conflicting readings in the short Ukrainian summary. Describe up to six symbols without attributing them.
 Use broad visually supported materials. Leave unsupported function, maker, model, age, origin, authenticity,
 completeness and hidden battery chemistry unknown. Never use a decorative mark as maker evidence. Default to Untested
-or Not applicable. Use literal scale digits in g or kg and readable signed ruler endpoints in cm only.
+or Not applicable. Record each readable scale or ruler reading independently. Use literal scale digits in g or kg and readable
+signed ruler endpoints in cm only. Leave unreadable axes out even when other measurements are present.
 Omit unknown observation rows. Do not estimate physical readings, research, price or assign a category."""
 
 VISUAL_TEXT = deepcopy(LEGACY_VISUAL_TEXT)
 _photo_properties = VISUAL_TEXT['format']['schema']['properties']
 _photo_properties['photos']['maxItems'] = 32
+_photo_properties['photos']['items']['properties']['scene'] = _enum(*sorted(SCENE_TYPES))
 _photo_properties['observations']['maxItems'] = 24
 _photo_properties['facts']['properties']['markings']['maxItems'] = 6
 _photo_properties['facts']['properties']['symbols']['maxItems'] = 6

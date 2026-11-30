@@ -516,7 +516,7 @@ class ProductEvidenceTests(unittest.TestCase):
                     patch.object(m, 'call_openai', side_effect=AssertionError('Unexpected paid call')),
                 ):
                     m.session.update(picker_session_id=picker, hold_csrf='fixture', current_lot_number=51)
-                    m.MEASUREMENT_CACHE[picker] = m._complete_first_pass_measurements(picker, photos, analysis)
+                    m.MEASUREMENT_CACHE[picker] = m._first_pass_measurements(picker, photos, analysis)
                     response = m.app.make_response(m.final_listing(automatic_revision=m._measurement_revision(picker)))
                     self.assertEqual(response.status_code, 303, re.findall(r'<h2>.*?</h2>', response.get_data(as_text=True)))
                     draft = m.LOT002_DRAFT_CACHE[picker]

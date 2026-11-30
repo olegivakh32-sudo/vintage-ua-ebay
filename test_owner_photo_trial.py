@@ -1,0 +1,149 @@
+from decimal import Decimal
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from PIL import Image, ImageDraw
+import requests
+
+from customs_evidence import tariff_candidates
+from owner_photo_trial import CAP, OwnerPhotoBudget, quote, verified_inputs
+from s1_acceptance import run_lots
+from terra_live_plan import API
+from test_blind_live_pilot import response
+from test_holdout10_acceptance import paid_reply
+from test_mobile import m
+from test_s1_acceptance import RESEARCH, VISUAL
+
+
+class OwnerPhotoTrialTests(TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.photo_names = [f'photos/{slot:02}.jpg' for slot in range(1, 7)]
+        self.originals = []
+        for i in range(6):
+            image = Image.new('RGB', (240, 180), '#e5d2b9')
+            draw = ImageDraw.Draw(image)
+            draw.rectangle((40 + i, 36, 196, 130 + i), fill='#503418')
+            buf = BytesIO()
+            image.save(buf, 'JPEG', quality=92)
+            self.originals.append(buf.getvalue())
+
+    def archive(self, name='phone', *, extra=False, corrupt=False):
+        path = self.root / f'{name}.zip'
+        manifest = {'lot': 'LOT 004', 'photos': self.photo_names, 'originals': [
+            {'photo': i, 'sha256': sha256(raw).hexdigest()} for i, raw in enumerate(self.originals, 1)]}
+        with ZipFile(path, 'w') as package:
+            package.writestr('lot.json', json.dumps(manifest))
+            for slot, (name, raw) in enumerate(zip(self.photo_names, self.originals), 1):
+                package.writestr(name, raw + b'change' if corrupt and slot == 1 else raw)
+            if extra:
+                package.writestr('reference.json', '{}')
+        return path
+
+    def test_phone_intake_keeps_order_and_rejects_tampered_or_labelled_input(self):
+        archive = self.archive()
+        destination = self.root / 'photos'
+        destination.mkdir()
+        seal, images = verified_inputs(archive, destination)
+        self.assertEqual(seal['lot'], 'LOT-004')
+        self.assertEqual([image.read_bytes() for image in images], self.originals)
+        self.assertEqual(seal['archive_sha256'], sha256(archive.read_bytes()).hexdigest())
+        with self.assertRaisesRegex(ValueError, 'Контрольна сума'):
+            verified_inputs(self.archive('tampered', corrupt=True))
+        with self.assertRaisesRegex(ValueError, 'порядок'):
+            verified_inputs(self.archive('labelled', extra=True))
+        self.assertEqual(quote()['paid_requests'], 0)
+        self.assertEqual(CAP, Decimal('0.9235'))
+
+    def test_tariff_leads_require_official_citations_and_never_clear_compliance(self):
+        us = 'https://hts.usitc.gov/?query=3926.90.99.50'
+        ua = 'https://cabinet.customs.gov.ua/textdoc/12345'
+        mirror = 'https://hts.usitc.gov.example.invalid/?query=3926.90.99.50'
+        documented = {'system': 'US_HTS', 'code': '3926.90.99.50', 'url': us, 'basis': 'The listed material and use match.'}
+        proposed = {'candidates': [documented, documented | {'system': 'UKTZED'},
+                      documented | {'url': mirror}, documented | {'system': 'UKTZED', 'url': ua}]}
+        review = tariff_candidates(proposed, {us, mirror})
+        self.assertEqual([(x['system'], x['code']) for x in review['candidates']], [('US_HTS', '3926909950')])
+        compliance = m._p083_compliance({'title': 'Draft item', 'hold_preview': True, 'customs_review': review})
+        self.assertEqual((compliance['status'], compliance['customs_code_status']), ('REVIEW', 'SOURCE_REVIEW'))
+        conflict = tariff_candidates({'candidates': [documented, documented | {'code': '3926 90 99 60'}]}, {us})
+        self.assertEqual(conflict['candidates'], [])
+        self.assertEqual(conflict['conflicts'], ['US_HTS'])
+
+    def test_six_frames_to_hold_with_reserved_requests_and_partial_measurements(self):
+        out = self.root / 'results'
+        destination = self.root / 'photos'
+        destination.mkdir()
+        seal, photos = verified_inputs(self.archive(), destination)
+        lot = seal['lot']
+        budget = OwnerPhotoBudget(out, 'a' * 40, seal, taxonomy_token='read-only-fixture')
+        kind = VISUAL['facts']['object_type']
+        scenes = ('REAR_PRODUCT', 'SCALE', 'RULER', 'FRONT_PRODUCT', 'DETAIL', 'MARKINGS')
+        roles = ('EBAY_PRODUCT', 'EBAY_PRODUCT', 'EBAY_PRODUCT', 'EBAY_PRODUCT', 'EBAY_EVIDENCE', 'EBAY_EVIDENCE')
+        replies = VISUAL | {
+            'photos': [dict(photo=i, role=role, scene=scene, confidence=98)
+                       for i, (role, scene) in enumerate(zip(roles, scenes), 1)],
+            'scope': VISUAL['scope'] | {'components': [
+                {'role': 'PRODUCT', 'label': kind, 'photos': [1, 4, 5, 6], 'quantity': 1}]},
+            'physical': {
+                'scale': dict(source_photo=2, raw_digits='126', unit='g', visible=True, confidence=98),
+                'dimension_readings': [dict(source_photo=3, axis='length', start_cm=1.2, end_cm=9.2,
+                                            confidence=97, edges_visible=True, scale_marks_visible=True)],
+            },
+        }
+        sends, reads = [], []
+
+        def transport(_session, method, url, **kwargs):
+            self.assertFalse(kwargs['allow_redirects'])
+            if method == 'GET':
+                self.assertTrue(url.startswith('https://api.ebay.com/commerce/taxonomy/v1/'))
+                self.assertEqual(kwargs['headers']['Authorization'], 'Bearer read-only-fixture')
+                reads.append(url.rsplit('/', 1)[-1])
+                if url.endswith('/get_default_category_tree_id'):
+                    return response({'categoryTreeId': '0', 'categoryTreeVersion': '134'})
+                if url.endswith('/get_category_suggestions'):
+                    return response({'categorySuggestions': [{'category': {'categoryId': '30097', 'categoryName': kind},
+                        'categoryTreeNodeLevel': 2, 'categoryTreeNodeAncestors': [
+                            {'categoryName': 'Collectibles', 'categoryTreeNodeLevel': 1}]}]})
+                self.assertTrue(url.endswith('/get_item_aspects_for_category'))
+                return response({'aspects': [{'localizedAspectName': 'Type', 'aspectConstraint': {'aspectRequired': True}}]})
+            self.assertEqual(method, 'POST')
+            request = kwargs['json']
+            if url == API + '/responses/input_tokens':
+                return response({'input_tokens': 4100 if request.get('tools') else 2600})
+            self.assertEqual(url, API + '/responses')
+            step = 'research' if request.get('tools') else 'photos'
+            ledger = json.loads(budget.path.read_bytes())
+            self.assertGreater(Decimal(ledger['unsettled_reserve_usd']), 0)
+            self.assertLessEqual(Decimal(ledger['metered_usd']) + Decimal(ledger['unsettled_reserve_usd']), CAP)
+            sends.append(step)
+            return (paid_reply(request, RESEARCH, 15000, 320, 1) if step == 'research' else
+                    paid_reply(request, replies, 2600, 280, 0))
+
+        with (patch.dict('sys.modules', {'app': m}), patch.object(m, 'OPENAI_API_KEY', 'offline-only'),
+              patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
+              patch.object(requests.Session, 'request', autospec=True, side_effect=transport)):
+            run_lots(budget, {lot: photos}, out)
+        card = json.loads((out / f'{lot}-card.json').read_bytes())
+        self.assertEqual(sends, ['photos', 'research'])
+        self.assertIn('get_item_aspects_for_category', reads)
+        self.assertEqual(card['stage_http'], {'visual': 200, 'research': 200, 'draft': 200})
+        self.assertEqual(card['main_photo'], 4)
+        self.assertEqual(card['ebay_photo_order'], [4, 1, 5, 6])
+        self.assertEqual(card['review_card']['original_photos_restored'], 6)
+        self.assertFalse(card['admitted'])
+        draft = card['draft']
+        self.assertEqual(draft['item_specifics']['Item Weight'], '0.126 kg')
+        self.assertEqual(draft['item_specifics']['Item Length'], '8 cm')
+        self.assertNotIn('Item Width', draft['item_specifics'])
+        self.assertEqual(draft['category_review']['status'], 'TAXONOMY_CHECKED')
+        self.assertIsNone(draft['market_valuation']['price'])
+        self.assertEqual(draft['shipping_status'], 'NEEDS_VERIFIED_MEASUREMENTS')
+        self.assertEqual(draft['compliance_review']['status'], 'REVIEW')
+        self.assertEqual(draft['compliance_review']['customs_code_status'], 'UNVERIFIED')

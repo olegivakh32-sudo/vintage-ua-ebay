@@ -63,6 +63,7 @@ from catalog_policy import (
     selectable_aspects,
 )
 from catalogue_labels import catalogue_claims, load_catalogue, read_label_texts
+from customs_evidence import tariff_candidates
 from recognition_research import (
     DETAILS_RESEARCH_PREFIX, QUERY_HYPOTHESES, UNCONFIRMED_SCOPE,
     check_documentary_details, details_request, hypothesis_seeds, numbered_evidence,
@@ -86,8 +87,8 @@ from manual_listing import (CONDITIONS, FACT_KEYS, TEST_STATES, TEXT_FIELDS,
 from mobile_photos import MEASUREMENT_HINT_VERSION, duplicate_photo_indices, image_sharpness, measurement_hint
 from owner_access import AUDIENCE, load_verifier, valid_pass
 from photo_assessment import (
-    EDIT_FIELDS, EVIDENCE_SCENES, SCENE_TYPES, VISUAL_VERSION,
-    composition_and_tone, edit_settings as normalize_photo_edits, mild_white_balance,
+    EDIT_FIELDS, EVIDENCE_SCENES, PRODUCT_OVERVIEWS, SCENE_TYPES, VISUAL_VERSION,
+    composition_and_tone, cover_rank, edit_settings as normalize_photo_edits, mild_white_balance, named_product_view,
     research_photo_indices, suggested_photo_role,
 )
 from product_codes import BARCODE_HINT_VERSION, catalogue_hints, read_retail_codes, research_identifier
@@ -870,15 +871,16 @@ def _preferred_main_photo(approved, candidates, roles, picker_id=None):
     items = PHOTO_CACHE.get(picker_id) or []
 
     def rank(index):
+        item = items[index - 1] if index <= len(items) else {}
         try:
             with Image.open(BytesIO(approved[index]['bytes'])) as image:
                 score = composition_and_tone(image, image_sharpness(image))['score']
         except (KeyError, OSError, ValueError):
-            visual = items[index - 1].get('photo_visual') or {} if index <= len(items) else {}
+            visual = item.get('photo_visual') or {}
             score = visual.get('score', -999)
-        scene_bonus = {'FULL_SET': 12, 'GENERAL_PRODUCT': 6, 'DETAIL': -5, 'DEFECT': -7,
-                       'MARKINGS': -7, 'BARCODE': -7}.get(scenes.get(index), 0)
-        return score + scene_bonus, -index
+        scene = scenes.get(index) or named_product_view((item.get('mediaFile') or {}).get('filename'))
+        priority, quality = cover_rank(scene, score)
+        return priority, quality, -index
 
     return max(product_views or candidates, key=rank)
 
@@ -1048,24 +1050,29 @@ def page(title, body):
       @media (max-width:620px) {{
         .shell {{ padding:12px 8px max(32px,env(safe-area-inset-bottom)); }}
         .content {{ padding:12px; border-radius:12px; overflow-wrap:anywhere; }}
-        body {{ font-size:17px; }}
-        .brand {{ font-size:20px; }}
-        .subtitle {{ font-size:14px; }}
+        body {{ font-size:19px; }}
+        .brand {{ font-size:23px; }}
+        .subtitle,.content small {{ font-size:1rem; }}
+        nav {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 10px; }}
         button,nav a,.mobile-actions a {{ min-height:48px; white-space:normal; }}
         nav a,.mobile-actions a {{ display:inline-flex; align-items:center; }}
         input[type=file],input:not([type=checkbox],[type=radio],[type=range],[type=hidden]),select {{ min-height:48px; }}
         input[type=file] {{ width:100%; }}
+        .mobile-actions {{ align-items:stretch; }}
+        .mobile-actions a {{ border:1px solid var(--line); border-radius:10px; padding:9px 12px; }}
         .profit-cards {{ grid-template-columns:1fr; gap:0; }}
         .photo-card {{ padding:10px; }}
         .editor-images {{ grid-template-columns:1fr; }}
+        .edit-controls input[type=range] {{ height:52px; }}
         .photo-card:focus-within {{ scroll-margin-bottom:70px; }}
         table {{ display:block; overflow-x:auto; }}
         .editor-tools {{ position:static; }}
         .editor-tools button {{ margin:4px 0; }}
-        .photo-grid {{ grid-template-columns:repeat(auto-fill,minmax(min(100%,138px),1fr)); }}
-        .photo-choice small {{ font-size:15px; }}
+        .photo-grid {{ grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr)); }}
+        .photo-choice small {{ font-size:1rem; }}
         .photo-choice {{ padding:8px; }}
       }}
+      @media (max-width:420px) {{ .edit-controls {{ grid-template-columns:1fr; }} }}
     </style>
 </head>
 <body>
@@ -3422,6 +3429,9 @@ def _save_hold_listing(picker_id, analysis, identification, market, measurements
                                  if 'SALE_SCOPE' in pending else _completed_sale_review(review))
     draft['category_review'] = (dict(status='UNVERIFIED', reason='IDENTITY_PENDING')
                                 if 'IDENTITY' in pending else _hold_category_review(draft, market))
+    if review['type'] and 'SALE_SCOPE' not in pending:
+        draft['customs_review'] = tariff_candidates(_research_machine_json(market, 'CUSTOMS_CANDIDATE_JSON'),
+                                                   _research_source_urls(identification, market) or set())
     draft['compliance_review'] = _p083_compliance(draft)
     if os.environ.get('VINTAGE_RESEARCH_ROUTE') == PAIRED_RESEARCH_ROUTE and shipping_status == 'NEEDS_LISTING_REVIEW':
         measured = [review['measurements'][field]['actual'] for field in _MEASUREMENT_FIELDS]
@@ -5034,7 +5044,7 @@ def picker_analyze():
                 if previous.get(i) == 'EVIDENCE_ONLY' or scene in EVIDENCE_SCENES:
                     parsed_roles[i] = 'EVIDENCE_ONLY'
                 elif hint in {'ruler', 'scale'}:
-                    parsed_roles[i] = ('NEEDS_REVIEW' if scene in {'GENERAL_PRODUCT', 'FULL_SET'}
+                    parsed_roles[i] = ('NEEDS_REVIEW' if scene in PRODUCT_OVERVIEWS
                                        else 'EVIDENCE_ONLY')
                 elif (hint == 'display' and parsed_roles[i] in EBAY_PHOTO_ROLES
                       and scene in {None, 'UNCERTAIN'}):
@@ -5049,8 +5059,10 @@ def picker_analyze():
                 # A previous explicit seller selection remains authoritative for duplicates.
                 if previous.get(i) not in EBAY_PHOTO_ROLES:
                     parsed_roles[i] = 'NEEDS_REVIEW'
-            _use_photo_roles(picker_id, items, parsed_roles)
             ANALYSIS_CACHE[picker_id] = analysis
+            if session.get('main_photo_mode') == 'auto' and not session.get('photo_editor_approved'):
+                session.pop('main_photo_index', None)
+            _use_photo_roles(picker_id, items, parsed_roles)
             AUTO_FACT_CACHE[picker_id] = _auto_facts_from_analysis(analysis)
             _scope_stage_a=_scope_from_analysis(analysis)
             if _scope_stage_a:
@@ -5519,7 +5531,11 @@ def _p026_combined_research_engine(label, analysis, items, used_indices, structu
                            'Then concise Ukrainian sections: status, what it is, markings/OCR, distinctive features, '
                            'checked candidates/mismatches, confirmed facts, unresolved facts, sources.')
     market_note = ('CATEGORY_CANDIDATE_JSON {"category_id":null,"path":null,"reason":""}\n'
-                   'Supply a category only when an eBay source supplies the full path. Do not repeat fields in prose.'
+                   'Supply a category only when an eBay source supplies the full path. Do not repeat fields in prose.\n'
+                   'If already supported by an inspected government tariff page in this same search budget, '
+                   'return CUSTOMS_CANDIDATE_JSON {"candidates":[{"system":"UKTZED|US_HTS","code":"","url":"","basis":""}]}. '
+                   'Use the actual tariff URL and the distinguishing item feature. Keep UKTZED and US_HTS separate. '
+                   'Omit speculative codes and do not spend a separate search on this field.'
                    if paired else 'Then concise Ukrainian sections: confirmed sold comps, active comps, closest '
                    'comparable + differences, price logic, recommended prices, evidence-safe eBay title, '
                    'category/type suggestion, safe item specifics, market confidence, sources.')
@@ -5624,16 +5640,16 @@ def _p0249_measurement_engine(picker_id, items, google_token, analysis_text="", 
     cached=MEASUREMENT_CACHE.get(picker_id)
     if _measurement_has_values(cached):
         return dict(cached)
-    first_pass = _complete_first_pass_measurements(picker_id, items, analysis_text)
-    if first_pass:
-        return first_pass
+    first_pass = _first_pass_measurements(picker_id, items, analysis_text)
     if os.environ.get('VINTAGE_RESEARCH_ROUTE') == PAIRED_RESEARCH_ROUTE:
-        return {}
+        return first_pass
+    if all(first_pass.get(field) for field in _MEASUREMENT_FIELDS):
+        return first_pass
     return estimate_item_size_weight_from_photos(picker_id, list(items), google_token, analysis_text=analysis_text, research_context=research_context)
 
 
-def _complete_first_pass_measurements(picker_id, items, analysis):
-    """Reuse complete direct readings whose photo roles and instruments agree."""
+def _first_pass_measurements(picker_id, items, analysis):
+    """Preserve independent readings whose photo roles and instruments agree."""
     data = _research_machine_json(analysis, 'PHYSICAL_READINGS_JSON')
     roles = PHOTO_ROLE_CACHE.get(picker_id) or {}
     scenes = _photo_model_scenes(picker_id, len(items), analysis)
@@ -5643,32 +5659,37 @@ def _complete_first_pass_measurements(picker_id, items, analysis):
                 and roles.get(photo) == 'EVIDENCE_ONLY' and scenes.get(photo) == scene)
 
     scale = data.get('scale')
-    if (not isinstance(scale, dict) or scale.get('visible') is not True
-            or not eligible(scale.get('source_photo'), 'SCALE')
-            or type(scale.get('confidence')) is not int or not 90 <= scale['confidence'] <= 100):
-        return None
-    digits, unit = scale.get('raw_digits'), scale.get('unit')
-    if not isinstance(digits, str) or not re.fullmatch(r'[0-9]{1,6}(?:[.,][0-9]{1,4})?', digits) or unit not in ('g', 'kg'):
-        return None
-    try:
-        weight = metric_value(digits, unit, weight=True)
-    except ValueError:
-        return None
-    if weight is None or not .001 <= weight <= 50:
-        return None
+    mass = {}
+    if (isinstance(scale, dict) and scale.get('visible') is True
+            and eligible(scale.get('source_photo'), 'SCALE')
+            and type(scale.get('confidence')) is int and 90 <= scale['confidence'] <= 100):
+        digits, unit = scale.get('raw_digits'), scale.get('unit')
+        if isinstance(digits, str) and re.fullmatch(r'[0-9]{1,6}(?:[.,][0-9]{1,4})?', digits) and unit in ('g', 'kg'):
+            try:
+                weight = metric_value(digits, unit, weight=True)
+            except ValueError:
+                weight = None
+            if weight is not None and .001 <= weight <= 50:
+                mass = dict(weight_kg=weight, weight_source='MEASURED_FROM_SCALE', mass_digits_text=digits, mass_unit_text=unit)
     readings = data.get('dimension_readings')
     direct = [row for row in readings[:12] if isinstance(row, dict)
               and eligible(row.get('source_photo'), 'RULER')
               and row.get('edges_visible') is True and row.get('scale_marks_visible') is True
               ] if isinstance(readings, list) else []
     axes, evidence, conflicts = _p053_ruler_axes({'dimension_readings': direct}, len(items))
-    if set(axes) != {'length_cm', 'width_cm', 'height_cm'} or conflicts:
-        return None
-    confidence = min(scale['confidence'], *(record['confidence'] for record in evidence.values()))
-    return dict(axes, weight_kg=weight, confidence=confidence, weight_source='MEASURED_FROM_SCALE',
-                dimensions_source='MEASURED_FROM_RULER', mass_digits_text=digits, mass_unit_text=unit,
-                ruler_axis_evidence=evidence, vision_evidence={'scale': scale, 'dimension_readings': direct},
-                measurement_note='Direct physical readings from the initial photo analysis.')
+    if not (axes or mass):
+        return {}
+    confidences = [record['confidence'] for record in evidence.values()]
+    if mass:
+        confidences.append(scale['confidence'])
+    result = dict(axes, **mass, confidence=min(confidences), ruler_axis_evidence=evidence,
+                  vision_evidence={'scale': scale if mass else None, 'dimension_readings': direct},
+                  measurement_note='Direct physical readings from the initial photo analysis.')
+    if axes:
+        result['dimensions_source'] = 'MEASURED_FROM_RULER'
+    if conflicts:
+        result['measurement_conflicts'] = conflicts
+    return result
 
 
 def _p0249_orchestrator_record(picker_id, identification, market, measurement, structure):
@@ -8413,6 +8434,10 @@ def review_final_draft():
                                  for row in draft['product_export']['ocr_corrections'])
         carrier_review = _draft_carrier_review(draft)
         carrier_notice = _carrier_review_html(carrier_review) if carrier_review else ''
+        customs_rows = (draft.get('customs_review') or {}).get('candidates', [])
+        customs_notice = ''.join(f'<p>{html.escape(row["system"])} {html.escape(row["code"])} потребує звірки. '
+                                 f'<a href="{html.escape(url, quote=True)}">Офіційне джерело</a></p>'
+                                 for row in customs_rows if (url := _p058_safe_url(row['url'])))
         pending_links = {'PHOTO_ANALYSIS': ('/mobile', 'Продовжити фотоаналіз'),
                          'PHOTO_EDITOR': ('/picker/editor', 'Перевірити фото'),
                          'SALE_SCOPE': ('/picker/review-item-scope', 'Підтвердити склад'),
@@ -8422,7 +8447,7 @@ def review_final_draft():
                              for key in draft.get('hold_pending', []) if key in pending_links)
         return page(label+' — SEO у HOLD', '<h2>SEO-чернетка збережена в HOLD</h2>'
                     '<p>Для публікації потрібні перевірка категорії, ціни та дані доставки.</p>'
-                    + edit_link + carrier_notice + (f'<p>{actions}</p>' if actions else '') +
+                    + edit_link + carrier_notice + customs_notice + (f'<p>{actions}</p>' if actions else '') +
                     f'<pre style="white-space:pre-wrap">{html.escape(text)}</pre>'
                     f'<p>{html.escape(corrections)}</p>{evidence}'
                     '<p><a href="/picker/hold-draft.json">Експорт доказів і SEO</a> · '
@@ -8457,7 +8482,7 @@ def export_hold_draft():
         return '', 404
     response = app.make_response({key: draft[key] for key in (
         'title', 'description', 'item_specifics', 'seo_keywords', 'category_review',
-        'market_valuation', 'shipping_status', 'shipping_review', 'compliance_review', 'hold_pending',
+        'market_valuation', 'shipping_status', 'shipping_review', 'customs_review', 'compliance_review', 'hold_pending',
         'observation_decisions', 'reference_decisions', 'manual_category_id', 'price', 'shipping_usd',
     ) if key in draft} | {'product_export': draft.get('product_export') or export_review(draft['product_evidence']),
                           'hold_preview': bool(draft.get('hold_preview'))})
@@ -13583,7 +13608,9 @@ def ebay_current_sync():
 def _p083_compliance(draft):
     """Conservative local policy screen for the current listing pipeline."""
     evidence = {'scope': 'LOCAL_SCREENING', 'revision': '2026-11-27.1',
-                'origin': 'UA', 'destination': 'US', 'customs_code_status': 'UNVERIFIED'}
+                'origin': 'UA', 'destination': 'US',
+                'customs_code_status': ('SOURCE_REVIEW' if (draft.get('customs_review') or {}).get('status') == 'SOURCE_REVIEW'
+                                        else 'UNVERIFIED')}
     fields = ('title', 'description', 'category_path', 'category_name', 'item_specifics',
               'condition_note', 'primary_type', 'confirmed_material')
     text = ' '.join(str(draft.get(key) or '') for key in fields)
@@ -15451,7 +15478,8 @@ def _mobile_photo_assessments(items):
         hint = hints[index]
         sharpness = item.get('photo_sharpness', 0)
         role = suggested_photo_role(visual['kind'], hint, sharpness, index in duplicates)
-        row = {'photo': index, 'hint': hint, **visual, 'role': role}
+        row = {'photo': index, 'hint': hint, **visual, 'role': role,
+               'cover_view': named_product_view((item.get('mediaFile') or {}).get('filename'))}
         if hint in ('ruler', 'scale'):
             row['note'] = {'ruler': 'Можлива лінійка', 'scale': 'Можливі ваги'}[hint]
         elif index in duplicates:
@@ -15509,7 +15537,7 @@ def mobile_acceptance_check():
         return page('Перевірка фото', '<h2>Спочатку завантажте фото</h2><a href="/mobile">До завантаження</a>'), 409
     rows = _mobile_photo_assessments(photos)
     candidates = [row for row in rows if row['role'] == 'EBAY_PRODUCT']
-    best = max(candidates, key=lambda row: row['score'], default=None)
+    best = max(candidates, key=lambda row: (*cover_rank(row['cover_view'],row['score']), -row['photo']), default=None)
     main = best['photo'] if best is not None else None
     codes = _mobile_catalogue_hints(photos)
     route = recognition_route(rows, codes)
