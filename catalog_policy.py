@@ -39,6 +39,17 @@ SEWING_ACCESSORY = r'(?:sewing (?:tools? )?(?:trays?|box(?:es)?|kits?)|(?:trays?
 ART_BRUSH_ACCESSORY = r'(?:paint(?:ing)? )?(?:brush washers?|brush rinse cups?)'
 LAB_FLASK = r'(?:laboratory|lab|erlenmeyer|volumetric|round bottom|distillation|reaction|filtering) flasks?'
 FLASK = r'(?:[a-z0-9]+ ){0,3}(?:flasks?|canteens?)'
+CONTEXTUAL_LEAVES = (
+    (r'(?:(?:digital|analog|analogue|handheld|bench) ){0,2}(?:multimeters?|multi meters?|volt ohm meters?)',
+     r'(?:test equipment )?(?:multimeters?|multi meters?|volt ohm meters?)',
+     r'test meters and detectors|test measurement and inspection|electrical test equipment'),
+    (r'(?:(?:digital|analog|analogue|handheld|bench) ){0,2}oscilloscopes?',
+     r'(?:test equipment )?oscilloscopes?',
+     r'test meters and detectors|test measurement and inspection|signal sources and conditioning'),
+    (r'(?:(?:desktop|desk|office|manual|electric|handheld|heavy duty) ){0,2}(?:staplers?|stapling machines?)',
+     r'staplers?|staplers and staples|stapling machines?',
+     r'office supplies|office equipment|desktop organizers and accessories'),
+)
 PURPOSE_BRANCHES = (
     (DEVELOPMENT_BOARD,
      r'electronic components and semiconductors|semiconductors and actives|electrical equipment and supplies'),
@@ -92,13 +103,14 @@ def category_purpose_supported(primary, segments):
     """Validate the known item's intended use against the ancestor context."""
     words = _purpose_words(primary)
     ancestors = [_purpose_words(segment) for segment in segments]
-    for objects, branches in PURPOSE_BRANCHES:
+    contextual_purposes = ((objects, branches) for objects, _, branches in CONTEXTUAL_LEAVES)
+    for objects, branches in (*PURPOSE_BRANCHES, *contextual_purposes):
         if re.fullmatch(objects, words):
             return any(re.fullmatch(branches, ancestor) for ancestor in ancestors)
     return True
 
 
-def compatible_category_leaf(primary, leaf):
+def compatible_category_leaf(primary, leaf, *, ancestors=()):
     names = (
         (DEVELOPMENT_BOARD, r'development kits and boards|development boards'),
         (GAME_CONSOLE, r'video game consoles|game consoles'),
@@ -121,8 +133,11 @@ def compatible_category_leaf(primary, leaf):
         (r'(?:wireless |computer )?mouse', r'mice (?:and )?trackballs|mice trackballs (?:and )?touchpads'),
         (r'usb(?: c)? (?:(?:charging|data) )?cables?', r'(?:usb )?cables (?:and )?adapters'),
     )
-    return any(re.fullmatch(types, _purpose_words(primary)) and re.fullmatch(aliases, _purpose_words(leaf))
-               for types, aliases in names)
+    primary, leaf = _purpose_words(primary), _purpose_words(leaf)
+    return any(re.fullmatch(types, primary) and re.fullmatch(aliases, leaf) for types, aliases in names) or any(
+        re.fullmatch(types, primary) and re.fullmatch(aliases, leaf)
+        and any(re.fullmatch(branches, _purpose_words(parent)) for parent in ancestors)
+        for types, aliases, branches in CONTEXTUAL_LEAVES)
 
 
 class CategoryAmbiguityError(RuntimeError):

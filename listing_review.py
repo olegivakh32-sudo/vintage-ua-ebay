@@ -183,7 +183,9 @@ def _identifier_corrections(evidence):
 
 def _structured_attributes(evidence, kind, identity, model_marking):
     values = {field: evidence_value(evidence, field, DIRECT | DOCUMENTED)
-              for field in ('brand', 'model', 'country', 'purpose', 'commercial_name')}
+              for field in ('country', 'purpose', 'commercial_name')}
+    for field in ('brand', 'model'):
+        values[field] = evidence_value(evidence, field, DIRECT) or evidence_value(evidence, field, DIRECT | DOCUMENTED)
     values['period'] = evidence_value(evidence, 'period', DOCUMENTED | {'SELLER_VERIFIED'})
     values['material'] = display_material(evidence)
     attributes = {}
@@ -198,7 +200,8 @@ def _structured_attributes(evidence, kind, identity, model_marking):
         attributes['type'] = {'value': kind, 'evidence': [deepcopy(identity)]}
     elif kind:
         attributes['type'] = {'value': kind, 'evidence': deepcopy([
-            row for row in evidence.get('type', []) if row['status'] in DIRECT
+            row for row in evidence.get('type', []) if row['status'] in DIRECT or (
+                row['status'] in DOCUMENTED and normalized_claim(concise_type(row['value'])) == normalized_claim(kind))
         ])}
     if model_marking:
         attributes['model_marking'] = deepcopy(model_marking)
@@ -319,7 +322,7 @@ def hold_seo_preview(review):
     title_material = material or reference_material
     feature = _observed_title_feature(evidence)
     if title_material and normalized_claim(title_material) not in normalized_claim(title):
-        if title == kind and len(f'{title_material} {title}') <= 80:
+        if title == kind and not (exact_material and len(title_material.split()) > 3) and len(f'{title_material} {title}') <= 80:
             title = f'{title_material.title() if title_material.islower() else title_material} {title}'
         elif len(f'{title} {title_material}') <= 80:
             title += f' {title_material}'
@@ -344,6 +347,8 @@ def hold_seo_preview(review):
         if value:
             specifics[label] = value
     details = [f'Item shown in the photos: {kind}.']
+    if brand and evidence_value(evidence, 'brand', DIRECT):
+        details.append(f'Brand: {brand}.')
     if model_marking or (model and evidence_value(evidence, 'model', DIRECT)):
         details.append(f'Visible model marking: {model}.')
     for field, label in (('brand', 'maker'), ('model', 'model'), ('country', 'country of manufacture')):
@@ -359,9 +364,18 @@ def hold_seo_preview(review):
     if period:
         details.append(f'Recorded period: {period}.')
     for field, label in zip(PHYSICAL_FIELDS, ('Item Weight', 'Item Length', 'Item Width', 'Item Height')):
-        measurement = review.get('measurements', {}).get(field, {}).get('actual')
-        if type(measurement) in (int, float):
-            specifics[label] = f"{measurement:g} {'kg' if field == 'weight_kg' else 'cm'}"
+        measurement = review.get('measurements', {}).get(field, {})
+        actual = measurement.get('actual')
+        unit = 'kg' if field == 'weight_kg' else 'cm'
+        if type(actual) in (int, float):
+            specifics[label] = f'{actual:g} {unit}'
+        else:
+            documented = evidence_value(evidence, field, DOCUMENTED)
+            if type(documented) in (int, float):
+                details.append(f'Documented {label.lower()}: {documented:g} {unit}.')
+    dimensions = {row['value'] for row in review.get('documentary_dimensions', [])}
+    if len(dimensions) == 1:
+        details.append(f"Catalogue dimensions (reference): {next(iter(dimensions)).rstrip('.')}.")
     if features:
         details.extend(value.rstrip('.!?') + '.' for value in features[:3])
     defects = [row['value'] for row in evidence.get('defect', []) if row['status'] == 'PHOTO_OBSERVATION']

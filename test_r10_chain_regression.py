@@ -129,6 +129,15 @@ class R10ChainRegressionTests(unittest.TestCase):
             ('volumetric flask', 'Lab Flasks', 'Business & Industrial > Lab Glassware > Lab Flasks', True),
             ('volumetric flask', 'Flasks', 'Home & Garden > Barware > Flasks', False),
             ('buckle', 'Belt Buckles', 'Clothing, Shoes & Accessories > Belt Buckles', False),
+            ('handheld volt-ohm meter', 'Multimeters',
+             'Business & Industrial > Test, Measurement & Inspection > Test Meters & Detectors > Multimeters', True),
+            ('handheld volt-ohm meter', 'Multimeters', 'Collectibles > Multimeters', False),
+            ('handheld volt-ohm meter case', 'Multimeters',
+             'Business & Industrial > Test & Measurement Inspection > Multimeters', False),
+            ('bench oscilloscope', 'Oscilloscopes',
+             'Business & Industrial > Test, Measurement & Inspection > Oscilloscopes', True),
+            ('desk stapler', 'Staplers & Staples', 'Business & Industrial > Office Supplies > Staplers & Staples', True),
+            ('staples', 'Staplers', 'Business & Industrial > Office Supplies > Staplers', False),
         ]
         for item, leaf, path, accepted in scenarios:
             with self.subTest(item=item, path=path):

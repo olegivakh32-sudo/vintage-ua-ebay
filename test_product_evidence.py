@@ -10,7 +10,8 @@ from PIL import Image
 
 from catalogue_labels import Catalogue
 from ebay_sandbox_probe import SANDBOX, probe
-from product_evidence import assess_photo_observations, build_product_evidence, draft_from_evidence, specific_violations
+from product_evidence import (assess_photo_observations, build_product_evidence, draft_from_evidence,
+                              recover_subject_type, specific_violations)
 from test_mobile import m
 from visual_protocol import normalize_visual_analysis
 from workspace_ebay import TOKEN_API
@@ -22,6 +23,34 @@ def observed(field, value, photo=1):
 
 
 class ProductEvidenceTests(unittest.TestCase):
+    def test_generic_type_requires_subject_features_and_agreeing_research(self):
+        kind = 'Folding Bar Clamp'
+        features = [observed('feature', 'Two opposing gripping jaws') | {'name': 'Jaws'},
+                    observed('feature', 'Threaded adjustment screw') | {'name': 'Screw'}]
+        scope = {'scope': 'ONE_PHYSICAL_ITEM', 'physical_item_count': 1, 'confidence': 98,
+                 'components': [{'label': 'Bar Clamp', 'role': 'PRODUCT', 'quantity': 1, 'photos': [1]}]}
+        facts, _ = assess_photo_observations(features, 2, summary_type=kind)
+        verdict = recover_subject_type(facts, [], kind, scope, 2, {1})
+        self.assertEqual((verdict['value'], verdict['status'], verdict['photos']), (kind, 'PHOTO_OBSERVATION', [1]))
+        self.assertIsNone(recover_subject_type(facts, [], 'Clamp case', scope, 2, {1}))
+        self.assertIsNone(recover_subject_type(facts, [], kind, scope, 2, {2}))
+        self.assertIsNone(recover_subject_type(facts, [{'field': 'type', 'status': 'CONTESTED'}], kind, scope, 2, {1}))
+        one_feature = facts | {'feature': facts['feature'][:1]}
+        self.assertIsNone(recover_subject_type(one_feature, [], kind, scope, 2, {1}))
+        multi = scope | {'components': scope['components'] * 2}
+        self.assertIsNone(recover_subject_type(facts, [], kind, multi, 2, {1}))
+
+    def test_readable_model_code_is_typed_only_on_a_shared_photo(self):
+        model = observed('model', 'RX708', 2)
+        mark = observed('marking', 'RX708', 2) | {'marking_kind': 'model'}
+        facts, _ = assess_photo_observations([model, mark], 2)
+        self.assertEqual(facts['marking'][0]['marking_kind'], 'MODEL_NUMBER')
+        for observations in ([model, mark | {'photos': [1]}],
+                             [model, mark | {'marking_kind': 'SERIAL'}],
+                             [model, mark, observed('model', 'RX709', 2)]):
+            facts, _ = assess_photo_observations(observations, 2)
+            self.assertNotEqual(facts['marking'][0]['marking_kind'], 'MODEL_NUMBER')
+
     def test_unresolved_identity_gets_one_independent_search_and_reaches_sqlite_hold(self):
         from test_s1_acceptance import RESEARCH, VISUAL
 

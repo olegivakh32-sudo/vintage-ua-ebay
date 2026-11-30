@@ -175,7 +175,11 @@ class DiagnosticThreeTests(unittest.TestCase):
             if request.get('tools'):
                 status = 'UNKNOWN' if 'research' not in calls else 'IDENTIFIED'
                 calls.append('research')
-                text = RESEARCH.replace('{"type":', '{"identity_status":"' + status + '","type":', 1)
+                if status == 'UNKNOWN':
+                    text = RESEARCH.replace(json.dumps(kind), '"UNKNOWN"', 1)
+                else:
+                    text = RESEARCH
+                text = text.replace('{"type":', '{"identity_status":"' + status + '","type":', 1)
                 return paid_reply(request, text, 1500, 200, 1)
             calls.append('photos')
             slots = list(range(1, count + 1))

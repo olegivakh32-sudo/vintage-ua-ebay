@@ -9,8 +9,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from identity_evidence import ALTERNATE_OUTPUT_TOKENS, ALTERNATE_RESEARCH_PREFIX
+from identity_evidence import ALTERNATE_OUTPUT_TOKENS, ALTERNATE_RESEARCH_PREFIX, normalized_claim
 from multiview_acceptance import blind_inputs
+from product_evidence import photo_type
 from recognition_research import numbered_evidence
 from s1_acceptance import StopRun, run_lots
 from terra_live_plan import STEPS, TERRA, Live6Budget, billable_input, cost
@@ -105,7 +106,12 @@ def escalation_needed(first_identity, evidence):
     conflicts = any(row.get('status') == 'CONTESTED' for field in ('type', 'model', 'brand')
                     for row in evidence.get(field, []))
     status = str(first_identity.get('identity_status') or '').upper()
-    return conflicts or status in {'', 'UNKNOWN', 'PARTIAL', 'PROBABLE', 'UNRESOLVED', 'AMBIGUOUS', 'CONFLICT'}
+    if conflicts or status in {'AMBIGUOUS', 'CONFLICT'}:
+        return True
+    if status not in {'', 'UNKNOWN', 'PARTIAL', 'PROBABLE', 'UNRESOLVED'}:
+        return False
+    observed = photo_type(evidence)
+    return not observed or normalized_claim(observed) != normalized_claim(str(first_identity.get('type') or ''))
 
 
 def run_diagnostic(budget, lots, output, application, *, offline_transport):

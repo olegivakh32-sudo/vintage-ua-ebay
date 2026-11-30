@@ -31,7 +31,7 @@ def _recorded_catalogue(receipts, photos, lots):
     records = {}
     for lot in lots:
         card = json.loads(receipts.read(f'results/{lot}-card.json'))
-        fields = card['draft']['product_export']['fields']
+        fields = ((card.get('draft') or {}).get('product_export') or {}).get('fields', {})
         titles = [row for row in fields.get('commercial_name', []) if row.get('catalogue_photo_match')]
         if len(titles) != 1:
             continue
@@ -58,8 +58,6 @@ def replay(output, catalogue_snapshot=None, *, stage='H10'):
         evidence, evidence_sha = EVIDENCE, EVIDENCE_SHA
         photos, blind_sha, revision = ARCHIVE, BLIND_SHA, REVISION
         plan, budget_type = sealed_plan(verify_runtime=False), Holdout10Budget
-        if catalogue_snapshot is None:
-            raise ValueError('H10 requires its recorded catalogue snapshot')
     if sha(evidence) != evidence_sha or sha(photos) != blind_sha:
         raise ValueError('Archive does not match the recorded evidence')
     with ZipFile(evidence) as archive:

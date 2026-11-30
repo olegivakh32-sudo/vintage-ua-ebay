@@ -91,7 +91,7 @@ from photo_assessment import (
 from product_codes import BARCODE_HINT_VERSION, catalogue_hints, read_retail_codes, research_identifier
 from product_evidence import (
     assess_photo_observations, build_product_evidence, draft_from_evidence, no_visible_defect,
-    photo_type, recognition_route, specific_violations,
+    photo_type, recognition_route, recover_subject_type, specific_violations,
 )
 from sellable_scope import resolve_scope
 
@@ -3302,6 +3302,12 @@ def _product_evidence_for_review(analysis, identification, market, items, seller
         references.extend(checked)
     references.extend(catalogue_claims(_picker_catalogue_matches(analysis, items)))
     references.extend(catalogue_references)
+    roles = _photo_roles_from_analysis(analysis, len(items)) or {}
+    hint = _research_machine_json(identification, 'IDENTITY_JSON').get('type')
+    recovered = recover_subject_type(assessed[0], references, hint, _research_machine_json(analysis, 'SCOPE_JSON'),
+                                     len(items), {slot for slot, role in roles.items() if role == 'EBAY_PRODUCT'})
+    if recovered:
+        assessed[0]['type'].append(recovered)
     physical = _p062_measurement_public_meta(measurements)
     evidence = build_product_evidence(observed, references, seller, physical, len(items), assessed=assessed)
     if registry_path := os.environ.get('VINTAGE_PRIMARY_DOCUMENTS_FILE'):
@@ -5592,9 +5598,9 @@ Use the same source pages already inspected for market/identification whenever p
         identification = '\n'.join(f'{key} ' + json.dumps(_research_machine_json(identification, key),
                                                            ensure_ascii=False) for key in identity_blocks)
         market = 'PRICE_JSON {"normal":null}\nWEB_TOOL_SOURCES_JSON ' + json.dumps(metadata, ensure_ascii=False)
-    elif route == PAIRED_RESEARCH_ROUTE and os.environ.get('VINTAGE_RESEARCH_DETAILS') == '1':
+    if route == PAIRED_RESEARCH_ROUTE and os.environ.get('VINTAGE_RESEARCH_DETAILS') == '1':
         market = _p026_research_details(analysis, items, identification, market, image_frames, structure, usage_picker_id)
-    elif route != PAIRED_RESEARCH_ROUTE and os.environ.get('VINTAGE_RESEARCH_ALTERNATE') == '1':
+    elif not sale_pending and route != PAIRED_RESEARCH_ROUTE and os.environ.get('VINTAGE_RESEARCH_ALTERNATE') == '1':
         market = _p026_alternate_research(analysis, items, identification, market, context, image_inputs, usage_picker_id)
     return identification, market
 
@@ -11728,7 +11734,7 @@ def _category_semantic_match(primary_type, category_name, path_text=""):
         return True, 'Fishing reels within the Fishing hierarchy'
     if len(primary_words) >= 2 and primary_words == leaf_words:
         return True, 'Full object type matches the category leaf'
-    if compatible_category_leaf(primary, leaf):
+    if compatible_category_leaf(primary, leaf, ancestors=segments[:-1]):
         return True, 'Compatible product type and category hierarchy'
     return False, 'Category leaf has a different purpose or object type'
 

@@ -1,8 +1,10 @@
 """Structured evidence kept with a draft, independent of listing prose."""
 import re
 
+from catalog_policy import object_words
 from identity_evidence import normalized_claim
 from measurement_units import metric_value
+from sellable_scope import AMBIGUOUS, scope_components
 
 
 FIELDS = ('type', 'brand', 'model', 'material', 'country', 'period', 'condition', 'defect', 'completeness',
@@ -28,6 +30,7 @@ NO_VISIBLE_DEFECT = re.compile(
 )
 TYPE_TAIL = re.compile(r'\s+(?:with|featuring|equipped with|having|for)\s+|[;\n]', re.I)
 AMBIGUOUS_TYPE = re.compile(r'\b(?:or|possibly|probable|likely|assorted|unknown|uncertain)\b', re.I)
+MODEL_CODE = re.compile(r'[A-Z0-9]+(?:[-./ ][A-Z0-9]+)*', re.I)
 
 
 def concise_type(value):
@@ -113,8 +116,8 @@ def assess_photo_observations(observations, photo_count, *, summary_type=''):
         entry = dict(value=value, status=status, photos=photos, basis=basis)
         if name:
             entry['name'] = name
-        if field == 'marking' and row.get('marking_kind') == 'MODEL_NUMBER':
-            entry['marking_kind'] = 'MODEL_NUMBER'
+        if field == 'marking' and (mark_kind := text_value(row.get('marking_kind'), 40)):
+            entry['marking_kind'] = mark_kind.upper().replace(' ', '_')
         rows = facts.setdefault(field, [])
         if entry in rows:
             reasons.append('DUPLICATE')
@@ -124,7 +127,69 @@ def assess_photo_observations(observations, photo_count, *, summary_type=''):
     if 'type' not in facts and (candidate := text_value(summary_type)):
         facts['type'] = [dict(value=candidate, status='HYPOTHESIS', photos=[],
                               basis='Тип зі зведення ШІ без окремого спостереження')]
+    _type_visible_model_markings(facts)
     return facts, decisions
+
+
+def _type_visible_model_markings(facts):
+    models = [row for row in facts.get('model', []) if row['status'] == 'PHOTO_OBSERVATION']
+    codes = {normalized_claim(row['value']) for row in models}
+    if len(codes) != 1:
+        return
+    code = next(iter(codes))
+    if (len(code) > 40 or not MODEL_CODE.fullmatch(code)
+            or not any(char.isdigit() for char in code) or not any(char.isalpha() for char in code)):
+        return
+    model_photos = {photo for row in models for photo in row['photos']}
+    markings = facts.get('marking', [])
+    for index, marking in enumerate(markings[:]):
+        if (marking['status'] != 'PHOTO_OBSERVATION' or normalized_claim(marking['value']) != code
+                or marking.get('marking_kind', '') not in {'', 'UNKNOWN', 'INSCRIPTION', 'MODEL'}):
+            continue
+        shared = sorted(model_photos.intersection(marking['photos']))
+        if shared:
+            typed = marking | {'marking_kind': 'MODEL_NUMBER', 'photos': shared}
+            if shared == marking['photos']:
+                markings[index] = typed
+            elif typed not in markings:
+                markings.append(typed)
+
+
+def recover_subject_type(facts, references, identity, scope, photo_count, product_slots):
+    """Recover a generic photographed type from separate evidence, independent of sale scope."""
+    types = facts.get('type', [])
+    if len(types) != 1 or types[0]['status'] != 'HYPOTHESIS':
+        return None
+    summary = concise_type(types[0]['value'])
+    key = normalized_claim(summary)
+    if (not summary or AMBIGUOUS.search(summary) or not isinstance(identity, str)
+            or normalized_claim(identity) != key
+            or any(row['field'] == 'type' and (row['status'] == 'CONTESTED' or row.get('contradictions')
+                   or normalized_claim(row['value']) != key) for row in references)):
+        return None
+    parts = scope_components(scope.get('components'), photo_count)
+    confidence = scope.get('confidence')
+    if (scope.get('scope') != 'ONE_PHYSICAL_ITEM' or scope.get('physical_item_count') != 1
+            or type(confidence) is not int or not 95 <= confidence <= 100
+            or not parts or len(parts) != 1 or parts[0]['role'] != 'PRODUCT' or parts[0]['quantity'] != 1):
+        return None
+    label = parts[0]['label']
+    words, subject = object_words(label), object_words(summary)
+    if (not words or not subject or AMBIGUOUS.search(label) or subject[-len(words):] != words
+            or words[-1] in {'product', 'object', 'item', 'piece', 'unit', 'device'}):
+        return None
+    slots = []
+    for slot in sorted(set(parts[0]['photos']) & set(product_slots)):
+        features = [row for row in facts.get('feature', []) if row['status'] == 'PHOTO_OBSERVATION'
+                    and slot in row['photos'] and row.get('name')]
+        if len({normalized_claim(row['name']) for row in features}) >= 2 and len({
+            normalized_claim(row['value']) for row in features
+        }) >= 2:
+            slots.append(slot)
+    if slots:
+        return {'value': summary, 'status': 'PHOTO_OBSERVATION', 'photos': slots,
+                'basis': 'Загальний тип узгоджується з назвою предмета, видимими ознаками та пошуком'}
+    return None
 
 
 def build_product_evidence(observations, references, seller, measurement, photo_count, *, assessed=None):
