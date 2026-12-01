@@ -230,7 +230,7 @@ def send_private_evidence(url, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('fetch', 'probe', 'preflight', 'execute', 'deliver'))
+    parser.add_argument('mode', choices=('fetch', 'probe', 'preflight', 'execute', 'deliver', 'relay-evidence'))
     parser.add_argument('directory', type=Path)
     args = parser.parse_args()
     directory = args.directory
@@ -250,6 +250,9 @@ def main():
             send_private_evidence(target, destination)
             if args.mode == 'probe':
                 require_private_object(target)
+        elif args.mode == 'relay-evidence':
+            encrypt_evidence(directory, directory / 'evidence.enc')
+            (directory / 'evidence.ready').touch()
         elif args.mode == 'preflight':
             with TemporaryDirectory(prefix='lot004-verify-') as temporary:
                 seal_lot(archive, ARCHIVE_SHA, Path(temporary))

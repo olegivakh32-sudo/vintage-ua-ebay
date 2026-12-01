@@ -18,10 +18,11 @@ jobs:
       github.ref == 'refs/tags/p094-lotnexo-lot004-093' &&
       github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 34
     environment: p094-vision-pilot
     permissions:
       contents: write
+      statuses: write
     env:
       ALLOW_PAID_AI: '0'
       ENABLE_LIVE_PUBLISH: '0'
@@ -41,7 +42,7 @@ jobs:
             ebay_sandbox_probe.py hold_package.py identity_evidence.py listing_review.py \
             manual_listing.py market_evidence.py market_profit.py measurement_units.py \
             mobile_photos.py multiview_acceptance.py museum_photo_evidence.py \
-            openai_auth_diagnostic.py owner_access.py owner_photo_trial.py owner_photo_trial_live.py \
+            openai_auth_diagnostic.py owner_access.py owner_photo_trial.py owner_photo_trial_live.py owner_photo_trial_relay.py \
             photo_assessment.py primary_documents.py product_codes.py product_evidence.py \
             recognition_benchmark.py recognition_research.py requirements.txt s1_acceptance.py \
             sellable_scope.py terra_live_plan.py visual_protocol.py workspace_db.py workspace_ebay.py \
@@ -49,15 +50,47 @@ jobs:
           cd "$TRIAL"
           python3 -m venv .venv
           timeout 175s .venv/bin/python -m pip install -q -r runtime/requirements.txt
-      - name: Receive and verify the sealed originals
+      - name: Prepare the private transfer
+        id: transport
         env:
           LOTNEXO_LOT004_TRANSFER_URLS: ${{ secrets.LOTNEXO_LOT004_TRANSFER_URLS }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
           cd "$TRIAL"
-          timeout 85s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py fetch private
-          timeout 45s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py probe private
+          if [[ -n "$LOTNEXO_LOT004_TRANSFER_URLS" ]]; then
+            timeout 85s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py fetch private
+            timeout 45s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py probe private
+            echo 'mode=storage' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_relay.py private private/relay.json > private/relay.log 2>&1 &
+          for i in {1..24}; do [[ -s private/relay.json ]] && break; sleep .25; done
+          port=$(jq -er '.port' private/relay.json)
+          ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=private/known-relay -o IdentityFile=none -o ServerAliveInterval=20 -o ServerAliveCountMax=2 -R "80:127.0.0.1:$port" nokey@localhost.run -- --output json > private/tunnel.log 2>&1 &
+          host=
+          for i in {1..38}; do
+            host=$(jq -Rr 'fromjson? | select(.type=="run.localhost.tunnel.registered") | .data.address' private/tunnel.log | head -1)
+            [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]] && break
+            sleep 1
+          done
+          [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]]
+          handshake=$(jq -er '.challenge + "." + .recipient' private/relay.json)
+          timeout 20s gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context="lot004/private-relay/$GITHUB_RUN_ID" \
+            -f description="$handshake" -f target_url="https://$host" --silent
+          echo 'mode=relay' >> "$GITHUB_OUTPUT"
+      - name: Confirm receipt of the sealed originals
+        id: input
+        run: |
+          set -euo pipefail
+          cd "$TRIAL"
+          if [[ "${{ steps.transport.outputs.mode }}" == relay ]]; then
+            for i in {1..100}; do [[ -f private/input.ready ]] && break; sleep 5; done
+            test -f private/input.ready
+          fi
+          test -s private/blind.zip
       - name: Check existing API authorizations without generation
         env:
           P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
@@ -93,11 +126,17 @@ jobs:
           timeout 9m env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py execute private \
             > private/pilot.log 2>&1
       - name: Deliver encrypted results and HOLD to the private destination
-        if: always() && steps.reserve.outcome == 'success'
+        if: always() && steps.input.outcome == 'success'
         env:
           LOTNEXO_LOT004_TRANSFER_URLS: ${{ secrets.LOTNEXO_LOT004_TRANSFER_URLS }}
         run: |
           set -euo pipefail
           umask 077
           cd "$TRIAL"
-          timeout 75s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py deliver private
+          if [[ "${{ steps.transport.outputs.mode }}" == relay ]]; then
+            timeout 65s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py relay-evidence private
+            for i in {1..72}; do [[ -f private/evidence.received ]] && break; sleep 5; done
+            test -f private/evidence.received
+          else
+            timeout 75s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py deliver private
+          fi
