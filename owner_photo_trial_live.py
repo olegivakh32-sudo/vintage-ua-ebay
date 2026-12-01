@@ -1,31 +1,42 @@
-"""Run the approved LOT-004 trial once in a private operator workspace."""
+"""Run the approved LOT-004 trial once in the protected GitHub environment."""
 
 import argparse
 from datetime import datetime
 from decimal import Decimal
+from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import re
 import stat
-from subprocess import SubprocessError, check_output
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile
+from urllib.parse import unquote, urlsplit
+from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 from zoneinfo import ZoneInfo
 
 from PIL import Image
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 import requests
 
 from blind_live_pilot import free_preflight
 from ebay_sandbox_probe import production_taxonomy, production_taxonomy_token
 from owner_photo_trial import CAP, RATES_EXPIRE, TERRA, OwnerPhotoBudget, verified_inputs
 from s1_acceptance import StopRun, durable_report, run_lots
-from terra_live_plan import taxonomy_ready
+from terra_live_plan import REPOSITORY, taxonomy_ready
 
 
-ROOT = Path(__file__).resolve().parent
-PRIVATE_ROOT = ROOT.parent / '.lotnexo-private'
 APPROVAL = 'lot-004-20261201'
+TAG = 'refs/tags/p094-lotnexo-lot004-093'
+TRANSFER_SECRET = 'LOTNEXO_LOT004_TRANSFER_URLS'
+ARCHIVE_SHA = '065dbd6f818425bd2dcb19955c566f16d00e7272999e5bfa9a7313be1392ef43'
+ARCHIVE_BYTES = 16_926_770
+EVIDENCE_PUBLIC_KEY = 'c4c1e81f0b678de3e2d06a4125c7cdf7cc6a2a145d6ad708906fbff73a328c7b'
+EVIDENCE_MAGIC = b'LOTNEXO-LOT004-EVIDENCE-1\0'
 LOT = 'LOT-004'
 PHOTO_COUNT = 6
 APPROVED_USD = Decimal('0.93')
@@ -41,8 +52,7 @@ def seal_lot(archive, expected_sha, photos_dir):
 
 def preflight(config, today):
     if (CAP > APPROVED_USD or today >= RATES_EXPIRE or config.get('ENABLE_LIVE_PUBLISH') != '0'
-            or config.get('ALLOW_PAID_AI') != '0' or config.get('RENDER')
-            or config.get('GITHUB_ACTIONS') == 'true'):
+            or config.get('ALLOW_PAID_AI') != '0' or config.get('RENDER')):
         raise StopRun('PRIVATE_WORKSPACE_OR_BUDGET_GATE_CLOSED')
     secret = config.get('P094_PILOT_OPENAI_API_KEY', '')
     if not re.fullmatch(r'[\x21-\x7e]+', secret):
@@ -58,6 +68,65 @@ def preflight(config, today):
     if not taxonomy_ready(tree):
         raise StopRun('EBAY_TAXONOMY_ACCESS_UNAVAILABLE')
     return report | {'taxonomy': tree}, secret, token
+
+
+def protected_revision(config, *, execute=False):
+    revision = config.get('GITHUB_SHA', '')
+    if (config.get('GITHUB_ACTIONS') != 'true' or config.get('GITHUB_REPOSITORY') != REPOSITORY
+            or config.get('GITHUB_EVENT_NAME') != 'push' or config.get('GITHUB_REF') != TAG
+            or config.get('GITHUB_RUN_ATTEMPT') != '1' or not re.fullmatch(r'[a-f0-9]{40}', revision)
+            or (execute and config.get('LOTNEXO_LOT004_RESERVED') != revision)):
+        raise StopRun('EXACT_TAG_OR_RESERVATION_REQUIRED')
+    return revision
+
+
+def verify_archive(data):
+    if len(data) != ARCHIVE_BYTES or sha256(data).hexdigest() != ARCHIVE_SHA:
+        raise StopRun('PRIVATE_ARCHIVE_CHECKSUM_MISMATCH')
+
+
+def _require_https_url(url):
+    if not isinstance(url, str):
+        raise StopRun('SIGNED_HTTPS_URL_INVALID')
+    address = urlsplit(url)
+    if (address.scheme != 'https' or not address.hostname or address.username is not None
+            or address.fragment or any(char.isspace() for char in url)):
+        raise StopRun('SIGNED_HTTPS_URL_INVALID')
+    return address.hostname, unquote(address.path)
+
+
+def transfer_urls(config):
+    urls = json.loads(config.get(TRANSFER_SECRET) or '{}')
+    if not isinstance(urls, dict) or set(urls) != {'read_url', 'write_url'}:
+        raise StopRun('PRIVATE_TRANSFER_URLS_REQUIRED')
+    if _require_https_url(urls['read_url']) == _require_https_url(urls['write_url']):
+        raise StopRun('PRIVATE_INPUT_AND_OUTPUT_MUST_DIFFER')
+    return urls
+
+
+def require_private_object(url):
+    address = urlsplit(url)
+    if not address.query:
+        raise StopRun('SIGNED_HTTPS_QUERY_REQUIRED')
+    unsigned = address._replace(query='').geturl()
+    with requests.head(unsigned, timeout=(4, 12), allow_redirects=False) as reply:
+        if reply.status_code not in (401, 403, 404):
+            raise StopRun('ANONYMOUS_OBJECT_ACCESS_NOT_BLOCKED')
+
+
+def fetch_private_archive(url, archive):
+    _require_https_url(url)
+    with requests.get(url, timeout=(5, 15), allow_redirects=False, stream=True) as reply:
+        if reply.status_code != 200:
+            raise StopRun('PRIVATE_ARCHIVE_DOWNLOAD_FAILED')
+        data = bytearray()
+        for part in reply.iter_content(256 * 1024):
+            data.extend(part)
+            if len(data) > ARCHIVE_BYTES:
+                raise StopRun('PRIVATE_ARCHIVE_SIZE_MISMATCH')
+    verify_archive(data)
+    with archive.open('xb') as output:
+        output.write(data)
 
 
 def reserve(directory, seal, revision):
@@ -81,18 +150,24 @@ def reserve(directory, seal, revision):
     return run
 
 
-def execute(archive, expected_sha):
-    if (PRIVATE_ROOT / APPROVAL).exists():
+def execute(archive, directory, revision):
+    if (directory / APPROVAL).exists():
         raise StopRun('LOT_004_APPROVAL_ALREADY_RESERVED')
-    revision = check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, timeout=5).strip()
-    if check_output(['git', 'status', '--porcelain', '--untracked-files=no'],
-                    cwd=ROOT, timeout=8).strip():
-        raise StopRun('COMMIT_TRIAL_CODE_BEFORE_EXECUTION')
+    receipt = json.loads((directory / 'preflight.json').read_bytes())
+    if (revision != receipt.get('revision') or ARCHIVE_SHA != receipt.get('archive_sha256')
+            or not taxonomy_ready(receipt.get('taxonomy'))):
+        raise StopRun('PREFLIGHT_RECEIPT_MISMATCH')
     with TemporaryDirectory(prefix='lot004-') as temporary:
-        seal, photos = seal_lot(archive, expected_sha, Path(temporary))
-        report, secret, token = preflight(os.environ, datetime.now(ZoneInfo('Europe/Kyiv')).date())
-        run = reserve(PRIVATE_ROOT, seal, revision)
-        durable_report(run / 'preflight.json', report)
+        seal, photos = seal_lot(archive, ARCHIVE_SHA, Path(temporary))
+        # The receipt was written by the prior free preflight on this same runner.
+        secret = os.environ['P094_PILOT_OPENAI_API_KEY']
+        token = production_taxonomy_token(os.environ)
+        if not token or not re.fullmatch(r'[\x21-\x7e]+', secret):
+            raise StopRun('PILOT_CREDENTIALS_UNAVAILABLE')
+        if (CAP > APPROVED_USD or datetime.now(ZoneInfo('Europe/Kyiv')).date() >= RATES_EXPIRE
+                or os.environ.get('ENABLE_LIVE_PUBLISH') != '0' or os.environ.get('ALLOW_PAID_AI') != '0'):
+            raise StopRun('BUDGET_GATE_CLOSED')
+        run = reserve(directory, seal, revision)
         budget = OwnerPhotoBudget(run / 'evidence', revision, seal, taxonomy_token=token)
         budget.hold_directory = run / 'hold'
         budget.hold_directory.mkdir(mode=0o700)
@@ -104,19 +179,90 @@ def execute(archive, expected_sha):
         return json.loads(budget.path.read_bytes())
 
 
+def _transfer_key(shared_secret, context):
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=context).derive(shared_secret)
+
+
+def _encrypt(data, recipient, context):
+    sender = X25519PrivateKey.generate()
+    shared = sender.exchange(X25519PublicKey.from_public_bytes(bytes.fromhex(recipient)))
+    nonce = os.urandom(12)
+    header = context + sender.public_key().public_bytes_raw() + nonce
+    return header + AESGCM(_transfer_key(shared, context)).encrypt(nonce, data, header)
+
+
+def _decrypt(encrypted, key, context):
+    start, end = len(context), len(context) + 32
+    if not encrypted.startswith(context) or len(encrypted) <= end + 12:
+        raise ValueError('Invalid transfer header')
+    shared = key.exchange(X25519PublicKey.from_public_bytes(encrypted[start:end]))
+    return AESGCM(_transfer_key(shared, context)).decrypt(encrypted[end:end + 12], encrypted[end + 12:],
+                                                         encrypted[:end + 12])
+
+
+def encrypt_evidence(directory, destination, recipient=EVIDENCE_PUBLIC_KEY):
+    payload = BytesIO()
+    paths = [directory / 'preflight.json', directory / 'pilot.log', directory / 'stop.json']
+    paths.extend(sorted((directory / APPROVAL).rglob('*')))
+    with ZipFile(payload, 'w', compression=ZIP_DEFLATED) as archive:
+        for path in paths:
+            if path.is_file() and not path.is_symlink():
+                archive.write(path, path.relative_to(directory).as_posix())
+    destination.write_bytes(_encrypt(payload.getvalue(), recipient, EVIDENCE_MAGIC))
+
+
+def decrypt_evidence(source, key_file, destination):
+    key = X25519PrivateKey.from_private_bytes(key_file.read_bytes())
+    data = _decrypt(source.read_bytes(), key, EVIDENCE_MAGIC)
+    descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, 'wb') as output:
+        output.write(data)
+
+
+def send_private_evidence(url, source):
+    _require_https_url(url)
+    with source.open('rb') as payload, requests.put(
+        url, data=payload, timeout=(5, 30), allow_redirects=False,
+    ) as reply:
+        if reply.status_code not in (200, 201, 204):
+            raise StopRun('PRIVATE_EVIDENCE_UPLOAD_FAILED')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('archive', type=Path)
-    parser.add_argument('--sha256', required=True, help='Approved SHA-256 of the original phone export')
-    parser.add_argument('--execute', action='store_true', required=True)
+    parser.add_argument('mode', choices=('fetch', 'probe', 'preflight', 'execute', 'deliver'))
+    parser.add_argument('directory', type=Path)
     args = parser.parse_args()
+    directory = args.directory
+    archive = directory / 'blind.zip'
     try:
-        ledger = execute(args.archive, args.sha256)
-    except StopRun as error:
-        parser.exit(1, f'{error}\n')
-    except (OSError, ValueError, BadZipFile, SubprocessError, Image.DecompressionBombError, requests.RequestException):
-        parser.exit(1, 'LOT_004_STOPPED_CHECK_PRIVATE_RECEIPTS\n')
-    print(json.dumps({key: ledger[key] for key in ('status', 'metered_usd', 'unsettled_reserve_usd')}))
+        revision = protected_revision(os.environ, execute=args.mode == 'execute')
+        if args.mode == 'fetch':
+            source = transfer_urls(os.environ)['read_url']
+            require_private_object(source)
+            fetch_private_archive(source, archive)
+        elif args.mode in ('probe', 'deliver'):
+            destination = directory / 'evidence.enc'
+            encrypt_evidence(directory, destination)
+            target = transfer_urls(os.environ)['write_url']
+            if args.mode == 'deliver':
+                require_private_object(target)
+            send_private_evidence(target, destination)
+            if args.mode == 'probe':
+                require_private_object(target)
+        elif args.mode == 'preflight':
+            with TemporaryDirectory(prefix='lot004-verify-') as temporary:
+                seal_lot(archive, ARCHIVE_SHA, Path(temporary))
+            report, _, _ = preflight(os.environ, datetime.now(ZoneInfo('Europe/Kyiv')).date())
+            durable_report(directory / 'preflight.json', report | {'revision': revision, 'archive_sha256': ARCHIVE_SHA})
+        else:
+            execute(archive, directory, revision)
+    except (StopRun, OSError, ValueError, BadZipFile, KeyError, InvalidTag, Image.DecompressionBombError,
+            requests.RequestException) as error:
+        reason = str(error) if isinstance(error, StopRun) else 'LOT_004_STOPPED_CHECK_PRIVATE_RECEIPTS'
+        if args.mode != 'deliver' and directory.is_dir():
+            durable_report(directory / 'stop.json', {'stage': args.mode, 'reason': reason})
+        parser.exit(1, f'{reason}\n')
 
 
 if __name__ == '__main__':

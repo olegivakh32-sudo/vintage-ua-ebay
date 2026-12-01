@@ -10,14 +10,18 @@ from unittest import TestCase
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from PIL import Image, ImageDraw
 import requests
 
 from customs_evidence import tariff_candidates
 from owner_photo_trial import CAP, OwnerPhotoBudget, quote, verified_inputs
-from owner_photo_trial_live import preflight, reserve, seal_lot
+from owner_photo_trial_live import (APPROVAL, TAG, TRANSFER_SECRET, decrypt_evidence, encrypt_evidence,
+                                    fetch_private_archive, preflight, protected_revision, reserve, seal_lot,
+                                    send_private_evidence, transfer_urls)
 from s1_acceptance import StopRun, run_lots
-from terra_live_plan import API
+from terra_live_plan import API, REPOSITORY
 from test_blind_live_pilot import response
 from test_holdout10_acceptance import paid_reply
 from test_mobile import m
@@ -89,6 +93,78 @@ class OwnerPhotoTrialTests(TestCase):
             with patch('owner_photo_trial_live.production_taxonomy_token', return_value=None):
                 with self.assertRaisesRegex(StopRun, 'TAXONOMY_ACCESS_UNAVAILABLE'):
                     preflight(config, today)
+
+    def test_actions_requires_exact_tag_first_attempt_and_durable_reservation(self):
+        revision = 'a' * 40
+        config = {'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'push', 'GITHUB_REPOSITORY': REPOSITORY,
+                  'GITHUB_REF': TAG, 'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_SHA': revision}
+        self.assertEqual(protected_revision(config), revision)
+        for invalid in ({'GITHUB_REF': f'{TAG}-reserved'}, {'GITHUB_RUN_ATTEMPT': '2'}, {'GITHUB_ACTIONS': ''}):
+            with self.assertRaises(StopRun):
+                protected_revision(config | invalid)
+        with self.assertRaises(StopRun):
+            protected_revision(config, execute=True)
+        self.assertEqual(protected_revision(config | {'LOTNEXO_LOT004_RESERVED': revision}, execute=True), revision)
+
+    def test_private_download_matches_approved_bytes_and_refuses_http(self):
+        data = self.archive().read_bytes()
+        url = 'https://files.example.test/lot.zip?signed=fixture'
+        out = self.root / 'downloaded.zip'
+        wire = requests.Response()
+        wire.status_code = 200
+        wire._content = data
+        wire._content_consumed = True
+        with (patch('owner_photo_trial_live.ARCHIVE_BYTES', len(data)),
+              patch('owner_photo_trial_live.ARCHIVE_SHA', sha256(data).hexdigest()),
+              patch('owner_photo_trial_live.requests.get', return_value=wire) as get):
+            with self.assertRaisesRegex(StopRun, 'SIGNED_HTTPS_URL_INVALID'):
+                fetch_private_archive(url.replace('https://', 'http://'), out)
+            get.assert_not_called()
+            fetch_private_archive(url, out)
+            self.assertFalse(get.call_args.kwargs['allow_redirects'])
+            self.assertEqual(out.read_bytes(), data)
+            with patch('owner_photo_trial_live.ARCHIVE_SHA', '0' * 64):
+                with self.assertRaisesRegex(StopRun, 'CHECKSUM_MISMATCH'):
+                    fetch_private_archive(url, self.root / 'no-output.zip')
+            self.assertFalse((self.root / 'no-output.zip').exists())
+
+    def test_encrypted_evidence_preserves_hold_and_excludes_input_zip(self):
+        key = X25519PrivateKey.generate()
+        key_file = self.root / 'operator.key'
+        key_file.write_bytes(key.private_bytes_raw())
+        hold = self.root / APPROVAL / 'hold'
+        hold.mkdir(parents=True)
+        (hold / 'fixture').write_bytes(b'private lot evidence')
+        (self.root / 'blind.zip').write_bytes(b'input must stay out of artifacts')
+        encrypted = self.root / 'evidence.enc'
+        encrypt_evidence(self.root, encrypted, key.public_key().public_bytes_raw().hex())
+        self.assertNotIn(b'private lot evidence', encrypted.read_bytes())
+        recovered = self.root / 'recovered.zip'
+        decrypt_evidence(encrypted, key_file, recovered)
+        with ZipFile(recovered) as evidence:
+            self.assertEqual(evidence.namelist(), [f'{APPROVAL}/hold/fixture'])
+            self.assertEqual(evidence.read(evidence.namelist()[0]), b'private lot evidence')
+        wire = bytearray(encrypted.read_bytes())
+        wire[-1] ^= 1
+        encrypted.write_bytes(wire)
+        with self.assertRaises(InvalidTag):
+            decrypt_evidence(encrypted, key_file, self.root / 'invalid.zip')
+
+    def test_private_results_cannot_overwrite_input_or_follow_redirects(self):
+        source = self.root / 'result.enc'
+        source.write_bytes(b'fixture ciphertext')
+        urls = {'read_url': 'https://files.example.test/input.zip?get=fixture',
+                'write_url': 'https://files.example.test/result.enc?put=fixture'}
+        self.assertEqual(transfer_urls({TRANSFER_SECRET: json.dumps(urls)}), urls)
+        with self.assertRaisesRegex(StopRun, 'INPUT_AND_OUTPUT_MUST_DIFFER'):
+            transfer_urls({TRANSFER_SECRET: json.dumps(urls | {
+                'write_url': 'https://files.example.test/%69nput.zip?put=fixture'})})
+        redirected = response({}, 302)
+        redirected._content_consumed = True
+        with patch('owner_photo_trial_live.requests.put', return_value=redirected) as put:
+            with self.assertRaisesRegex(StopRun, 'PRIVATE_EVIDENCE_UPLOAD_FAILED'):
+                send_private_evidence(urls['write_url'], source)
+            self.assertFalse(put.call_args.kwargs['allow_redirects'])
 
     def test_tariff_leads_require_official_citations_and_never_clear_compliance(self):
         us = 'https://hts.usitc.gov/?query=3926.90.99.50'

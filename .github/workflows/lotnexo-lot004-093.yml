@@ -1,0 +1,103 @@
+name: LOTNEXO LOT-004 protected trial
+
+on:
+  push:
+    tags: [p094-lotnexo-lot004-093]
+
+concurrency:
+  group: lotnexo-lot004-093
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    if: >-
+      github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
+      github.ref == 'refs/tags/p094-lotnexo-lot004-093' &&
+      github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: p094-vision-pilot
+    permissions:
+      contents: write
+    env:
+      ALLOW_PAID_AI: '0'
+      ENABLE_LIVE_PUBLISH: '0'
+      TRIAL: ${{ runner.temp }}/lotnexo-lot004
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare photo-only runtime without test data
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$TRIAL/runtime" "$TRIAL/private"
+          git archive "$GITHUB_SHA" -- \
+            acceptance_stage.py ai_pilot.py app.py blind_live_pilot.py carrier_policy.py \
+            catalog_policy.py catalogue_identifiers.json catalogue_labels.py customs_evidence.py \
+            ebay_sandbox_probe.py hold_package.py identity_evidence.py listing_review.py \
+            manual_listing.py market_evidence.py market_profit.py measurement_units.py \
+            mobile_photos.py multiview_acceptance.py museum_photo_evidence.py \
+            openai_auth_diagnostic.py owner_access.py owner_photo_trial.py owner_photo_trial_live.py \
+            photo_assessment.py primary_documents.py product_codes.py product_evidence.py \
+            recognition_benchmark.py recognition_research.py requirements.txt s1_acceptance.py \
+            sellable_scope.py terra_live_plan.py visual_protocol.py workspace_db.py workspace_ebay.py \
+            static/mobile-prepare.js static/mobile-upload.js workspace_web | tar -x -C "$TRIAL/runtime"
+          cd "$TRIAL"
+          python3 -m venv .venv
+          timeout 175s .venv/bin/python -m pip install -q -r runtime/requirements.txt
+      - name: Receive and verify the sealed originals
+        env:
+          LOTNEXO_LOT004_TRANSFER_URLS: ${{ secrets.LOTNEXO_LOT004_TRANSFER_URLS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$TRIAL"
+          timeout 85s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py fetch private
+          timeout 45s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py probe private
+      - name: Check existing API authorizations without generation
+        env:
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$TRIAL"
+          timeout 100s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py preflight private
+      - name: Reserve this one approval in GitHub
+        id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          recorded=$(timeout 25s gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="${GITHUB_REF}-reserved" -f sha="$GITHUB_SHA" --jq '.object.sha')
+          test "$recorded" = "$GITHUB_SHA"
+          printf 'sha=%s\n' "$recorded" >> "$GITHUB_OUTPUT"
+      - name: Generate once within the approved limit
+        env:
+          LOTNEXO_LOT004_RESERVED: ${{ steps.reserve.outputs.sha }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$TRIAL"
+          timeout 9m env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py execute private \
+            > private/pilot.log 2>&1
+      - name: Deliver encrypted results and HOLD to the private destination
+        if: always() && steps.reserve.outcome == 'success'
+        env:
+          LOTNEXO_LOT004_TRANSFER_URLS: ${{ secrets.LOTNEXO_LOT004_TRANSFER_URLS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$TRIAL"
+          timeout 75s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py deliver private
