@@ -41,7 +41,7 @@ import tempfile
 import statistics
 import threading
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, DecimalException, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP, localcontext
 from io import BytesIO
 from pathlib import Path
@@ -12772,6 +12772,17 @@ def _p056_approved_photo_snapshot_ok(picker_id, order):
                 all(isinstance(snapshots.get(i),dict) and isinstance(snapshots[i].get('bytes'),bytes) and snapshots[i]['bytes'] for i in order))
 
 
+def _eps_expiry_timestamp(value):
+    if isinstance(value, str):
+        try:
+            expiry = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            if expiry.tzinfo is not None:
+                return expiry.timestamp()
+        except (ValueError, OverflowError):
+            pass
+    return None
+
+
 def _current_upload_photos(token):
     """Upload approved photos to eBay EPS with per-photo retry and resumable partial cache.
 
@@ -12810,7 +12821,8 @@ def _current_upload_photos(token):
             continue
         same_picker=(str(x.get('picker_id') or '')==str(picker_id or ''))
         same_bytes=(str(x.get('sha256') or '')==str(approved_fingerprints.get(src) or ''))
-        if src in order and approved_fingerprints.get(src) and x.get('image_url') and same_picker and same_bytes:
+        if (src in order and approved_fingerprints.get(src) and x.get('image_url') and same_picker and same_bytes
+                and (x.get('expires_at') or 0) > time.time()):
             cached_by_source[src]=x
     def save_progress():
         EBAY_MEDIA_CACHE[sku] = [
@@ -12862,17 +12874,23 @@ def _current_upload_photos(token):
 
         jd=mr.json() if mr.text.strip() else {}; loc=mr.headers.get('Location',''); iid=loc.rstrip('/').split('/')[-1] if loc else ''
         url=jd.get('maxDimensionImageUrl') or jd.get('imageUrl') or ''
+        expires_at = _eps_expiry_timestamp(jd.get('expirationDate'))
         if iid:
             for attempt in range(5):
                 gr=_lot002_request('GET',f'https://apim.ebay.com/commerce/media/v1_beta/image/{iid}',headers={'Authorization':f'Bearer {token}','Accept':'application/json'},timeout=30)
                 if gr.status_code==200:
                     gd=gr.json() or {}; url=gd.get('maxDimensionImageUrl') or gd.get('imageUrl') or url
+                    expires_at = _eps_expiry_timestamp(gd.get('expirationDate')) or expires_at
                     if url:
                         break
                 time.sleep(1.5*(attempt+1))
         if not url:
             raise RuntimeError(f'EPS photo {i} has no usable URL after verification.')
-        cached_by_source[i] = {'number':pos,'source_number':i,'image_id':iid,'image_url':url,'filename':filename,'is_main':pos==1,'picker_id':picker_id,'sha256':approved_fingerprints.get(i,'')}
+        if expires_at is not None and expires_at <= time.time():
+            raise RuntimeError(f'EPS photo {i} is already expired.')
+        cached_by_source[i] = {'number':pos,'source_number':i,'image_id':iid,'image_url':url,'filename':filename,
+                               'is_main':pos==1,'picker_id':picker_id,'sha256':approved_fingerprints.get(i,''),
+                               'expires_at': expires_at if expires_at is not None else time.time() + 86400}
         # Persist progress after every successful photo. A retry resumes from the first missing source photo.
         save_progress()
         if not _save_active_lot_checkpoint():
@@ -13383,7 +13401,7 @@ def _p093_verified_eps(sku):
     if len(rows)!=len(order) or any(
         row.get('picker_id')!=pid or row.get('source_number')!=i or
         row.get('sha256')!=hashlib.sha256(snaps[i]['bytes']).hexdigest() or
-        not str(row.get('image_url') or '').startswith('https://')
+        not str(row.get('image_url') or '').startswith('https://') or (row.get('expires_at') or 0) <= time.time()
         for row,i in zip(rows,order)):
         raise RuntimeError('Потрібно відновити EPS із затверджених фото — без AI.')
     return [row['image_url'] for row in rows]

@@ -7,7 +7,7 @@ from copy import deepcopy
 from datetime import date, datetime, timezone
 from io import BytesIO
 import math
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass, field
 from decimal import Decimal
 from hashlib import sha256
@@ -334,7 +334,10 @@ def run(data, photos, limits, *, live_web=None):
         result._content = json.dumps(body).encode()
         return result
 
-    with ExitStack() as optional, tempfile.TemporaryDirectory(prefix='vintage-ai-pilot-') as tmp, patch.dict(os.environ, {
+    hold_directory = getattr(live_web, 'hold_directory', None)
+    hold_storage = (nullcontext(str(hold_directory)) if hold_directory is not None
+                    else tempfile.TemporaryDirectory(prefix='vintage-ai-pilot-'))
+    with ExitStack() as optional, hold_storage as tmp, patch.dict(os.environ, {
         'ALLOW_PAID_AI': '1', 'ENABLE_LIVE_PUBLISH': '0', 'ENABLE_BRAND_RESCAN': '0', 'HOLD_QUEUE_DIR': tmp,
         'VINTAGE_OPERATOR_PASSWORD': '', 'VINTAGE_ACCEPTANCE_SERVER': '0', 'RENDER': '',
         'VINTAGE_VERIFY_PUBLIC_CATALOGUE': '1' if verify_catalogue else '0',

@@ -88,14 +88,14 @@ def model_metadata(secret, models=CANDIDATES):
     return result
 
 
-def model_is_available(result):
-    return result.get('http_status') == 200 and result.get('returned_model') == MODEL
+def model_is_available(result, *, model=MODEL):
+    return result.get('http_status') == 200 and result.get('returned_model') == model
 
 
-def free_preflight(secret):
-    metadata = model_metadata(secret, (MODEL,))[MODEL]
-    report = {'model': MODEL, 'metadata': metadata}
-    if not model_is_available(metadata):
+def free_preflight(secret, *, model=MODEL):
+    metadata = model_metadata(secret, (model,))[model]
+    report = {'model': model, 'metadata': metadata}
+    if not model_is_available(metadata, model=model):
         return report, False
     headers = {'Authorization': f'Bearer {secret}'}
     # A body without a model or input can check write authorization, never generate.
@@ -105,7 +105,7 @@ def free_preflight(secret):
         return report, False
     response = requests.post(f'{API}/responses/input_tokens',
                              headers=headers, timeout=(4, 20),
-                             allow_redirects=False, json={'model': MODEL, 'input': 'LOTNEXO token count check'})
+                             allow_redirects=False, json={'model': model, 'input': 'LOTNEXO token count check'})
     count = response.json().get('input_tokens') if response.ok else None
     report['token_count'] = {'http_status': response.status_code, 'input_tokens': count}
     if not response.ok:

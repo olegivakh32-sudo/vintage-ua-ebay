@@ -412,7 +412,8 @@ class WorkflowTests(unittest.TestCase):
             name, raw, mime = kwargs["files"]["image"]
             self.assertEqual(mime, "image/jpeg")
             self.assertEqual(raw, approved[int(name[:-4])]["bytes"])
-            return response(201, {"imageUrl": f"https://images.example/{name}"})
+            return response(201, {"imageUrl": f"https://images.example/{name}",
+                                  "expirationDate": "2099-01-01T00:00:00.000Z"})
 
         with (
             m.app.test_request_context(),
@@ -440,6 +441,15 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(post.call_count, 26)
             self.assertEqual(rows[0]["source_number"], 12)
             self.assertEqual(m._p093_verified_eps(sku), [row["image_url"] for row in rows])
+
+            stale = next(row for row in rows if row['source_number'] == 5)
+            stale['expires_at'] = 1
+            with self.assertRaisesRegex(RuntimeError, 'відновити EPS'):
+                m._p093_verified_eps(sku)
+            rows = m._current_upload_photos('mock')
+            self.assertEqual(post.call_count, 27)
+            self.assertEqual(post.call_args.kwargs['files']['image'][0], '5.jpg')
+            self.assertEqual(m._p093_verified_eps(sku), [row['image_url'] for row in rows])
 
     def test_invalid_shipping_numbers_require_review(self):
         for values in ((-1, 10, 10, 10), (0, 10, 10, 10), ("NaN", 10, 10, 10),

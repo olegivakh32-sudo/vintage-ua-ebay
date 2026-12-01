@@ -1,8 +1,10 @@
+from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -13,7 +15,8 @@ import requests
 
 from customs_evidence import tariff_candidates
 from owner_photo_trial import CAP, OwnerPhotoBudget, quote, verified_inputs
-from s1_acceptance import run_lots
+from owner_photo_trial_live import preflight, reserve, seal_lot
+from s1_acceptance import StopRun, run_lots
 from terra_live_plan import API
 from test_blind_live_pilot import response
 from test_holdout10_acceptance import paid_reply
@@ -50,7 +53,8 @@ class OwnerPhotoTrialTests(TestCase):
         archive = self.archive()
         destination = self.root / 'photos'
         destination.mkdir()
-        seal, images = verified_inputs(archive, destination)
+        expected_sha = sha256(archive.read_bytes()).hexdigest()
+        seal, images = seal_lot(archive, expected_sha, destination)
         self.assertEqual(seal['lot'], 'LOT-004')
         self.assertEqual([image.read_bytes() for image in images], self.originals)
         self.assertEqual(seal['archive_sha256'], sha256(archive.read_bytes()).hexdigest())
@@ -60,6 +64,31 @@ class OwnerPhotoTrialTests(TestCase):
             verified_inputs(self.archive('labelled', extra=True))
         self.assertEqual(quote()['paid_requests'], 0)
         self.assertEqual(CAP, Decimal('0.9235'))
+        other = self.root / 'other'
+        other.mkdir()
+        with self.assertRaisesRegex(StopRun, 'ORIGINALS_DO_NOT_MATCH'):
+            seal_lot(archive, '0' * 64, other)
+
+    def test_approval_is_consumed_before_generation_and_remains_closed(self):
+        seal = {'lot': 'LOT-004', 'archive_sha256': 'a' * 64, 'photo_sha256': ['b' * 64] * 6}
+        path = self.root / 'private'
+        reserved = reserve(path, seal, 'c' * 40)
+        self.assertEqual((reserved.stat().st_mode & 0o777), 0o700)
+        self.assertEqual(json.loads((reserved / 'reservation.json').read_bytes())['approved_usd'], '0.93')
+        with self.assertRaisesRegex(StopRun, 'ALREADY_RESERVED'):
+            reserve(path, seal | {'archive_sha256': 'd' * 64}, 'e' * 40)
+
+    def test_preflight_requires_local_publish_disabled_and_current_taxonomy(self):
+        config = {'ALLOW_PAID_AI': '0', 'ENABLE_LIVE_PUBLISH': '0',
+                  'P094_PILOT_OPENAI_API_KEY': 'test-key'}
+        today = date(2026, 12, 1)
+        with patch('owner_photo_trial_live.free_preflight', return_value=({}, True)) as model:
+            with self.assertRaisesRegex(StopRun, 'WORKSPACE_OR_BUDGET_GATE'):
+                preflight(config | {'ENABLE_LIVE_PUBLISH': '1'}, today)
+            model.assert_not_called()
+            with patch('owner_photo_trial_live.production_taxonomy_token', return_value=None):
+                with self.assertRaisesRegex(StopRun, 'TAXONOMY_ACCESS_UNAVAILABLE'):
+                    preflight(config, today)
 
     def test_tariff_leads_require_official_citations_and_never_clear_compliance(self):
         us = 'https://hts.usitc.gov/?query=3926.90.99.50'
@@ -83,6 +112,8 @@ class OwnerPhotoTrialTests(TestCase):
         seal, photos = verified_inputs(self.archive(), destination)
         lot = seal['lot']
         budget = OwnerPhotoBudget(out, 'a' * 40, seal, taxonomy_token='read-only-fixture')
+        budget.hold_directory = out / 'hold'
+        budget.hold_directory.mkdir(mode=0o700)
         kind = VISUAL['facts']['object_type']
         scenes = ('REAR_PRODUCT', 'SCALE', 'RULER', 'FRONT_PRODUCT', 'DETAIL', 'MARKINGS')
         roles = ('EBAY_PRODUCT', 'EBAY_PRODUCT', 'EBAY_PRODUCT', 'EBAY_PRODUCT', 'EBAY_EVIDENCE', 'EBAY_EVIDENCE')
@@ -137,6 +168,8 @@ class OwnerPhotoTrialTests(TestCase):
         self.assertEqual(card['main_photo'], 4)
         self.assertEqual(card['ebay_photo_order'], [4, 1, 5, 6])
         self.assertEqual(card['review_card']['original_photos_restored'], 6)
+        with sqlite3.connect(budget.hold_directory / 'hold_queue.sqlite3') as restored:
+            self.assertEqual(restored.execute('SELECT sku FROM hold_lots WHERE status="active"').fetchone(), (lot,))
         self.assertFalse(card['admitted'])
         draft = card['draft']
         self.assertEqual(draft['item_specifics']['Item Weight'], '0.126 kg')
