@@ -2,7 +2,7 @@ name: LOTNEXO private relay connectivity check
 
 on:
   push:
-    tags: [p094-lotnexo-lot004-relay-check-4]
+    tags: [p094-lotnexo-lot004-relay-check-5]
 
 permissions:
   statuses: write
@@ -11,7 +11,7 @@ jobs:
   connectivity:
     if: >-
       github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
-      github.ref == 'refs/tags/p094-lotnexo-lot004-relay-check-4' &&
+      github.ref == 'refs/tags/p094-lotnexo-lot004-relay-check-5' &&
       github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -47,10 +47,13 @@ jobs:
           for i in {1..20}; do test -s probe.port && break; sleep .2; done
           port=$(cat probe.port)
           ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=known-localhost -o IdentityFile=none -R "80:127.0.0.1:$port" nokey@localhost.run -- --output json > provider.log 2>&1 &
-          pattern='[a-zA-Z0-9-]{8,}\.(lhr\.life|lhr\.rocks|localhost\.run)'
-          for i in {1..35}; do grep -Eq "$pattern" provider.log && break; sleep 1; done
-          host=$(grep -m1 -oE "$pattern" provider.log || :)
-          if [[ -z "$host" ]]; then tail -15 provider.log; exit 1; fi
+          host=
+          for i in {1..35}; do
+            host=$(jq -Rr 'fromjson? | select(.type=="run.localhost.tunnel.registered") | .data.address' provider.log | head -1)
+            [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]] && break
+            sleep 1
+          done
+          [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]]
           timeout 20s gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             -f state=success -f context="lot004/synthetic-relay/$GITHUB_RUN_ID" \
             -f description='Synthetic connectivity endpoint' -f target_url="https://$host" --silent
