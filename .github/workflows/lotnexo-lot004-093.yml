@@ -43,7 +43,7 @@ jobs:
             ebay_sandbox_probe.py hold_package.py identity_evidence.py listing_review.py \
             manual_listing.py market_evidence.py market_profit.py measurement_units.py \
             mobile_photos.py multiview_acceptance.py museum_photo_evidence.py \
-            openai_auth_diagnostic.py owner_access.py owner_photo_trial.py owner_photo_trial_live.py owner_photo_trial_relay.py \
+            openai_auth_diagnostic.py owner_access.py owner_photo_trial.py owner_photo_trial_live.py owner_photo_trial_relay.py owner_photo_transfer.py \
             photo_assessment.py primary_documents.py product_codes.py product_evidence.py \
             recognition_benchmark.py recognition_research.py requirements.txt s1_acceptance.py \
             sellable_scope.py terra_live_plan.py visual_protocol.py workspace_db.py workspace_ebay.py \
@@ -89,7 +89,16 @@ jobs:
           set -euo pipefail
           cd "$TRIAL"
           if [[ "${{ steps.transport.outputs.mode }}" == relay ]]; then
-            for ((poll = 0; poll < 100; poll++)); do [[ -f private/input.ready ]] && break; sleep 5; done
+            lines=0
+            for ((poll = 0; poll < 100; poll++)); do
+              written=$(wc -l < private/relay.log)
+              if ((written > lines)); then
+                sed -n "$((lines + 1)),${written}p" private/relay.log
+                lines=$written
+              fi
+              [[ -f private/input.ready ]] && break
+              sleep 5
+            done
             test -f private/input.ready
           fi
           test -s private/blind.zip

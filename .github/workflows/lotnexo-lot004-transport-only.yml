@@ -1,0 +1,82 @@
+name: LOT-004 TRANSPORT ONLY
+
+on:
+  push:
+    tags: [p094-lotnexo-lot004-transport-only]
+
+concurrency:
+  group: lot004-transport-only
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  transport:
+    if: >-
+      github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
+      github.ref == 'refs/tags/p094-lotnexo-lot004-transport-only' &&
+      github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+      statuses: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        fixture: [lot-size, 24-max]
+    env:
+      ALLOW_PAID_AI: '0'
+      ENABLE_LIVE_PUBLISH: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Transfer only a sealed synthetic ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIXTURE: ${{ matrix.fixture }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private="$RUNNER_TEMP/lot004-transport"
+          mkdir "$private"
+          python3 -m venv "$private/venv"
+          timeout 120s "$private/venv/bin/python" -m pip install --no-cache-dir -q -r requirements.txt
+          env -u GH_TOKEN "$private/venv/bin/python" -B lot004_transport_only.py serve "$FIXTURE" "$private" > "$private/relay.log" 2>&1 &
+          relay_pid=$!
+          tunnel_pid=
+          logs_pid=
+          cleanup() {
+            for pid in "$relay_pid" "$tunnel_pid" "$logs_pid"; do
+              if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
+            done
+          }
+          trap cleanup EXIT
+          for ((poll = 0; poll < 60; poll++)); do
+            [[ -s "$private/relay.json" ]] && break
+            if ! kill -0 "$relay_pid" 2>/dev/null; then cat "$private/relay.log"; exit 1; fi
+            sleep .5
+          done
+          port=$(jq -er '.port' "$private/relay.json")
+          : > "$private/tunnel.log"
+          env -u GH_TOKEN ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$private/known-relay" -o IdentityFile=none -o ServerAliveInterval=20 -o ServerAliveCountMax=2 -R "80:127.0.0.1:$port" nokey@localhost.run -- --output json > "$private/tunnel.log" 2>&1 &
+          tunnel_pid=$!
+          host=
+          for ((poll = 0; poll < 38; poll++)); do
+            host=$(jq -nRr 'first(inputs | fromjson? | select(.type=="run.localhost.tunnel.registered") | .data.address)' "$private/tunnel.log")
+            [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]] && break
+            sleep 1
+          done
+          [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]]
+          handshake=$(jq -er '.challenge + "." + .recipient' "$private/relay.json")
+          timeout 20s gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context="lot004/transport/$GITHUB_RUN_ID/$FIXTURE" \
+            -f description="$handshake" -f target_url="https://$host" --silent
+          tail -n +1 --pid="$relay_pid" -F "$private/relay.log" &
+          logs_pid=$!
+          if ! wait "$relay_pid"; then tail -n 12 "$private/relay.log"; exit 1; fi
+          wait "$logs_pid"
