@@ -2,7 +2,7 @@ name: LOTNEXO private relay connectivity check
 
 on:
   push:
-    tags: [p094-lotnexo-lot004-relay-check-2]
+    tags: [p094-lotnexo-lot004-relay-check-3]
 
 permissions:
   statuses: write
@@ -11,7 +11,7 @@ jobs:
   connectivity:
     if: >-
       github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
-      github.ref == 'refs/tags/p094-lotnexo-lot004-relay-check-2' &&
+      github.ref == 'refs/tags/p094-lotnexo-lot004-relay-check-3' &&
       github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -25,9 +25,6 @@ jobs:
           probe="$RUNNER_TEMP/lotnexo-relay-check"
           mkdir -p "$probe"
           cd "$probe"
-          curl -fsSL --max-time 45 -o cloudflared https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64
-          echo '56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf  cloudflared' | sha256sum -c
-          chmod 700 cloudflared
           cat > probe.py <<'PY'
           from http.server import BaseHTTPRequestHandler, HTTPServer
           from pathlib import Path
@@ -48,16 +45,27 @@ jobs:
           PY
           python3 probe.py > http.log 2>&1 &
           for i in {1..20}; do test -s probe.port && break; sleep .2; done
-          ./cloudflared tunnel --no-autoupdate --protocol http2 --url "http://127.0.0.1:$(cat probe.port)" > tunnel.log 2>&1 &
-          for i in {1..35}; do grep -q 'Registered tunnel connection' tunnel.log && break; sleep 1; done
-          if ! grep -q 'Registered tunnel connection' tunnel.log; then
-            tail -15 tunnel.log
-            exit 1
-          fi
-          url=$(grep -m1 -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log)
-          timeout 20s gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f state=success -f context="lot004/synthetic-relay/$GITHUB_RUN_ID" \
-            -f description='Synthetic connectivity endpoint' -f target_url="$url" --silent
+          port=$(cat probe.port)
+          ssh -F /dev/null -p 443 -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=known-pinggy -o IdentityFile=none -o RequestTTY=force -R "0:127.0.0.1:$port" free.pinggy.io > pinggy.log 2>&1 &
+          ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=known-localhost -o IdentityFile=none -R "80:127.0.0.1:$port" nokey@localhost.run > localhost-run.log 2>&1 &
+          for i in {1..26}; do
+            grep -Eq 'https://[a-zA-Z0-9.-]+\.(pinggy\.link|lhr\.life|lhr\.rocks|localhost\.run)' pinggy.log localhost-run.log && break
+            sleep 1
+          done
+          sleep 2
+          found=0
+          for provider in pinggy localhost-run; do
+            url=$(grep -m1 -oE 'https://[a-zA-Z0-9.-]+\.(pinggy\.link|lhr\.life|lhr\.rocks|localhost\.run)' "$provider.log" || :)
+            if [[ -n "$url" ]]; then
+              timeout 20s gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+                -f state=success -f context="lot004/synthetic-relay/$GITHUB_RUN_ID/$provider" \
+                -f description='Synthetic connectivity endpoint' -f target_url="$url" --silent
+              found=1
+            else
+              tail -5 "$provider.log"
+            fi
+          done
+          test "$found" = 1
       - name: Wait for the external synthetic probe
         run: |
           set -euo pipefail
