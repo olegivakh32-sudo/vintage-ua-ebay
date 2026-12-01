@@ -2,7 +2,7 @@ name: LOTNEXO LOT-004 protected trial
 
 on:
   push:
-    tags: [p094-lotnexo-lot004-093]
+    tags: [p094-lotnexo-lot004-093-r2]
 
 concurrency:
   group: lotnexo-lot004-093
@@ -15,7 +15,7 @@ jobs:
   trial:
     if: >-
       github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
-      github.ref == 'refs/tags/p094-lotnexo-lot004-093' &&
+      github.ref == 'refs/tags/p094-lotnexo-lot004-093-r2' &&
       github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 34
@@ -26,7 +26,6 @@ jobs:
     env:
       ALLOW_PAID_AI: '0'
       ENABLE_LIVE_PUBLISH: '0'
-      TRIAL: ${{ runner.temp }}/lotnexo-lot004
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -35,6 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          TRIAL="$RUNNER_TEMP/lotnexo-lot004"
+          printf 'TRIAL=%s\n' "$TRIAL" >> "$GITHUB_ENV"
           mkdir -p "$TRIAL/runtime" "$TRIAL/private"
           git archive "$GITHUB_SHA" -- \
             acceptance_stage.py ai_pilot.py app.py blind_live_pilot.py carrier_policy.py \
@@ -66,12 +67,13 @@ jobs:
             exit 0
           fi
           env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_relay.py private private/relay.json > private/relay.log 2>&1 &
-          for i in {1..24}; do [[ -s private/relay.json ]] && break; sleep .25; done
+          for ((poll = 0; poll < 24; poll++)); do [[ -s private/relay.json ]] && break; sleep .25; done
           port=$(jq -er '.port' private/relay.json)
+          : > private/tunnel.log
           ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=private/known-relay -o IdentityFile=none -o ServerAliveInterval=20 -o ServerAliveCountMax=2 -R "80:127.0.0.1:$port" nokey@localhost.run -- --output json > private/tunnel.log 2>&1 &
           host=
-          for i in {1..38}; do
-            host=$(jq -Rr 'fromjson? | select(.type=="run.localhost.tunnel.registered") | .data.address' private/tunnel.log | head -1)
+          for ((poll = 0; poll < 38; poll++)); do
+            host=$(jq -nRr 'first(inputs | fromjson? | select(.type=="run.localhost.tunnel.registered") | .data.address)' private/tunnel.log)
             [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]] && break
             sleep 1
           done
@@ -87,7 +89,7 @@ jobs:
           set -euo pipefail
           cd "$TRIAL"
           if [[ "${{ steps.transport.outputs.mode }}" == relay ]]; then
-            for i in {1..100}; do [[ -f private/input.ready ]] && break; sleep 5; done
+            for ((poll = 0; poll < 100; poll++)); do [[ -f private/input.ready ]] && break; sleep 5; done
             test -f private/input.ready
           fi
           test -s private/blind.zip
@@ -108,8 +110,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Every LOT-004 trial tag must claim the same one-time GitHub ref.
           recorded=$(timeout 25s gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="${GITHUB_REF}-reserved" -f sha="$GITHUB_SHA" --jq '.object.sha')
+            -f ref=refs/tags/p094-lotnexo-lot004-093-reserved -f sha="$GITHUB_SHA" --jq '.object.sha')
           test "$recorded" = "$GITHUB_SHA"
           printf 'sha=%s\n' "$recorded" >> "$GITHUB_OUTPUT"
       - name: Generate once within the approved limit
@@ -135,7 +138,7 @@ jobs:
           cd "$TRIAL"
           if [[ "${{ steps.transport.outputs.mode }}" == relay ]]; then
             timeout 65s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py relay-evidence private
-            for i in {1..72}; do [[ -f private/evidence.received ]] && break; sleep 5; done
+            for ((poll = 0; poll < 72; poll++)); do [[ -f private/evidence.received ]] && break; sleep 5; done
             test -f private/evidence.received
           else
             timeout 75s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py deliver private

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
@@ -6,8 +7,9 @@ import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 from cryptography.exceptions import InvalidTag
@@ -17,15 +19,16 @@ import requests
 
 from customs_evidence import tariff_candidates
 from owner_photo_trial import CAP, OwnerPhotoBudget, quote, verified_inputs
-from owner_photo_trial_live import (APPROVAL, TAG, TRANSFER_SECRET, decrypt_evidence, encrypt_evidence,
+from owner_photo_trial_live import (APPROVAL, APPROVED_USD, TAG, TRANSFER_SECRET, decrypt_evidence, encrypt_evidence,
                                     fetch_private_archive, preflight, protected_revision, reserve, seal_lot,
                                     send_private_evidence, transfer_urls)
 from s1_acceptance import StopRun, run_lots
-from terra_live_plan import API, REPOSITORY
+from terra_live_plan import API, REPOSITORY, TERRA, billable_input
 from test_blind_live_pilot import response
 from test_holdout10_acceptance import paid_reply
 from test_mobile import m
 from test_s1_acceptance import RESEARCH, VISUAL
+from visual_protocol import VISUAL_TEXT
 
 
 class OwnerPhotoTrialTests(TestCase):
@@ -82,6 +85,57 @@ class OwnerPhotoTrialTests(TestCase):
         with self.assertRaisesRegex(StopRun, 'ALREADY_RESERVED'):
             reserve(path, seal | {'archive_sha256': 'd' * 64}, 'e' * 40)
 
+    def test_simultaneous_workers_can_reserve_the_same_approval_only_once(self):
+        seal, _ = verified_inputs(self.archive())
+        directory = self.root / 'private'
+        barrier = Barrier(2, timeout=5)
+
+        def compete(revision):
+            barrier.wait()
+            try:
+                reserve(directory, seal, revision)
+            except StopRun as error:
+                self.assertEqual(str(error), 'LOT_004_APPROVAL_ALREADY_RESERVED')
+                return None
+            return revision
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            winners = [winner for winner in pool.map(compete, ('a' * 40, 'b' * 40)) if winner]
+
+        self.assertEqual(len(winners), 1)
+        receipt = json.loads((directory / APPROVAL / 'reservation.json').read_bytes())
+        self.assertEqual(receipt['revision'], winners[0])
+        self.assertEqual(Decimal(receipt['maximum_reserve_usd']), Decimal('0.92350'))
+
+    def test_owner_budget_blocks_excess_before_generation_and_does_not_retry_timeouts(self):
+        seal, _ = verified_inputs(self.archive())
+        lot = seal['lot']
+        original = {'model': TERRA, 'reasoning': {'effort': 'low'}, 'max_output_tokens': 2000,
+                    'text': VISUAL_TEXT, 'input': [{'role': 'user', 'content': [
+                        {'type': 'input_image', 'image_url': 'fixture'} for _ in self.originals]}]}
+
+        over_cap = OwnerPhotoBudget(self.root / 'over-cap', 'a' * 40, seal)
+        over_cap.cap = Decimal('0.01799')
+        count_only = Mock(return_value=response({'input_tokens': 8000}))
+        with self.assertRaisesRegex(StopRun, 'APPROVED_BUDGET_EXCEEDED'):
+            over_cap.send(count_only, None, {'headers': {}, 'json': over_cap.bind(lot, original)})
+        self.assertEqual([call.args[2] for call in count_only.call_args_list], [API + '/responses/input_tokens'])
+
+        uncertain = OwnerPhotoBudget(self.root / 'uncertain', 'a' * 40, seal)
+        transport = Mock(side_effect=[response({'input_tokens': 8000}), requests.Timeout('fixture timeout')])
+        wire = uncertain.bind(lot, original)
+        with self.assertRaisesRegex(StopRun, 'TRANSPORT_UNCERTAIN'):
+            uncertain.send(transport, None, {'headers': {}, 'json': wire})
+        with self.assertRaises(StopRun):
+            uncertain.bind(lot, original)
+        with self.assertRaises(StopRun):
+            uncertain.send(transport, None, {'headers': {}, 'json': wire})
+        self.assertEqual([call.args[2] for call in transport.call_args_list],
+                         [API + '/responses/input_tokens', API + '/responses'])
+        ledger = json.loads(uncertain.path.read_bytes())
+        self.assertEqual(ledger['status'], 'STOPPED')
+        self.assertEqual(Decimal(ledger['unsettled_reserve_usd']), Decimal('0.01800'))
+
     def test_preflight_requires_local_publish_disabled_and_current_taxonomy(self):
         config = {'ALLOW_PAID_AI': '0', 'ENABLE_LIVE_PUBLISH': '0',
                   'P094_PILOT_OPENAI_API_KEY': 'test-key'}
@@ -96,11 +150,14 @@ class OwnerPhotoTrialTests(TestCase):
 
     def test_actions_requires_exact_tag_first_attempt_and_durable_reservation(self):
         revision = 'a' * 40
+        legacy_tag = 'refs/tags/p094-lotnexo-lot004-093'
         config = {'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'push', 'GITHUB_REPOSITORY': REPOSITORY,
                   'GITHUB_REF': TAG, 'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_SHA': revision}
         self.assertEqual(protected_revision(config), revision)
-        for invalid in ({'GITHUB_REF': f'{TAG}-reserved'}, {'GITHUB_RUN_ATTEMPT': '2'}, {'GITHUB_ACTIONS': ''}):
-            with self.assertRaises(StopRun):
+        for invalid in ({'GITHUB_REF': legacy_tag}, {'GITHUB_REF': f'{legacy_tag}-reserved'},
+                        {'GITHUB_REF': 'refs/heads/p094-quality-validation'}, {'GITHUB_RUN_ATTEMPT': '2'},
+                        {'GITHUB_ACTIONS': ''}):
+            with self.subTest(invalid=invalid), self.assertRaises(StopRun):
                 protected_revision(config | invalid)
         with self.assertRaises(StopRun):
             protected_revision(config, execute=True)
@@ -222,16 +279,18 @@ class OwnerPhotoTrialTests(TestCase):
                 return response({'aspects': [{'localizedAspectName': 'Type', 'aspectConstraint': {'aspectRequired': True}}]})
             self.assertEqual(method, 'POST')
             request = kwargs['json']
-            if url == API + '/responses/input_tokens':
-                return response({'input_tokens': 4100 if request.get('tools') else 2600})
-            self.assertEqual(url, API + '/responses')
             step = 'research' if request.get('tools') else 'photos'
+            _, _, max_base, max_output, max_searches = budget.steps[step]
+            if url == API + '/responses/input_tokens':
+                return response({'input_tokens': max_base})
+            self.assertEqual(url, API + '/responses')
             ledger = json.loads(budget.path.read_bytes())
             self.assertGreater(Decimal(ledger['unsettled_reserve_usd']), 0)
             self.assertLessEqual(Decimal(ledger['metered_usd']) + Decimal(ledger['unsettled_reserve_usd']), CAP)
             sends.append(step)
-            return (paid_reply(request, RESEARCH, 15000, 320, 1) if step == 'research' else
-                    paid_reply(request, replies, 2600, 280, 0))
+            content = RESEARCH if step == 'research' else replies
+            return paid_reply(request, content, billable_input(max_base, max_output, max_searches),
+                              max_output, max_searches)
 
         with (patch.dict('sys.modules', {'app': m}), patch.object(m, 'OPENAI_API_KEY', 'offline-only'),
               patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
@@ -239,6 +298,12 @@ class OwnerPhotoTrialTests(TestCase):
             run_lots(budget, {lot: photos}, out)
         card = json.loads((out / f'{lot}-card.json').read_bytes())
         self.assertEqual(sends, ['photos', 'research'])
+        ledger = json.loads(budget.path.read_bytes())
+        self.assertEqual([Decimal(row['metered_usd']) for row in ledger['attempts']],
+                         [Decimal('0.01800'), Decimal('0.90550')])
+        self.assertEqual(Decimal(ledger['metered_usd']), Decimal('0.92350'))
+        self.assertLessEqual(Decimal(ledger['metered_usd']), APPROVED_USD)
+        self.assertEqual(Decimal(ledger['unsettled_reserve_usd']), 0)
         self.assertIn('get_item_aspects_for_category', reads)
         self.assertEqual(card['stage_http'], {'visual': 200, 'research': 200, 'draft': 200})
         self.assertEqual(card['main_photo'], 4)

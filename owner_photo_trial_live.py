@@ -31,7 +31,7 @@ from terra_live_plan import REPOSITORY, taxonomy_ready
 
 
 APPROVAL = 'lot-004-20261201'
-TAG = 'refs/tags/p094-lotnexo-lot004-093'
+TAG = 'refs/tags/p094-lotnexo-lot004-093-r2'
 TRANSFER_SECRET = 'LOTNEXO_LOT004_TRANSFER_URLS'
 ARCHIVE_SHA = '065dbd6f818425bd2dcb19955c566f16d00e7272999e5bfa9a7313be1392ef43'
 ARCHIVE_BYTES = 16_926_770
