@@ -2,20 +2,23 @@ name: LOTNEXO private relay connectivity check
 
 on:
   push:
-    tags: [p094-lotnexo-lot004-relay-check]
+    tags: [p094-lotnexo-lot004-relay-check-2]
 
-permissions: {}
+permissions:
+  statuses: write
 
 jobs:
   connectivity:
     if: >-
       github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
-      github.ref == 'refs/tags/p094-lotnexo-lot004-relay-check' &&
+      github.ref == 'refs/tags/p094-lotnexo-lot004-relay-check-2' &&
       github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - name: Start a synthetic HTTPS reachability check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
@@ -51,12 +54,10 @@ jobs:
             tail -15 tunnel.log
             exit 1
           fi
-          grep -m1 -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log > endpoint.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: synthetic-endpoint
-          path: ${{ runner.temp }}/lotnexo-relay-check/endpoint.txt
-          retention-days: 1
+          url=$(grep -m1 -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log)
+          timeout 20s gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context="lot004/synthetic-relay/$GITHUB_RUN_ID" \
+            -f description='Synthetic connectivity endpoint' -f target_url="$url" --silent
       - name: Wait for the external synthetic probe
         run: |
           set -euo pipefail
