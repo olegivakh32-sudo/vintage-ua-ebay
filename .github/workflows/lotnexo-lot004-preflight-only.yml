@@ -1,0 +1,89 @@
+name: LOT-004 PREFLIGHT ONLY
+
+on:
+  push:
+    tags: [p094-lotnexo-lot004-preflight-only]
+
+concurrency:
+  group: lot004-preflight-only
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    if: >-
+      github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
+      github.ref == 'refs/tags/p094-lotnexo-lot004-preflight-only' &&
+      github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+      statuses: write
+    env:
+      ALLOW_PAID_AI: '0'
+      ENABLE_LIVE_PUBLISH: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare diagnostic dependencies
+        run: |
+          set -euo pipefail
+          umask 077
+          private="$RUNNER_TEMP/lot004-preflight"
+          mkdir "$private"
+          printf 'PREFLIGHT_PRIVATE=%s\n' "$private" >> "$GITHUB_ENV"
+          python3 -m venv "$private/venv"
+          timeout 100s "$private/venv/bin/python" -m pip install -q -r requirements.txt
+      - name: Open signed relay for the synthetic ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private="$PREFLIGHT_PRIVATE"
+          "$private/venv/bin/python" -B lot004_preflight_only.py serve "$private" > "$private/relay.log" 2>&1 &
+          for ((poll = 0; poll < 24; poll++)); do [[ -s "$private/relay.json" ]] && break; sleep .25; done
+          port=$(jq -er '.port' "$private/relay.json")
+          : > "$private/tunnel.log"
+          ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$private/known-relay" -o IdentityFile=none -o ServerAliveInterval=20 -o ServerAliveCountMax=2 -R "80:127.0.0.1:$port" nokey@localhost.run -- --output json > "$private/tunnel.log" 2>&1 &
+          host=
+          for ((poll = 0; poll < 38; poll++)); do
+            host=$(jq -nRr 'first(inputs | fromjson? | select(.type=="run.localhost.tunnel.registered") | .data.address)' "$private/tunnel.log")
+            [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]] && break
+            sleep 1
+          done
+          [[ "$host" =~ ^[a-z0-9-]{8,}\.app\.lhr\.life$ ]]
+          handshake=$(jq -er '.challenge + "." + .recipient' "$private/relay.json")
+          timeout 20s gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context="lot004/preflight-relay/$GITHUB_RUN_ID" \
+            -f description="$handshake" -f target_url="https://$host" --silent
+      - name: Confirm receipt of the synthetic ZIP
+        id: fixture
+        run: |
+          set -euo pipefail
+          for ((poll = 0; poll < 40; poll++)); do [[ -f "$PREFLIGHT_PRIVATE/input.ready" ]] && break; sleep 3; done
+          test -f "$PREFLIGHT_PRIVATE/input.ready"
+      - name: Read model metadata, count tokens and read eBay Taxonomy
+        env:
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+          LOTNEXO_LOT004_TRANSFER_URLS: ${{ secrets.LOTNEXO_LOT004_TRANSFER_URLS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          timeout 80s "$PREFLIGHT_PRIVATE/venv/bin/python" -B lot004_preflight_only.py check "$PREFLIGHT_PRIVATE"
+      - name: Return encrypted diagnostic output and check acknowledgment
+        if: always() && steps.fixture.outcome == 'success'
+        run: |
+          set -euo pipefail
+          umask 077
+          timeout 25s "$PREFLIGHT_PRIVATE/venv/bin/python" -B lot004_preflight_only.py deliver "$PREFLIGHT_PRIVATE"
+          for ((poll = 0; poll < 40; poll++)); do [[ -f "$PREFLIGHT_PRIVATE/evidence.received" ]] && break; sleep 3; done
+          test -f "$PREFLIGHT_PRIVATE/evidence.received"
