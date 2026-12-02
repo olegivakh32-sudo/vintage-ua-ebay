@@ -25,6 +25,8 @@ import requests
 
 from blind_live_pilot import free_preflight
 from ebay_sandbox_probe import production_taxonomy, production_taxonomy_token
+from owner_photo_supabase import deliver_result, fetch_input, probe_output
+from owner_photo_transfer import ArchiveSpec
 from owner_photo_trial import CAP, RATES_EXPIRE, TERRA, OwnerPhotoBudget, verified_inputs
 from s1_acceptance import StopRun, durable_report, run_lots
 from terra_live_plan import REPOSITORY, taxonomy_ready
@@ -228,6 +230,40 @@ def send_private_evidence(url, source):
             raise StopRun('PRIVATE_EVIDENCE_UPLOAD_FAILED')
 
 
+def storage_operation(mode, directory, revision, config):
+    plan = json.loads(config.get(TRANSFER_SECRET) or '{}')
+    if isinstance(plan, dict) and plan.get('provider') == 'supabase-v1':
+        spec = ArchiveSpec(ARCHIVE_BYTES, ARCHIVE_SHA)
+        if mode == 'fetch':
+            fetch_input(plan, spec, directory / 'blind.zip')
+        elif mode == 'probe':
+            probe_output(plan, spec)
+        else:
+            run_id = config.get('GITHUB_RUN_ID', '')
+            if not re.fullmatch(r'[0-9]{1,20}', run_id):
+                raise StopRun('ACTIONS_RUN_ID_REQUIRED')
+            destination = directory / 'evidence.enc'
+            if not destination.exists():
+                encrypt_evidence(directory, destination)
+            deliver_result(plan, spec, destination, run_id, revision)
+        return
+
+    urls = transfer_urls(config)
+    if mode == 'fetch':
+        source = urls['read_url']
+        require_private_object(source)
+        fetch_private_archive(source, directory / 'blind.zip')
+    elif mode in ('probe', 'deliver'):
+        destination = directory / 'evidence.enc'
+        encrypt_evidence(directory, destination)
+        target = urls['write_url']
+        if mode == 'deliver':
+            require_private_object(target)
+        send_private_evidence(target, destination)
+        if mode == 'probe':
+            require_private_object(target)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('fetch', 'probe', 'preflight', 'execute', 'deliver', 'relay-evidence'))
@@ -237,19 +273,8 @@ def main():
     archive = directory / 'blind.zip'
     try:
         revision = protected_revision(os.environ, execute=args.mode == 'execute')
-        if args.mode == 'fetch':
-            source = transfer_urls(os.environ)['read_url']
-            require_private_object(source)
-            fetch_private_archive(source, archive)
-        elif args.mode in ('probe', 'deliver'):
-            destination = directory / 'evidence.enc'
-            encrypt_evidence(directory, destination)
-            target = transfer_urls(os.environ)['write_url']
-            if args.mode == 'deliver':
-                require_private_object(target)
-            send_private_evidence(target, destination)
-            if args.mode == 'probe':
-                require_private_object(target)
+        if args.mode in ('fetch', 'probe', 'deliver'):
+            storage_operation(args.mode, directory, revision, os.environ)
         elif args.mode == 'relay-evidence':
             encrypt_evidence(directory, directory / 'evidence.enc')
             (directory / 'evidence.ready').touch()
@@ -260,7 +285,7 @@ def main():
             durable_report(directory / 'preflight.json', report | {'revision': revision, 'archive_sha256': ARCHIVE_SHA})
         else:
             execute(archive, directory, revision)
-    except (StopRun, OSError, ValueError, BadZipFile, KeyError, InvalidTag, Image.DecompressionBombError,
+    except (StopRun, OSError, ValueError, TypeError, BadZipFile, KeyError, InvalidTag, Image.DecompressionBombError,
             requests.RequestException) as error:
         reason = str(error) if isinstance(error, StopRun) else 'LOT_004_STOPPED_CHECK_PRIVATE_RECEIPTS'
         if args.mode != 'deliver' and directory.is_dir():

@@ -43,7 +43,7 @@ jobs:
             ebay_sandbox_probe.py hold_package.py identity_evidence.py listing_review.py \
             manual_listing.py market_evidence.py market_profit.py measurement_units.py \
             mobile_photos.py multiview_acceptance.py museum_photo_evidence.py \
-            openai_auth_diagnostic.py owner_access.py owner_photo_trial.py owner_photo_trial_live.py owner_photo_trial_relay.py owner_photo_transfer.py \
+            openai_auth_diagnostic.py owner_access.py owner_photo_trial.py owner_photo_trial_live.py owner_photo_trial_relay.py owner_photo_transfer.py owner_photo_supabase.py \
             photo_assessment.py primary_documents.py product_codes.py product_evidence.py \
             recognition_benchmark.py recognition_research.py requirements.txt s1_acceptance.py \
             sellable_scope.py terra_live_plan.py visual_protocol.py workspace_db.py workspace_ebay.py \
@@ -61,8 +61,8 @@ jobs:
           umask 077
           cd "$TRIAL"
           if [[ -n "$LOTNEXO_LOT004_TRANSFER_URLS" ]]; then
-            timeout 85s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py fetch private
-            timeout 45s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py probe private
+            timeout 300s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py fetch private
+            timeout 90s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py probe private
             echo 'mode=storage' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -150,5 +150,5 @@ jobs:
             for ((poll = 0; poll < 72; poll++)); do [[ -f private/evidence.received ]] && break; sleep 5; done
             test -f private/evidence.received
           else
-            timeout 75s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py deliver private
+            timeout 300s env -u PYTHONPATH .venv/bin/python -B runtime/owner_photo_trial_live.py deliver private
           fi
