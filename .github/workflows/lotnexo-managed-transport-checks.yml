@@ -1,0 +1,24 @@
+name: LOTNEXO managed transport checks
+on:
+  pull_request:
+    paths:
+      - 'lotnexo_managed_transport.py'
+      - 'test_lotnexo_managed_transport.py'
+      - 'test_owner_photo_supabase.py'
+      - 'owner_photo_supabase.py'
+      - 'owner_photo_transfer.py'
+      - 'supabase/**'
+      - 'requirements.txt'
+      - '.github/workflows/lotnexo-managed-transport*.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --disable-pip-version-check -r requirements.txt
+      - run: python3 -B -m unittest test_lotnexo_managed_transport

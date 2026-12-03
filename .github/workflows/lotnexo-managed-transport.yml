@@ -1,0 +1,37 @@
+name: LOTNEXO managed transport
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Registered transport job UUID
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: lotnexo-managed-${{ inputs.job }}
+  cancel-in-progress: false
+jobs:
+  transport:
+    if: github.repository_id == '1360288723' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: p094-vision-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install transport libraries
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lotnexo-venv"
+          "$RUNNER_TEMP/lotnexo-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt
+      - name: Receive archive and return encrypted receipt
+        env:
+          LOTNEXO_JOB: ${{ inputs.job }}
+          LOTNEXO_PROJECT: ${{ vars.LOTNEXO_TRANSPORT_PROJECT }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/lotnexo-venv/bin/python" -B lotnexo_managed_transport.py worker "$RUNNER_TEMP/lotnexo-private"

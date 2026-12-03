@@ -1,0 +1,57 @@
+# LOTNEXO readiness register
+
+| Component | State | Evidence or remaining work |
+|---|---|---|
+| Supabase encrypted chunk transport, checkpoint and return | Previously verified | Both synthetic archive sizes passed the Cloud-only round trip. Reused by the managed transport. |
+| Android OpenPGP and offline Base64 | Previously verified | Owner confirmed both signatures and both clipboard sizes. Retained as an operator fallback. |
+| Old manual GitHub transport | Retired | Run #47069623486 stopped before downloading an archive due to SMALL byte length. No rerun. |
+| Managed dispatch, archive intake, receipt and cleanup | Implemented on the working branch | Local integration uses a fake registry and Storage. It exercises real AES-GCM, part hashing, output verification, acknowledgment and retryable cleanup. |
+| GitHub OIDC and Supabase registry | Implemented, deployment pending | Edge Function verifies GitHub issuer, audience, repository and owner IDs, environment, ref, workflow and revision. SQL atomically binds a registered job to one GitHub run. Provider-side deployment and identity checks remain. |
+| LOT-004 | Awaiting transport and owner approval | Confirm deployment and quota, agree on the authorized original input and run the existing protected analysis within $0.93. No analysis or reservation made. |
+| Recognition quality ≥90% and 100 lots/day | Unverified product targets | Define a representative labeled set, quality criteria, budget and throughput benchmarks. |
+| Attributes, SEO, pricing, category, shipping, customs, compliance, HOLD, Android, and eBay publication | Existing code to assess | Keep each module's release acceptance here. No new live verification or production change in this stage. |
+
+## Managed transport activation
+
+The operator requires the existing Supabase service-role HTTP binding on Cloud.
+The initial configuration requires an approved deployment of the migration and
+Edge Function to the intended Supabase project. Supabase provides the Edge Function's
+service-role identity. Configure `LOTNEXO_TRANSPORT_REF` to one approved full Git ref.
+Deploy the function with gateway JWT verification disabled for this function only
+(`supabase functions deploy lotnexo-transport --no-verify-jwt`). Its first operation
+validates the GitHub OIDC JWT against GitHub's JWKS and this application's claims.
+Keep the registry restricted to the service role. OIDC credentials never enter GitHub
+secrets or the workflow inputs. Archive parts remain in the existing private bucket.
+
+The dispatch workflow must be registered on GitHub's default branch before
+`workflow_dispatch` becomes available. Follow normal review and approval for that
+change. The approved execution ref must be allowed by the existing GitHub Environment.
+Configure `LOTNEXO_TRANSPORT_PROJECT` as an Environment variable containing only
+the public project ref. The first live test must check the real OIDC claims,
+permissions, PostgREST function, redacted logs and quota before accepting this route.
+
+## Operator commands after activation
+
+In the operator shell, set only the public project selector
+`LOTNEXO_PROJECT` and use the configured HTTP secret.
+
+```sh
+python lotnexo_managed_transport.py stage "$job_dir" --archive "$archive" --revision "$reviewed_sha"
+python lotnexo_managed_transport.py dispatch "$job_dir" --ref "$approved_ref"
+python lotnexo_managed_transport.py collect "$job_dir"
+```
+
+The operator staging directory has mode 0700. A job UUID is the only dispatch
+input. The worker claims that job using OIDC, downloads and validates the archive,
+and returns an encrypted receipt. Collect verifies the result before clearing the
+registry payload and deleting exact object names. The job row retains its revision
+and run ID. The local dispatch marker prevents a duplicate after an ambiguous CLI
+response. Inspect GitHub before deciding how to recover an ambiguous dispatch.
+Securely retain the scope journal until receive or cleanup succeeds.
+
+A failed or abandoned job remains inaccessible to the broker after its registry
+deadline. Run `python lotnexo_managed_transport.py expire "$job_dir"` once all
+signed URLs expire. It removes the recorded Storage objects and registry data.
+A partially staged job without a finalized plan needs recovery from its private
+scope journal. Provider deployment, retention scheduling and GitHub-to-Supabase
+verification are open release gates.
