@@ -97,10 +97,13 @@ class Operator:
         key = os.environ.get('LOTNEXO_SUPABASE_KEY', '')
         self.storage = storage.Signer(project, key, legacy=True)
         self.registry = f'https://{project}.supabase.co/rest/v1/lotnexo_transport_jobs'
+        self.registry_headers = self.storage.headers | {
+            'Accept-Profile': 'lotnexo_transport', 'Content-Profile': 'lotnexo_transport',
+        }
 
     def row(self, job):
         rows = read_json('GET', f'{self.registry}?id=eq.{job_id(job)}',
-                         headers=self.storage.headers)
+                         headers=self.registry_headers)
         if len(rows) > 1:
             raise StopRun('TRANSPORT_JOB_DUPLICATE')
         return rows[0] if rows else None
@@ -115,7 +118,7 @@ class Operator:
                'expires_at': expires.isoformat(), 'cleanup_after': cleanup_after.isoformat(),
                'storage_scope': state['scope'], 'input_parts': len(plan['input']),
                'output_parts': len(plan['result']), 'payload': payload}
-        read_json('POST', self.registry, headers=self.storage.headers | {
+        read_json('POST', self.registry, headers=self.registry_headers | {
             'Prefer': 'resolution=ignore-duplicates,return=minimal',
         }, body=row, allowed=(200, 201, 204))
         stored = self.row(state['id'])
@@ -124,7 +127,7 @@ class Operator:
 
     def acknowledge(self, job, run_id):
         read_json('PATCH', f'{self.registry}?id=eq.{job_id(job)}&run_id=eq.{run_id}',
-                  headers=self.storage.headers, body={
+                  headers=self.registry_headers, body={
                       'acknowledged_at': datetime.now(timezone.utc).isoformat(), 'payload': None,
                   }, allowed=(204,))
         row = self.row(job)
@@ -301,7 +304,7 @@ def expire(operator, directory):
     cleanup_storage(operator.storage, state, len(plan['result']))
     if row:
         read_json('DELETE', f"{operator.registry}?id=eq.{job_id(state['id'])}",
-                  headers=operator.storage.headers, allowed=(204,))
+                  headers=operator.registry_headers, allowed=(204,))
     retire_local(directory, state)
     print('Expired transport job and temporary objects removed.', flush=True)
 

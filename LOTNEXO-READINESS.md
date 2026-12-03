@@ -20,7 +20,11 @@ service-role identity. The Edge Function pins one approved full Git ref.
 Deploy the function with gateway JWT verification disabled for this function only
 (`supabase functions deploy lotnexo-transport --no-verify-jwt`). Its first operation
 validates the GitHub OIDC JWT against GitHub's JWKS and this application's claims.
-Keep the registry restricted to the service role. OIDC credentials never enter GitHub
+Expose only the dedicated `lotnexo_transport` schema in Supabase Data API.
+Keep the registry restricted to the service role. The table has RLS enabled
+and no client policies. The claim RPC is SECURITY INVOKER and is executable
+only by the service role among API roles. Operator and Edge requests select
+the dedicated schema with PostgREST profiles. OIDC credentials never enter GitHub
 secrets or the workflow inputs. Archive parts remain in the existing private bucket.
 
 The dispatch workflow must be registered on GitHub's default branch before
@@ -67,18 +71,20 @@ Activation approved. Applied Supabase migration `20261203155451`
 without GitHub OIDC with HTTP 401. The function pins the approved transport ref
 to `refs/tags/p095-lotnexo-managed-transport`.
 
-The Supabase Data API returns HTTP 503 (`PGRST002`, schema cache unavailable)
-for the authenticated registry query. It returned 503 before activation as
-well. The Storage bucket metadata returns HTTP 200. The account token can read
-and write migrations and functions. Project health, PostgREST settings and
-database query endpoints deny that token. GitHub also returned HTTP 403 when
-adding the exact tag rule in `p094-vision-pilot`.
+The owner confirmed that Data API is disabled. Supabase reported PostgreSQL
+`3F000` for the disabled-API placeholder schema. The exact GitHub Environment
+Tag rule is present. Migration `20261203182831` moved the registry and claim
+function out of `public` to `lotnexo_transport` without changing job data.
+Edge Function version 2 is ACTIVE and targets that schema. The pinned worker
+tag is unchanged because it uses the Edge endpoint and signed Storage URLs,
+without querying PostgREST. Use the updated operator from this branch.
 
-Default branch workflow registration and live Actions verification are
-pending. Restore the Data API, verify service-role registry access and confirm
-the exact Tag rule before registration. Only the workflow file belongs on main.
-The transport job executes on the pinned tag. The hourly cleanup job starts
-when the workflow is registered.
+Next, activate Data API with **only `lotnexo_transport`** in Exposed schemas.
+Before registering the workflow in main, verify that the scoped service-role
+registry read returns 200, requests cannot use `public` as an API profile,
+and client roles cannot read the registry or invoke the claim RPC. Then
+register only the workflow file, run the protected transport, and verify
+retention. The current token cannot configure the Data API.
 
 ## Rollback
 
@@ -86,8 +92,8 @@ Disable the managed GitHub workflow first to stop new dispatches and maintenance
 Remove only its registration from main. Disable or delete the new Edge Function
 and drain or expire outstanding jobs before rolling back the additive migration.
 After verifying the transport registry is empty or its non-sensitive audit data
-has been retained, drop only `public.lotnexo_claim_transport_job(uuid,text,text)`
-and `public.lotnexo_transport_jobs`. Use normal Storage deletion for the recorded
+has been retained, drop only `lotnexo_transport.lotnexo_claim_transport_job(uuid,text,text)`
+and `lotnexo_transport.lotnexo_transport_jobs`. Use normal Storage deletion for the recorded
 scopes. Keep the existing bucket, unrelated objects, credentials and database
 objects in place.
 

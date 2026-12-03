@@ -20,6 +20,8 @@ function reply(status: number, value: unknown) {
 async function sweepExpired(project: string, serviceKey: string) {
   const auth = { apikey: serviceKey, Authorization: "Bearer " + serviceKey,
     "Content-Type": "application/json" };
+  const registryHeaders = { ...auth, "Accept-Profile": "lotnexo_transport",
+    "Content-Profile": "lotnexo_transport" };
   const now = new Date().toISOString();
   const rows = new URL(project + "/rest/v1/lotnexo_transport_jobs");
   rows.searchParams.set("select", "id,storage_scope,input_parts,output_parts");
@@ -27,7 +29,7 @@ async function sweepExpired(project: string, serviceKey: string) {
   rows.searchParams.set("cleanup_after", "lt." + now);
   rows.searchParams.set("order", "cleanup_after,id");
   rows.searchParams.set("limit", "8");
-  const result = await fetch(rows, { headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) });
+  const result = await fetch(rows, { headers: registryHeaders, redirect: "error", signal: AbortSignal.timeout(5000) });
   if (!result.ok) throw Error("registry");
   let cleaned = 0;
   for (const row of await result.json()) {
@@ -55,7 +57,7 @@ async function sweepExpired(project: string, serviceKey: string) {
     });
     if (!listed.ok || (await listed.json()).length !== 0) throw Error("scope_not_empty");
     const update = await fetch(project + "/rest/v1/lotnexo_transport_jobs?id=eq." + row.id, {
-      method: "PATCH", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000),
+      method: "PATCH", headers: registryHeaders, redirect: "error", signal: AbortSignal.timeout(5000),
       body: JSON.stringify({ payload: null, cleaned_at: now }),
     });
     if (!update.ok) throw Error("registry");
@@ -118,6 +120,7 @@ Deno.serve(async (request) => {
         apikey: serviceKey,
         Authorization: "Bearer " + serviceKey,
         "Content-Type": "application/json",
+        "Content-Profile": "lotnexo_transport",
       },
       redirect: "error",
       signal: AbortSignal.timeout(10000),
