@@ -1,5 +1,7 @@
 name: LOTNEXO managed transport
 on:
+  schedule:
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       job:
@@ -9,11 +11,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: lotnexo-managed-${{ inputs.job }}
+  group: lotnexo-managed-${{ inputs.job || github.event_name }}
   cancel-in-progress: false
 jobs:
   transport:
-    if: github.repository_id == '1360288723' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     environment: p094-vision-pilot
     timeout-minutes: 15
@@ -31,7 +33,38 @@ jobs:
       - name: Receive archive and return encrypted receipt
         env:
           LOTNEXO_JOB: ${{ inputs.job }}
-          LOTNEXO_PROJECT: ${{ vars.LOTNEXO_TRANSPORT_PROJECT }}
+          LOTNEXO_PROJECT: ckkhsyljhwxodpucbomn
         run: |
           umask 077
           "$RUNNER_TEMP/lotnexo-venv/bin/python" -B lotnexo_managed_transport.py worker "$RUNNER_TEMP/lotnexo-private"
+  cleanup:
+    if: github.repository_id == '1360288723' && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Clean expired private transport jobs
+        run: |
+          node --input-type=module <<'JS'
+          try {
+            const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            if (url.protocol !== 'https:' || !url.hostname.endsWith('.actions.githubusercontent.com')) throw Error();
+            url.searchParams.set('audience', 'lotnexo-transport');
+            const token = await fetch(url, {
+              headers: { Authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN },
+              redirect: 'error', signal: AbortSignal.timeout(20000)
+            });
+            if (!token.ok) throw Error();
+            const cleanup = await fetch('https://ckkhsyljhwxodpucbomn.supabase.co/functions/v1/lotnexo-transport/cleanup', {
+              method: 'POST', headers: { Authorization: 'Bearer ' + (await token.json()).value },
+              redirect: 'error', signal: AbortSignal.timeout(60000)
+            });
+            if (!cleanup.ok) throw Error();
+            console.log('Expired jobs cleaned:', Number((await cleanup.json()).cleaned));
+          } catch {
+            console.error('Transport retention request failed.');
+            process.exitCode = 1;
+          }
+          JS

@@ -26,8 +26,8 @@ secrets or the workflow inputs. Archive parts remain in the existing private buc
 The dispatch workflow must be registered on GitHub's default branch before
 `workflow_dispatch` becomes available. Follow normal review and approval for that
 change. The approved execution ref must be allowed by the existing GitHub Environment.
-Configure `LOTNEXO_TRANSPORT_PROJECT` as an Environment variable containing only
-the public project ref. The first live test must check the real OIDC claims,
+The workflow contains only the public Supabase project ref. The first live
+test must check the real OIDC claims,
 permissions, PostgREST function, redacted logs and quota before accepting this route.
 
 ## Operator commands after activation
@@ -53,5 +53,29 @@ A failed or abandoned job remains inaccessible to the broker after its registry
 deadline. Run `python lotnexo_managed_transport.py expire "$job_dir"` once all
 signed URLs expire. It removes the recorded Storage objects and registry data.
 A partially staged job without a finalized plan needs recovery from its private
-scope journal. Provider deployment, retention scheduling and GitHub-to-Supabase
-verification are open release gates.
+scope journal. Provider deployment and GitHub-to-Supabase verification are open release gates.
+The workflow includes an hourly retention job. Its OIDC route only accepts a
+GitHub-hosted scheduled run of this workflow from main. It clears registered
+scopes after all signed URLs expire, eight jobs per invocation. Abandoned
+uploads that never reached registration still require their local scope journal.
+
+## P095 activation status
+
+Activation approved. No remote deployment was performed. The existing Cloud
+HTTP secret reaches the project's data plane. The Edge route returns HTTP 404,
+and the registry endpoint is unavailable. Supabase account management credentials
+and an approved database connection are absent in Cloud. The default branch is
+main, and GitHub reports push permission. Register the workflow on main after
+the target project, migration and Edge Function are verified. Only the workflow
+file needs to be on main. The transport job runs the approved execution ref.
+
+## Rollback
+
+Disable the managed GitHub workflow first to stop new dispatches and maintenance.
+Remove only its registration from main. Disable or delete the new Edge Function
+and drain or expire outstanding jobs before rolling back the additive migration.
+After verifying the transport registry is empty or its non-sensitive audit data
+has been retained, drop only `public.lotnexo_claim_transport_job(uuid,text,text)`
+and `public.lotnexo_transport_jobs`. Use normal Storage deletion for the recorded
+scopes. Keep the existing bucket, unrelated objects, credentials and database
+objects in place.

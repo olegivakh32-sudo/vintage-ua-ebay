@@ -82,9 +82,14 @@ def url_expiry(url):
     return value
 
 
+def plan_expirations(plan):
+    return [url_expiry(part['url']) for part in plan['input']] + [
+        url_expiry(url) for url in (*plan['result'], plan['probe'], plan['receipt'])
+    ]
+
+
 def transfer_expiry(plan):
-    return min(plan['read_until'], *(url_expiry(part['url']) for part in plan['input']),
-               *(url_expiry(url) for url in (*plan['result'], plan['probe'], plan['receipt'])))
+    return min(plan['read_until'], *plan_expirations(plan))
 
 
 class Operator:
@@ -104,8 +109,12 @@ class Operator:
         expires = datetime.fromtimestamp(transfer_expiry(payload['plan']), timezone.utc)
         if expires.timestamp() - time() < 300:
             raise StopRun('TRANSPORT_PLAN_EXPIRED')
+        plan = payload['plan']
+        cleanup_after = datetime.fromtimestamp(max(plan_expirations(plan)), timezone.utc)
         row = {'id': state['id'], 'revision': state['revision'],
-               'expires_at': expires.isoformat(), 'payload': payload}
+               'expires_at': expires.isoformat(), 'cleanup_after': cleanup_after.isoformat(),
+               'storage_scope': state['scope'], 'input_parts': len(plan['input']),
+               'output_parts': len(plan['result']), 'payload': payload}
         read_json('POST', self.registry, headers=self.storage.headers | {
             'Prefer': 'resolution=ignore-duplicates,return=minimal',
         }, body=row, allowed=(200, 201, 204))
@@ -282,9 +291,8 @@ def expire(operator, directory):
     storage.validate_plan(plan, ArchiveSpec(state['bytes'], state['sha256']), expect_input_fresh=False)
     if plan['scope'] != state['scope'] or plan['input_key'] != state['key']:
         raise StopRun('TRANSPORT_PLAN_IDENTITY_MISMATCH')
-    urls = [part['url'] for part in plan['input']] + [*plan['result'], plan['probe'], plan['receipt']]
     # Wait for every write grant to expire before removing abandoned objects.
-    if max(map(url_expiry, urls)) >= time():
+    if max(plan_expirations(plan)) >= time():
         raise StopRun('TRANSPORT_JOB_STILL_HAS_VALID_URLS')
     row = operator.row(state['id'])
     if row and (row['revision'] != state['revision'] or row['payload'] not in

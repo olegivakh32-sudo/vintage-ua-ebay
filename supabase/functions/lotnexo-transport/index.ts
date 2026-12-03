@@ -17,6 +17,53 @@ function reply(status: number, value: unknown) {
   });
 }
 
+async function sweepExpired(project: string, serviceKey: string) {
+  const auth = { apikey: serviceKey, Authorization: "Bearer " + serviceKey,
+    "Content-Type": "application/json" };
+  const now = new Date().toISOString();
+  const rows = new URL(project + "/rest/v1/lotnexo_transport_jobs");
+  rows.searchParams.set("select", "id,storage_scope,input_parts,output_parts");
+  rows.searchParams.set("cleaned_at", "is.null");
+  rows.searchParams.set("cleanup_after", "lt." + now);
+  rows.searchParams.set("order", "cleanup_after,id");
+  rows.searchParams.set("limit", "8");
+  const result = await fetch(rows, { headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) });
+  if (!result.ok) throw Error("registry");
+  let cleaned = 0;
+  for (const row of await result.json()) {
+    if (!/^[a-f0-9]{24}$/.test(row.storage_scope) ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.id) ||
+        !Number.isInteger(row.input_parts) || row.input_parts < 1 || row.input_parts > 50 ||
+        !Number.isInteger(row.output_parts) || row.output_parts < 1 || row.output_parts > 14) {
+      throw Error("scope");
+    }
+    const prefix = "lot004/" + row.storage_scope;
+    const names = [
+      ...Array.from({length: row.input_parts}, (_, i) => "in-" + String(i).padStart(2, "0")),
+      ...Array.from({length: row.output_parts}, (_, i) => "out-" + String(i).padStart(2, "0")),
+      "probe", "receipt",
+    ];
+    const removed = await fetch(project + "/storage/v1/object/lotnexo-transfer", {
+      method: "DELETE", headers: auth, redirect: "error", signal: AbortSignal.timeout(7000),
+      body: JSON.stringify({ prefixes: names.map(name => prefix + "/" + name) }),
+    });
+    if (!removed.ok) throw Error("storage");
+    await removed.body?.cancel();
+    const listed = await fetch(project + "/storage/v1/object/list/lotnexo-transfer", {
+      method: "POST", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ prefix, limit: 1 }),
+    });
+    if (!listed.ok || (await listed.json()).length !== 0) throw Error("scope_not_empty");
+    const update = await fetch(project + "/rest/v1/lotnexo_transport_jobs?id=eq." + row.id, {
+      method: "PATCH", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ payload: null, cleaned_at: now }),
+    });
+    if (!update.ok) throw Error("registry");
+    cleaned += 1;
+  }
+  return cleaned;
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") return reply(405, { error: "method" });
   if (!project || !serviceKey || !allowedRef) return reply(503, { error: "configuration" });
@@ -32,15 +79,30 @@ Deno.serve(async (request) => {
     return reply(401, { error: "authentication" });
   }
 
-  const workflowRef = repository + "/" + workflow + "@" + allowedRef;
+  const requestPath = new URL(request.url).pathname;
+  const workflowPath = repository + "/" + workflow + "@";
   if (claims.repository_id !== "1360288723" || claims.repository_owner_id !== "326086844" ||
-      claims.sub !== "repo:" + repository + ":environment:" + environment ||
-      claims.environment !== environment || claims.ref !== allowedRef ||
-      claims.workflow_ref !== workflowRef || claims.event_name !== "workflow_dispatch" ||
       claims.runner_environment !== "github-hosted" || claims.run_attempt !== "1" ||
       typeof claims.run_id !== "string" || !/^\d{1,20}$/.test(claims.run_id) ||
       typeof claims.sha !== "string" || !/^[a-f0-9]{40}$/.test(claims.sha) ||
       claims.workflow_sha !== claims.sha) {
+    return reply(403, { error: "workflow_identity" });
+  }
+  if (requestPath.endsWith("/cleanup")) {
+    if (claims.sub !== "repo:" + repository + ":ref:refs/heads/main" ||
+        claims.ref !== "refs/heads/main" || claims.workflow_ref !== workflowPath + "refs/heads/main" ||
+        claims.event_name !== "schedule") {
+      return reply(403, { error: "cleanup_identity" });
+    }
+    try {
+      return reply(200, { cleaned: await sweepExpired(project, serviceKey) });
+    } catch {
+      return reply(503, { error: "cleanup" });
+    }
+  }
+  if (claims.sub !== "repo:" + repository + ":environment:" + environment ||
+      claims.environment !== environment || claims.ref !== allowedRef ||
+      claims.workflow_ref !== workflowPath + allowedRef || claims.event_name !== "workflow_dispatch") {
     return reply(403, { error: "workflow_identity" });
   }
 
