@@ -126,3 +126,14 @@ After the authorized patch, verify that the configured exposed list equals
 exactly `lotnexo_transport`, the service-role operator can access the
 registry, and client roles and the `public` API profile are denied. Verify
 the Data API is serving requests before registering the transport workflow.
+
+### Data API authorization recheck · 2026-12-04
+
+The owner reported replacing the project-scoped Management API token. The
+running Cloud environment reports current observations, the latest published
+configuration, ready secret binding, and access to the Management API host.
+Authenticated GET still returned HTTP 403. PATCH with only
+`{"db_schema":"lotnexo_transport"}` again returned HTTP 403 with
+`Missing required permission(s): data_api_config_write`. No remote
+configuration was changed. Workflow registration, the live OIDC transport
+check, automatic cleanup acceptance and LOT-004 preparation remain pending.
