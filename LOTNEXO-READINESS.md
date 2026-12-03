@@ -16,7 +16,7 @@
 The operator requires the existing Supabase service-role HTTP binding on Cloud.
 The initial configuration requires an approved deployment of the migration and
 Edge Function to the intended Supabase project. Supabase provides the Edge Function's
-service-role identity. Configure `LOTNEXO_TRANSPORT_REF` to one approved full Git ref.
+service-role identity. The Edge Function pins one approved full Git ref.
 Deploy the function with gateway JWT verification disabled for this function only
 (`supabase functions deploy lotnexo-transport --no-verify-jwt`). Its first operation
 validates the GitHub OIDC JWT against GitHub's JWKS and this application's claims.
@@ -61,13 +61,24 @@ uploads that never reached registration still require their local scope journal.
 
 ## P095 activation status
 
-Activation approved. No remote deployment was performed. The existing Cloud
-HTTP secret reaches the project's data plane. The Edge route returns HTTP 404,
-and the registry endpoint is unavailable. Supabase account management credentials
-and an approved database connection are absent in Cloud. The default branch is
-main, and GitHub reports push permission. Register the workflow on main after
-the target project, migration and Edge Function are verified. Only the workflow
-file needs to be on main. The transport job runs the approved execution ref.
+Activation approved. Applied Supabase migration `20261203155451`
+(`lotnexo_p095_transport`) with its rollback SQL. Edge Function
+`lotnexo-transport` version 1 is ACTIVE. Both claim and cleanup reject a request
+without GitHub OIDC with HTTP 401. The function pins the approved transport ref
+to `refs/tags/p095-lotnexo-managed-transport`.
+
+The Supabase Data API returns HTTP 503 (`PGRST002`, schema cache unavailable)
+for the authenticated registry query. It returned 503 before activation as
+well. The Storage bucket metadata returns HTTP 200. The account token can read
+and write migrations and functions. Project health, PostgREST settings and
+database query endpoints deny that token. GitHub also returned HTTP 403 when
+adding the exact tag rule in `p094-vision-pilot`.
+
+Default branch workflow registration and live Actions verification are
+pending. Restore the Data API, verify service-role registry access and confirm
+the exact Tag rule before registration. Only the workflow file belongs on main.
+The transport job executes on the pinned tag. The hourly cleanup job starts
+when the workflow is registered.
 
 ## Rollback
 

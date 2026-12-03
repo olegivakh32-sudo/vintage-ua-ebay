@@ -8,7 +8,7 @@ const workflow = ".github/workflows/lotnexo-managed-transport.yml";
 const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks"));
 const project = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-const allowedRef = Deno.env.get("LOTNEXO_TRANSPORT_REF");
+const allowedRef = "refs/tags/p095-lotnexo-managed-transport";
 
 function reply(status: number, value: unknown) {
   return Response.json(value, {
