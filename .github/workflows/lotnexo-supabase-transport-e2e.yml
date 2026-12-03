@@ -1,0 +1,38 @@
+name: LOTNEXO Supabase GitHub transport only
+
+on:
+  push:
+    tags: [p094-lotnexo-supabase-e2e-01]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lotnexo-supabase-transport-e2e
+  cancel-in-progress: false
+
+jobs:
+  transport:
+    if: >-
+      github.repository == 'olegivakh32-sudo/vintage-ua-ebay' &&
+      github.ref == 'refs/tags/p094-lotnexo-supabase-e2e-01' &&
+      github.event.created && !github.event.deleted &&
+      !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: p094-vision-pilot
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install transport dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lotnexo-venv"
+          "$RUNNER_TEMP/lotnexo-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt
+      - name: Transfer synthetic fixtures
+        env:
+          LOTNEXO_E2E_SMALL: ${{ secrets.LOTNEXO_E2E_SMALL }}
+          LOTNEXO_E2E_LARGE: ${{ secrets.LOTNEXO_E2E_LARGE }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/lotnexo-venv/bin/python" -B lotnexo_supabase_e2e.py runner "$RUNNER_TEMP/lotnexo-private"
