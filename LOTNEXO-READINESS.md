@@ -111,3 +111,18 @@ objects in place.
 | P095 · експлуатація | Моніторинг окремих етапів, обмежені повтори, захист даних, контроль витрат, квот і API-лімітів | Планове очищення й CI описано в коді. Роботу у провайдера ще не перевірено. До приймання виміряти квоту й час виконання, перевірити відмову та відновлення, резервне копіювання й відновлення даних, які мають зберігатися. |
 | Погоджений LOT-004 | Наскрізна підготовка лота, оцінка якості, додатковий пошук за бюджетом або REVIEW, збереження HOLD | Очікує приймання транспорту й окремого дозволу на платний тест. Ліміт $0,93. Зафіксувати фактичну якість, вартість і стан HOLD. |
 | Наступні версії · черга та публікація | Черга від фото до готового лота, ручне коригування за потреби, CLEAR / REVIEW / BLOCK, захищена публікація | Приймання включає перевірку якості та безпеки оновлень, навантажувальний тест цілі до 100 лотів на день, захист від повторної публікації й підтверджену відмову для BLOCK. Публікація лише в погоджених межах. |
+
+### Data API activation via Management API
+
+The Supabase Management OpenAPI schema accepts `db_schema` as a string on
+`PATCH /v1/projects/{ref}/postgrest`. The only activation request sent used
+`{"db_schema":"lotnexo_transport"}`. Supabase denied it with HTTP 403 and
+`Missing required permission(s): data_api_config_write`. No configuration
+change was made. Data API remains blocked pending the project-scoped Data API
+configuration write permission. Configuration read permission allows direct
+verification of the resulting exposed schema list.
+
+After the authorized patch, verify that the configured exposed list equals
+exactly `lotnexo_transport`, the service-role operator can access the
+registry, and client roles and the `public` API profile are denied. Verify
+the Data API is serving requests before registering the transport workflow.
