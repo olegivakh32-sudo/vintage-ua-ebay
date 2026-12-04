@@ -5,8 +5,8 @@
 | Supabase encrypted chunk transport, checkpoint and return | Previously verified | Both synthetic archive sizes passed the Cloud-only round trip. Reused by the managed transport. |
 | Android OpenPGP and offline Base64 | Previously verified | Owner confirmed both signatures and both clipboard sizes. Retained as an operator fallback. |
 | Old manual GitHub transport | Retired | Run #47069623486 stopped before downloading an archive due to SMALL byte length. No rerun. |
-| Managed dispatch, archive intake, receipt and cleanup | Implemented on the working branch | Local integration uses a fake registry and Storage. It exercises real AES-GCM, part hashing, output verification, acknowledgment and retryable cleanup. |
-| GitHub OIDC and Supabase registry | Implemented, deployment pending | Edge Function verifies GitHub issuer, audience, repository and owner IDs, environment, ref, workflow and revision. SQL atomically binds a registered job to one GitHub run. Provider-side deployment and identity checks remain. |
+| Managed dispatch, archive intake, receipt and cleanup | Workflow active. Live acceptance blocked | The public test archive was staged in two encrypted parts and registered. GitHub accepted the dispatch. The worker failed before the registry recorded a claim. |
+| GitHub OIDC and Supabase registry | Deployed. Registry access verified. Live OIDC claim unconfirmed | Edge Function v2 targets the dedicated schema. The owner verified live RLS and client-role permissions. The protected worker run did not claim its job. |
 | LOT-004 | Awaiting transport and owner approval | Confirm deployment and quota, agree on the authorized original input and run the existing protected analysis within $0.93. No analysis or reservation made. |
 | Recognition quality ≥90% and 100 lots/day | Unverified product targets | Define a representative labeled set, quality criteria, budget and throughput benchmarks. |
 | Attributes, SEO, pricing, category, shipping, customs, compliance, HOLD, Android, and eBay publication | Existing code to assess | Keep each module's release acceptance here. No new live verification or production change in this stage. |
@@ -84,7 +84,7 @@ Before registering the workflow in main, verify that the scoped service-role
 registry read returns 200, requests cannot use `public` as an API profile,
 and client roles cannot read the registry or invoke the claim RPC. Then
 register only the workflow file, run the protected transport, and verify
-retention. The current token cannot configure the Data API.
+retention. The current status is recorded in the live acceptance entry below.
 
 ## Rollback
 
@@ -107,8 +107,8 @@ objects in place.
 
 | Етап | Що має працювати автоматично | Поточний стан і критерій приймання |
 |---|---|---|
-| P095 · керований транспорт | Реєстрація, OIDC-видача маніфесту, відновлення передачі, квитанція, очищення | Локальний інтеграційний тест пройшов. Міграцію й Edge Function не розгорнуто через відсутність доступу до Supabase Management. Після активації підтвердити наскрізний прогін, сигнали про збої, відсутність дублювання й очищення прострочених завдань. |
-| P095 · експлуатація | Моніторинг окремих етапів, обмежені повтори, захист даних, контроль витрат, квот і API-лімітів | Планове очищення й CI описано в коді. Роботу у провайдера ще не перевірено. До приймання виміряти квоту й час виконання, перевірити відмову та відновлення, резервне копіювання й відновлення даних, які мають зберігатися. |
+| P095 · керований транспорт | Реєстрація, OIDC-видача маніфесту, відновлення передачі, квитанція, очищення | Локальний інтеграційний тест пройшов. Міграції застосовано, Edge Function v2 активна. На GitHub підтверджено диспетчеризацію, отримання архіву й квитанція очікують успішного прогону. |
+| P095 · експлуатація | Моніторинг окремих етапів, обмежені повтори, захист даних, контроль витрат, квот і API-лімітів | Планове очищення зареєстровано на main. Фактичне очищення простроченого завдання очікує підтвердження. До приймання виміряти квоту й час виконання, перевірити відмову та відновлення, резервне копіювання й відновлення даних, які мають зберігатися. |
 | Погоджений LOT-004 | Наскрізна підготовка лота, оцінка якості, додатковий пошук за бюджетом або REVIEW, збереження HOLD | Очікує приймання транспорту й окремого дозволу на платний тест. Ліміт $0,93. Зафіксувати фактичну якість, вартість і стан HOLD. |
 | Наступні версії · черга та публікація | Черга від фото до готового лота, ручне коригування за потреби, CLEAR / REVIEW / BLOCK, захищена публікація | Приймання включає перевірку якості та безпеки оновлень, навантажувальний тест цілі до 100 лотів на день, захист від повторної публікації й підтверджену відмову для BLOCK. Публікація лише в погоджених межах. |
 
@@ -144,3 +144,42 @@ configuration, and a ready binding. The scoped PATCH again returned HTTP 403
 with `Missing required permission(s): data_api_config_write`. Cloud's ready
 binding reports availability without confirming the underlying credential version
 or its provider permissions. P095 remains blocked before Data API activation.
+
+
+### P095 · реєстрація та приймання в production · 2026-12-04
+
+- GitHub підтвердив гілку `p095-managed-transport` на `2e3c493`. Погоджений workflow
+  зареєстровано єдиним файлом на `main` у `447b1ba`. GitHub підтвердив стан
+  `active`, ID `441387055`. Виконавчий тег залишився на `e23903e`.
+- Supabase Management GET, PATCH і повторний GET повернули HTTP 200.
+  Data API відкриває тільки `lotnexo_transport`. Читання з `service_role`
+  повернуло HTTP 200, профіль `public` відхилено з HTTP 406, запит без ключа
+  відхилено з HTTP 401. Власник підтвердив у SQL Editor, що RLS увімкнено
+  й політик немає. `anon` і `authenticated` без BYPASSRLS і без прав на
+  схему, таблицю, стовпці та RPC. `service_role` має відповідні права й BYPASSRLS.
+- [Прогін 47423504404](https://github.com/olegivakh32-sudo/vintage-ua-ebay/actions/runs/47423504404)
+  використав наявний тестовий архів Holdout10. Дві зашифровані частини
+  завантажено, завдання зареєстровано, dispatch прийнято. Захищений runner
+  пройшов checkout та встановлення залежностей. Крок отримання архіву
+  завершився з кодом 1, `run_id` у Supabase залишився порожнім. Підписаний
+  CDN URL журналу повернув Forbidden із Cloud. Точна причина збою
+  на кроці отримання, OIDC claim і повернення квитанції ще не підтверджені.
+- Погодинне очищення зареєстровано на хвилині 23. Для цього завдання
+  `cleanup_after` становить 2026-12-05 00:55:33 за Києвом. Після планового
+  запуску перевірити `cleaned_at`, очищення payload і порожній префікс
+  Storage. Готовність P095 до експлуатації очікує успішної передачі й доказу
+  фактичного планового очищення. Витрати цього прогону $0.
+
+### LOT-004 · підготовка реального аналізу · 2026-12-04
+
+- Підготовлено критерії входу для запечатаного оригіналу: 6 фото,
+  16 926 770 байтів, SHA-256 `065dbd6f818425bd2dcb19955c566f16d00e7272999e5bfa9a7313be1392ef43`.
+  Архів такого розміру не знайдено в доступній робочій області.
+- Поточний транспорт повертає зашифровану квитанцію перевірки архіву.
+  Існуючий захищений сценарій LOT-004 має окремий шлях отримання вхідних
+  даних. Перед аналізом погодити підключення процесора до підтвердженого
+  транспорту та перевірити безплатний preflight на точному оригіналі.
+- Поточний розрахунковий резерв $0,9235, погоджуваний ліміт $0,93.
+  Тарифи мають чинність до 2026-12-11, після цього їх треба оновити перед
+  запуском. Окреме погодження обов'язкове. Платний запуск і резервування
+  не виконувались. Витрати $0.
