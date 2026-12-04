@@ -7,7 +7,7 @@
 | Old manual GitHub transport | Retired | Run #47069623486 stopped before downloading an archive due to SMALL byte length. No rerun. |
 | Managed dispatch, archive intake, receipt and cleanup | Live transfer verified. Scheduled retention pending | Protected GitHub dispatch, encrypted archive download, receipt verification, acknowledgment and normal collection cleanup passed in run 47424984748. |
 | GitHub OIDC and Supabase registry | Deployed and verified | Edge Function v3 targets the dedicated schema and accepts the exact immutable GitHub OIDC subject. The owner verified live RLS and client-role permissions. Run 47424984748 claimed its registered job. |
-| LOT-004 | Awaiting transport and owner approval | Confirm deployment and quota, agree on the authorized original input and run the existing protected analysis within $0.93. No analysis or reservation made. |
+| LOT-004 | Six originals transported by P095. Paid approval pending | The private photo package and cover selection were verified in run 47430511737. Live analysis requires an explicit approval bound to the new seal and a protected processor integration. |
 | Recognition quality ≥90% and 100 lots/day | Unverified product targets | Define a representative labeled set, quality criteria, budget and throughput benchmarks. |
 | Attributes, SEO, pricing, category, shipping, customs, compliance, HOLD, Android, and eBay publication | Existing code to assess | Keep each module's release acceptance here. No new live verification or production change in this stage. |
 
@@ -231,3 +231,33 @@ or its provider permissions. P095 remains blocked before Data API activation.
   `python -B owner_lot_pipeline.py review /path/to/private-evidence --report /path/to/review.json`.
   Поточні витрати $0, резерв майбутнього запуску $0,9235, ліміт $0,93,
   запуск лише після окремого погодження.
+
+
+### LOT-004 · отримання оригіналів і безкоштовна підготовка · 2026-12-04
+
+- Власник надав `LOT-004-HOLD.zip`, 22 529 502 байти, SHA-256
+  `a2ab0f7e908ce1344ded211ee580fccb85730a19f548ad773d9660be7b50aa8c`.
+  ZIP пройшов CRC, усі 19 файлів даних збіглися з SHA-256 у маніфесті.
+  Перевірено 6 різних фотооригіналів. Підпис HOLD окремо не
+  автентифіковано, для цього потрібен код відновлення.
+- Збережено нумерацію оригіналів 1–6, головне фото №5 і порядок показу
+  `5,4,1,2,3,6`. Новий фотоархів із прив’язаним порядком має
+  16 927 067 байтів і SHA-256
+  `e0f24e7a58a65e1c63caa3d283f40538604c4e750ee781ef4ba82fc2ffd9061f`.
+  Пакет містить оригінали й метадані вибору. Вихідний HOLD збережено.
+- [P095 run 47430511737](https://github.com/olegivakh32-sudo/vintage-ua-ebay/actions/runs/47430511737)
+  передав новий фотоархів чотирма зашифрованими частинами. Cloud перевірив
+  квитанцію й видалив тимчасові об’єкти штатним `collect`.
+  Окрема перевірка планового очищення простроченого завдання залишається відкритою.
+- У гілці `lot004-automated-analysis` на `aeccc2f` підготовлено
+  повторюваний імпорт, перевірку якості, приватний звіт за історичними
+  даними HOLD і пакет на окреме погодження витрат. Збережені атрибути
+  та SEO доступні для перегляду. Compliance має статус `REVIEW`.
+  Свіже розпізнавання, пошук, перевірена категорія, зіставні продажі,
+  підтверджені виміри для доставки й митні кандидати ще відсутні.
+- Попередній безкоштовний preflight підтвердив доступ до постачальників.
+  Нова контрольна сума відрізняється від закріпленої в старому платному
+  сценарії. Перед платним запуском потрібні окреме погодження цього
+  пакета і прив'язка захищеного процесора до P095. Резерв $0,9235,
+  ліміт $0,93, перегляд тарифів 2026-12-11. Платних запитів або
+  резервувань не було. Витрати $0.
