@@ -152,15 +152,15 @@ def reserve(directory, seal, revision):
     return run
 
 
-def execute(archive, directory, revision):
+def execute(archive, directory, revision, *, expected_sha=ARCHIVE_SHA, selection=None):
     if (directory / APPROVAL).exists():
         raise StopRun('LOT_004_APPROVAL_ALREADY_RESERVED')
     receipt = json.loads((directory / 'preflight.json').read_bytes())
-    if (revision != receipt.get('revision') or ARCHIVE_SHA != receipt.get('archive_sha256')
+    if (revision != receipt.get('revision') or expected_sha != receipt.get('archive_sha256')
             or not taxonomy_ready(receipt.get('taxonomy'))):
         raise StopRun('PREFLIGHT_RECEIPT_MISMATCH')
     with TemporaryDirectory(prefix='lot004-') as temporary:
-        seal, photos = seal_lot(archive, ARCHIVE_SHA, Path(temporary))
+        seal, photos = seal_lot(archive, expected_sha, Path(temporary))
         # The receipt was written by the prior free preflight on this same runner.
         secret = os.environ['P094_PILOT_OPENAI_API_KEY']
         token = production_taxonomy_token(os.environ)
@@ -169,7 +169,7 @@ def execute(archive, directory, revision):
         if (CAP > APPROVED_USD or datetime.now(ZoneInfo('Europe/Kyiv')).date() >= RATES_EXPIRE
                 or os.environ.get('ENABLE_LIVE_PUBLISH') != '0' or os.environ.get('ALLOW_PAID_AI') != '0'):
             raise StopRun('BUDGET_GATE_CLOSED')
-        run = reserve(directory, seal, revision)
+        run = reserve(directory, seal | (selection or {}), revision)
         budget = OwnerPhotoBudget(run / 'evidence', revision, seal, taxonomy_token=token)
         budget.hold_directory = run / 'hold'
         budget.hold_directory.mkdir(mode=0o700)
@@ -184,7 +184,7 @@ def execute(archive, directory, revision):
         card_path = budget.path.parent / f'{LOT}-card.json'
         if card_path.is_file():
             card = json.loads(card_path.read_bytes())
-            report = review(card, ledger)
+            report = review(card, ledger) | {'selection': selection}
             durable_report(budget.path.parent / 'commercial-review.json', report)
         return ledger
 

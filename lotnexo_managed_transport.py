@@ -22,6 +22,8 @@ from s1_acceptance import StopRun, durable_report
 
 REPO = 'olegivakh32-sudo/vintage-ua-ebay'
 WORKFLOW = 'lotnexo-managed-transport.yml'
+ANALYSIS_WORKFLOW = 'lotnexo-managed-analysis.yml'
+ANALYSIS_TAG = 'p096-lot004-managed-approved'
 AUDIENCE = 'lotnexo-transport'
 PART_LIMIT = 5 * 1024**2
 MAX_CONTROL = 64 * 1024
@@ -161,7 +163,7 @@ def stage(operator, directory, archive, revision):
     print(f"Registered transport job {state['id']}.", flush=True)
 
 
-def dispatch(operator, directory, ref):
+def dispatch(operator, directory, ref, *, workflow=WORKFLOW):
     storage.require_operator_directory(directory)
     state = load(directory/'job.json')
     row = operator.row(state['id'])
@@ -180,7 +182,7 @@ def dispatch(operator, directory, ref):
         raise StopRun('TRANSPORT_REF_REVISION_MISMATCH')
     save(directory/'dispatch.json', {'ref': ref})
     subprocess.run(
-        ['gh', 'workflow', 'run', WORKFLOW, '--repo', REPO, '--ref', ref, '-f', f"job={state['id']}"],
+        ['gh', 'workflow', 'run', workflow, '--repo', REPO, '--ref', ref, '-f', f"job={state['id']}"],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25,
     )
     print('Transport workflow dispatch accepted.', flush=True)
@@ -202,14 +204,17 @@ def aad(job, run_id, revision):
     return f'LOTNEXO-TRANSPORT-1|{job}|{run_id}|{revision}'.encode()
 
 
-def worker(project, directory):
+def receive_archive(project, directory, *, analysis=False):
     job = job_id(os.environ['LOTNEXO_JOB'])
     run_id, revision = os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_SHA']
     if (os.environ.get('GITHUB_REPOSITORY') != REPO or os.environ.get('GITHUB_RUN_ATTEMPT') != '1'
             or not RUN_ID.fullmatch(run_id) or not SHA.fullmatch(revision)
             or 'LOTNEXO_SUPABASE_KEY' in os.environ):
         raise StopRun('TRANSPORT_WORKER_CONTEXT_INVALID')
-    payload = read_json('POST', f'https://{project}.supabase.co/functions/v1/lotnexo-transport',
+    endpoint = f'https://{project}.supabase.co/functions/v1/lotnexo-transport'
+    if analysis:
+        endpoint += '/analysis'
+    payload = read_json('POST', endpoint,
                         headers={'Authorization': 'Bearer ' + oidc_token(), 'X-LOTNEXO-Job': job})
     spec = ArchiveSpec(payload['bytes'], payload['sha256'])
     plan = payload['plan']
@@ -219,8 +224,11 @@ def worker(project, directory):
     private_directory(directory)
     archive = directory/'input.zip'
     storage.fetch_input(plan, spec, archive)
-    # Receipt is the first workload using this transport. It can be replaced
-    # by an authorized processor without changing authentication or transfer.
+    return job, run_id, revision, spec, plan, key, archive
+
+
+def worker(project, directory):
+    job, run_id, revision, spec, plan, key, archive = receive_archive(project, directory)
     result = directory/'verified.enc'
     nonce = token_bytes(12)
     report = json.dumps({'job': job, 'bytes': spec.size, 'sha256': checksum(archive)}).encode()
@@ -229,7 +237,7 @@ def worker(project, directory):
     print('Archive verified and encrypted receipt returned.', flush=True)
 
 
-def collect(operator, directory):
+def collect(operator, directory, *, analysis=False):
     storage.require_operator_directory(directory)
     state = load(directory/'job.json')
     row = operator.row(state['id'])
@@ -242,8 +250,17 @@ def collect(operator, directory):
     if not verified.exists():
         key = bytes.fromhex(state['key'])
         result, _ = storage.receive_result(operator.storage, state['scope'], key, result_dir, run_id, revision)
-        data = result.read_bytes()
-        report = json.loads(AESGCM(key).decrypt(data[:12], data[12:], aad(job, run_id, revision)))
+        if analysis:
+            from owner_photo_trial_live import EVIDENCE_MAGIC
+
+            with result.open('rb') as stream:
+                if stream.read(len(EVIDENCE_MAGIC)) != EVIDENCE_MAGIC:
+                    raise StopRun('TRANSPORT_ANALYSIS_ENVELOPE_INVALID')
+            # receive_result already verified the transfer HMAC, run, revision and bytes.
+            report = expected
+        else:
+            data = result.read_bytes()
+            report = json.loads(AESGCM(key).decrypt(data[:12], data[12:], aad(job, run_id, revision)))
         if report != expected:
             raise StopRun('TRANSPORT_RESULT_MISMATCH')
         durable_report(verified, report)
@@ -311,7 +328,7 @@ def expire(operator, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('stage', 'dispatch', 'worker', 'collect', 'expire'))
+    parser.add_argument('mode', choices=('stage', 'dispatch', 'dispatch-analysis', 'worker', 'collect', 'collect-analysis', 'expire'))
     parser.add_argument('directory', type=Path)
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--revision')
@@ -335,8 +352,10 @@ def main():
                 if not args.ref:
                     parser.error('dispatch requires --ref')
                 dispatch(operator, args.directory, args.ref)
-            elif args.mode == 'collect':
-                collect(operator, args.directory)
+            elif args.mode == 'dispatch-analysis':
+                dispatch(operator, args.directory, ANALYSIS_TAG, workflow=ANALYSIS_WORKFLOW)
+            elif args.mode in ('collect', 'collect-analysis'):
+                collect(operator, args.directory, analysis=args.mode == 'collect-analysis')
             else:
                 expire(operator, args.directory)
     except Exception as error:

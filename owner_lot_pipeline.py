@@ -73,6 +73,12 @@ def review(card, ledger):
         'publication_enabled': False,
         'checks': checks,
         'unresolved': unresolved,
+        'recognition': {
+            'type': product['type'],
+            'identity_review': product['identity_review'],
+            'observations': review_card.get('observations') or [],
+        },
+        'sources': review_card.get('reference_decisions') or [],
         'attributes': product['attributes'],
         'seo': seo,
         'category': category | {'verified_id': card.get('category_id'),
