@@ -2,7 +2,13 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.2.3";
 
 const issuer = "https://token.actions.githubusercontent.com";
 const audience = "lotnexo-transport";
-const repository = "olegivakh32-sudo/vintage-ua-ebay";
+const repositoryOwner = "olegivakh32-sudo";
+const repositoryName = "vintage-ua-ebay";
+const repositoryOwnerId = "326086844";
+const repositoryId = "1360288723";
+const repository = repositoryOwner + "/" + repositoryName;
+// GitHub enables immutable subjects for this repository. workflow_ref still uses names.
+const subjectPrefix = `repo:${repositoryOwner}@${repositoryOwnerId}/${repositoryName}@${repositoryId}`;
 const environment = "p094-vision-pilot";
 const workflow = ".github/workflows/lotnexo-managed-transport.yml";
 const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks"));
@@ -83,7 +89,7 @@ Deno.serve(async (request) => {
 
   const requestPath = new URL(request.url).pathname;
   const workflowPath = repository + "/" + workflow + "@";
-  if (claims.repository_id !== "1360288723" || claims.repository_owner_id !== "326086844" ||
+  if (claims.repository_id !== repositoryId || claims.repository_owner_id !== repositoryOwnerId ||
       claims.runner_environment !== "github-hosted" || claims.run_attempt !== "1" ||
       typeof claims.run_id !== "string" || !/^\d{1,20}$/.test(claims.run_id) ||
       typeof claims.sha !== "string" || !/^[a-f0-9]{40}$/.test(claims.sha) ||
@@ -91,7 +97,7 @@ Deno.serve(async (request) => {
     return reply(403, { error: "workflow_identity" });
   }
   if (requestPath.endsWith("/cleanup")) {
-    if (claims.sub !== "repo:" + repository + ":ref:refs/heads/main" ||
+    if (claims.sub !== subjectPrefix + ":ref:refs/heads/main" ||
         claims.ref !== "refs/heads/main" || claims.workflow_ref !== workflowPath + "refs/heads/main" ||
         claims.event_name !== "schedule") {
       return reply(403, { error: "cleanup_identity" });
@@ -102,7 +108,7 @@ Deno.serve(async (request) => {
       return reply(503, { error: "cleanup" });
     }
   }
-  if (claims.sub !== "repo:" + repository + ":environment:" + environment ||
+  if (claims.sub !== subjectPrefix + ":environment:" + environment ||
       claims.environment !== environment || claims.ref !== allowedRef ||
       claims.workflow_ref !== workflowPath + allowedRef || claims.event_name !== "workflow_dispatch") {
     return reply(403, { error: "workflow_identity" });
