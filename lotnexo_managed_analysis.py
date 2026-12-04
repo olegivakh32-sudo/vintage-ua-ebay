@@ -19,7 +19,9 @@ APPROVED_INPUT = 'e0f24e7a58a65e1c63caa3d283f40538604c4e750ee781ef4ba82fc2ffd906
 APPROVED_SIZE = 16_927_067
 SELECTION = {'main_photo': 5, 'photo_order': [5, 4, 1, 2, 3, 6],
              'hold_sha256': 'a2ab0f7e908ce1344ded211ee580fccb85730a19f548ad773d9660be7b50aa8c'}
-RESERVATION_REF = 'refs/tags/p094-lotnexo-lot004-093-reserved'
+PRIOR_RESERVATION_REF = 'tags/p094-lotnexo-lot004-093-reserved'
+PRIOR_REVISION = '7e9d8ce34c4fd48ccd16e3e965c8268f5dd997f5'
+RESERVATION_REF = 'refs/tags/p096-lot004-r2-reserved'
 
 
 def require_context(config):
@@ -34,7 +36,13 @@ def require_context(config):
 
 
 def reserve_once(revision):
-    # The provider atomically creates a single ref shared with the legacy approval.
+    previous = subprocess.run(
+        ['gh', 'api', f'repos/{transport.REPO}/git/ref/{PRIOR_RESERVATION_REF}', '--jq', '.object.sha'],
+        capture_output=True, text=True, timeout=25,
+    )
+    if previous.returncode != 0 or previous.stdout.strip() != PRIOR_REVISION:
+        raise StopRun('PRIOR_APPROVAL_RESERVATION_CHANGED')
+    # The provider atomically creates one ref for this separately approved run.
     # An ambiguous response closes the gate and must be reconciled before another attempt.
     result = subprocess.run(
         ['gh', 'api', '--method', 'POST', f'repos/{transport.REPO}/git/refs',
@@ -61,7 +69,7 @@ def run(project, directory):
         report, _, _ = preflight(os.environ, datetime.now(ZoneInfo('Europe/Kyiv')).date())
         durable_report(directory / 'preflight.json', report | {'revision': revision, 'archive_sha256': APPROVED_INPUT})
         execute(archive, directory, revision, expected_sha=APPROVED_INPUT, selection=selection,
-                reserve_paid=lambda: reserve_once(revision))
+                reserve_paid=lambda: reserve_once(revision), full_frames_only=True)
     except Exception as error:
         reason = str(error) if isinstance(error, StopRun) else type(error).__name__
         durable_report(directory / 'stop.json', {'reason': reason})

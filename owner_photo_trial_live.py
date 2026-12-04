@@ -152,7 +152,7 @@ def reserve(directory, seal, revision, *, maximum=CAP):
     return run
 
 
-def execute(archive, directory, revision, *, expected_sha=ARCHIVE_SHA, selection=None, reserve_paid=None):
+def execute(archive, directory, revision, *, expected_sha=ARCHIVE_SHA, selection=None, reserve_paid=None, full_frames_only=False):
     if (directory / APPROVAL).exists():
         raise StopRun('LOT_004_APPROVAL_ALREADY_RESERVED')
     receipt = json.loads((directory / 'preflight.json').read_bytes())
@@ -177,7 +177,7 @@ def execute(archive, directory, revision, *, expected_sha=ARCHIVE_SHA, selection
             from owner_photo_adaptive import AdaptiveOwnerPhotoBudget
 
             budget = AdaptiveOwnerPhotoBudget(run / 'evidence', revision, seal,
-                                             reserve_paid=reserve_paid, taxonomy_token=token)
+                                             reserve_paid=reserve_paid, taxonomy_token=token, full_frames_only=full_frames_only)
         budget.hold_directory = run / 'hold'
         budget.hold_directory.mkdir(mode=0o700)
 

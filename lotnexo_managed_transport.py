@@ -23,7 +23,7 @@ from s1_acceptance import StopRun, durable_report
 REPO = 'olegivakh32-sudo/vintage-ua-ebay'
 WORKFLOW = 'lotnexo-managed-transport.yml'
 ANALYSIS_WORKFLOW = 'lotnexo-managed-analysis.yml'
-ANALYSIS_TAG = 'p096-lot004-managed-approved'
+ANALYSIS_TAG = 'p096-lot004-managed-approved-r2'
 AUDIENCE = 'lotnexo-transport'
 PART_LIMIT = 5 * 1024**2
 MAX_CONTROL = 64 * 1024

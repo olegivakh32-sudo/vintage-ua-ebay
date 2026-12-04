@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   analyze:
-    if: github.repository_id == '1360288723' && github.ref == 'refs/tags/p096-lot004-managed-approved' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.ref == 'refs/tags/p096-lot004-managed-approved-r2' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     environment: p094-vision-pilot
     timeout-minutes: 25

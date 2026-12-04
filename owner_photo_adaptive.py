@@ -67,8 +67,9 @@ class AdaptiveOwnerPhotoBudget(OwnerPhotoBudget):
 
     total_cap = new_spend_limit = LIMIT
 
-    def __init__(self, output, revision, archive, *, reserve_paid, taxonomy_token=None):
+    def __init__(self, output, revision, archive, *, reserve_paid, taxonomy_token=None, full_frames_only=False):
         self.steps = dict(PROFILES)
+        self.full_frames_only = full_frames_only
         self.reserve_paid = reserve_paid
         self.approval_reserved = False
         super().__init__(output, revision, archive, taxonomy_token=taxonomy_token)
@@ -85,7 +86,7 @@ class AdaptiveOwnerPhotoBudget(OwnerPhotoBudget):
         self.steps['photos'] = model, effort, quote['photo_token_limit'], output, searches
         selected, selected_size = payload, size
         mode, changed = 'FULL_FRAME', 0
-        if not quote['fits']:
+        if not quote['fits'] and not self.full_frames_only:
             for edge in DERIVATIVE_EDGES:
                 candidate, copies = resized_payload(payload, edge)
                 if not copies:
