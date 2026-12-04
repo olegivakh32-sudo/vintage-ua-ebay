@@ -5,8 +5,8 @@
 | Supabase encrypted chunk transport, checkpoint and return | Previously verified | Both synthetic archive sizes passed the Cloud-only round trip. Reused by the managed transport. |
 | Android OpenPGP and offline Base64 | Previously verified | Owner confirmed both signatures and both clipboard sizes. Retained as an operator fallback. |
 | Old manual GitHub transport | Retired | Run #47069623486 stopped before downloading an archive due to SMALL byte length. No rerun. |
-| Managed dispatch, archive intake, receipt and cleanup | Workflow active. Live acceptance blocked | The public test archive was staged in two encrypted parts and registered. GitHub accepted the dispatch. The worker failed before the registry recorded a claim. |
-| GitHub OIDC and Supabase registry | Deployed. Registry access verified. Live OIDC claim unconfirmed | Edge Function v2 targets the dedicated schema. The owner verified live RLS and client-role permissions. The protected worker run did not claim its job. |
+| Managed dispatch, archive intake, receipt and cleanup | Live transfer verified. Scheduled retention pending | Protected GitHub dispatch, encrypted archive download, receipt verification, acknowledgment and normal collection cleanup passed in run 47424984748. |
+| GitHub OIDC and Supabase registry | Deployed and verified | Edge Function v3 targets the dedicated schema and accepts the exact immutable GitHub OIDC subject. The owner verified live RLS and client-role permissions. Run 47424984748 claimed its registered job. |
 | LOT-004 | Awaiting transport and owner approval | Confirm deployment and quota, agree on the authorized original input and run the existing protected analysis within $0.93. No analysis or reservation made. |
 | Recognition quality ≥90% and 100 lots/day | Unverified product targets | Define a representative labeled set, quality criteria, budget and throughput benchmarks. |
 | Attributes, SEO, pricing, category, shipping, customs, compliance, HOLD, Android, and eBay publication | Existing code to assess | Keep each module's release acceptance here. No new live verification or production change in this stage. |
@@ -107,7 +107,7 @@ objects in place.
 
 | Етап | Що має працювати автоматично | Поточний стан і критерій приймання |
 |---|---|---|
-| P095 · керований транспорт | Реєстрація, OIDC-видача маніфесту, відновлення передачі, квитанція, очищення | Локальний інтеграційний тест пройшов. Міграції застосовано, Edge Function v2 активна. На GitHub підтверджено диспетчеризацію, отримання архіву й квитанція очікують успішного прогону. |
+| P095 · керований транспорт | Реєстрація, OIDC-видача маніфесту, відновлення передачі, квитанція, очищення | Локальний інтеграційний тест пройшов. Міграції застосовано, Edge Function v2 активна. Наскрізна передача й квитанція підтверджені у GitHub run 47424984748 з Edge Function v3. |
 | P095 · експлуатація | Моніторинг окремих етапів, обмежені повтори, захист даних, контроль витрат, квот і API-лімітів | Планове очищення зареєстровано на main. Фактичне очищення простроченого завдання очікує підтвердження. До приймання виміряти квоту й час виконання, перевірити відмову та відновлення, резервне копіювання й відновлення даних, які мають зберігатися. |
 | Погоджений LOT-004 | Наскрізна підготовка лота, оцінка якості, додатковий пошук за бюджетом або REVIEW, збереження HOLD | Очікує приймання транспорту й окремого дозволу на платний тест. Ліміт $0,93. Зафіксувати фактичну якість, вартість і стан HOLD. |
 | Наступні версії · черга та публікація | Черга від фото до готового лота, ручне коригування за потреби, CLEAR / REVIEW / BLOCK, захищена публікація | Приймання включає перевірку якості та безпеки оновлень, навантажувальний тест цілі до 100 лотів на день, захист від повторної публікації й підтверджену відмову для BLOCK. Публікація лише в погоджених межах. |
@@ -183,3 +183,22 @@ or its provider permissions. P095 remains blocked before Data API activation.
   Тарифи мають чинність до 2026-12-11, після цього їх треба оновити перед
   запуском. Окреме погодження обов'язкове. Платний запуск і резервування
   не виконувались. Витрати $0.
+
+
+### P095 · виправлення незмінного GitHub OIDC sub · 2026-12-04
+
+- Для run 47423504404 журнал підтвердив `TRANSPORT_CONTROL_HTTP_403`.
+  GitHub API повідомив `use_immutable_subject: true` і префікс
+  `repo:olegivakh32-sudo@326086844/vintage-ua-ebay@1360288723`.
+  Раніше Edge Function звіряла `sub` зі старим префіксом без ID.
+- Коміт `610361a` і розгорнута Edge Function v3 звіряють точний незмінний
+  префікс для захищеного середовища передачі й для планового запуску з
+  `main`. Підпис, issuer, audience, ID власника та репозиторію,
+  workflow ref, тип події, середовище, тег і номер спроби перевіряються.
+- [Прогін 47424984748](https://github.com/olegivakh32-sudo/vintage-ua-ebay/actions/runs/47424984748)
+  на погодженому тезі `e23903e` завершився успішно. Реєстр прив’язав
+  завдання до цього run. Штатний `collect` перевірив зашифровану
+  квитанцію й порожній префікс Storage після видалення тимчасових об’єктів.
+- Окрема перевірка планового очищення використовує попереднє завдання
+  `ae45aa30-3f5f-4115-943d-90147cbf2baf` після завершення строку
+  дії підписаних URL о 00:55:33 5 грудня за Києвом. Витрати $0.
