@@ -17,7 +17,7 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const allowedRef = "refs/tags/p095-lotnexo-managed-transport";
 const analysisRef = "refs/tags/p096-lot004-managed-approved";
 const analysisWorkflow = ".github/workflows/lotnexo-managed-analysis.yml";
-const analysisRevision = "f46833c0d20713b22535d836fea1ee47b5fd9b95";
+const analysisRevision = "7e9d8ce34c4fd48ccd16e3e965c8268f5dd997f5";
 
 function reply(status: number, value: unknown) {
   return Response.json(value, {
