@@ -60,8 +60,8 @@ def run(project, directory):
         durable_report(directory / 'intake.json', report | {'selection': selection})
         report, _, _ = preflight(os.environ, datetime.now(ZoneInfo('Europe/Kyiv')).date())
         durable_report(directory / 'preflight.json', report | {'revision': revision, 'archive_sha256': APPROVED_INPUT})
-        reserve_once(revision)
-        execute(archive, directory, revision, expected_sha=APPROVED_INPUT, selection=selection)
+        execute(archive, directory, revision, expected_sha=APPROVED_INPUT, selection=selection,
+                reserve_paid=lambda: reserve_once(revision))
     except Exception as error:
         reason = str(error) if isinstance(error, StopRun) else type(error).__name__
         durable_report(directory / 'stop.json', {'reason': reason})

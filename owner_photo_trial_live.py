@@ -131,7 +131,7 @@ def fetch_private_archive(url, archive):
         output.write(data)
 
 
-def reserve(directory, seal, revision):
+def reserve(directory, seal, revision, *, maximum=CAP):
     directory.mkdir(mode=0o700, exist_ok=True)
     info = directory.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077):
@@ -142,7 +142,7 @@ def reserve(directory, seal, revision):
     except FileExistsError as error:
         raise StopRun('LOT_004_APPROVAL_ALREADY_RESERVED') from error
     durable_report(run / 'reservation.json', {
-        **seal, 'revision': revision, 'approved_usd': str(APPROVED_USD), 'maximum_reserve_usd': str(CAP),
+        **seal, 'revision': revision, 'approved_usd': str(APPROVED_USD), 'maximum_reserve_usd': str(maximum),
     })
     descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -152,7 +152,7 @@ def reserve(directory, seal, revision):
     return run
 
 
-def execute(archive, directory, revision, *, expected_sha=ARCHIVE_SHA, selection=None):
+def execute(archive, directory, revision, *, expected_sha=ARCHIVE_SHA, selection=None, reserve_paid=None):
     if (directory / APPROVAL).exists():
         raise StopRun('LOT_004_APPROVAL_ALREADY_RESERVED')
     receipt = json.loads((directory / 'preflight.json').read_bytes())
@@ -169,8 +169,15 @@ def execute(archive, directory, revision, *, expected_sha=ARCHIVE_SHA, selection
         if (CAP > APPROVED_USD or datetime.now(ZoneInfo('Europe/Kyiv')).date() >= RATES_EXPIRE
                 or os.environ.get('ENABLE_LIVE_PUBLISH') != '0' or os.environ.get('ALLOW_PAID_AI') != '0'):
             raise StopRun('BUDGET_GATE_CLOSED')
-        run = reserve(directory, seal | (selection or {}), revision)
-        budget = OwnerPhotoBudget(run / 'evidence', revision, seal, taxonomy_token=token)
+        maximum = CAP if reserve_paid is None else APPROVED_USD
+        run = reserve(directory, seal | (selection or {}), revision, maximum=maximum)
+        if reserve_paid is None:
+            budget = OwnerPhotoBudget(run / 'evidence', revision, seal, taxonomy_token=token)
+        else:
+            from owner_photo_adaptive import AdaptiveOwnerPhotoBudget
+
+            budget = AdaptiveOwnerPhotoBudget(run / 'evidence', revision, seal,
+                                             reserve_paid=reserve_paid, taxonomy_token=token)
         budget.hold_directory = run / 'hold'
         budget.hold_directory.mkdir(mode=0o700)
 

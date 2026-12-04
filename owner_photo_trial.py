@@ -18,7 +18,7 @@ from terra_live_plan import RATES_EXPIRE, STEPS, TERRA, Live6Budget, billable_in
 
 
 PROFILES = {name: STEPS[name] for name in ('photos', 'research')}
-MAX_FRAMES = 8  # Scope of this quote; the app supports a larger album.
+MAX_FRAMES = 24
 FORMATS = {'jpg': {'JPEG', 'MPO'}, 'png': {'PNG'}, 'webp': {'WEBP'}}
 
 
