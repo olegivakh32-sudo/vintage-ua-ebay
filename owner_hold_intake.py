@@ -1,6 +1,8 @@
 """Create a photo-only analysis package from an owner-supplied HOLD export."""
 
 import argparse
+from datetime import datetime
+from decimal import Decimal
 from base64 import urlsafe_b64decode
 from getpass import getpass
 from hashlib import file_digest, sha256
@@ -9,6 +11,7 @@ import json
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 import zlib
+from zoneinfo import ZoneInfo
 
 from PIL import Image
 
@@ -101,6 +104,22 @@ def prepare(source, directory, *, lot, photo_count, main_photo, recovery_code=No
         }, {'status': 'NOT_RUN', 'metered_usd': '0', 'unsettled_reserve_usd': '0'})
         commercial.update(evidence_origin='OWNER_HOLD_SNAPSHOT', hold_signature_verified=bool(recovery_code))
         durable_report(directory / 'hold-commercial-review.json', commercial)
+    from owner_photo_trial_live import APPROVED_USD
+
+    budget = report['quote']
+    current_date = datetime.now(ZoneInfo('Europe/Kyiv')).date().isoformat()
+    durable_report(directory / 'approval-review.json', {
+        'lot': lot, 'archive_sha256': digest, 'archive_bytes': len(data),
+        'photo_sha256': report['seal']['photo_sha256'], 'selection': selection,
+        'explicit_paid_approval_required': True, 'activation_enabled': False,
+        'limit_usd': str(APPROVED_USD), 'max_reserve_usd': budget['budget_usd_max'],
+        'reserve_within_limit': Decimal(budget['budget_usd_max']) <= APPROVED_USD,
+        'rate_profile_current': current_date < budget['rate_review_date'],
+        'rate_review_date': budget['rate_review_date'],
+        'generation_calls_max': budget['generation_calls_max'],
+        'web_search_calls_max': budget['web_search_calls_max'],
+        'paid_requests': 0, 'metered_usd': '0',
+    })
     durable_report(directory / 'intake.json', report)
     return archive, report
 
