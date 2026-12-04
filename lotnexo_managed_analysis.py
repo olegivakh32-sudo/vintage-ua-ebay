@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import lotnexo_managed_transport as transport
 from owner_lot_pipeline import intake
-from owner_photo_trial_live import LOT, PHOTO_COUNT, encrypt_evidence, execute, preflight
+from owner_photo_trial_live import LOT, PHOTO_COUNT, evidence_archive, execute, preflight
 from s1_acceptance import StopRun, durable_report
 
 
@@ -48,7 +48,7 @@ def reserve_once(revision):
 def run(project, directory):
     require_context(os.environ)
     transport.configure_storage()
-    _, run_id, revision, spec, plan, _, archive = transport.receive_archive(project, directory, analysis=True)
+    job, run_id, revision, spec, plan, key, archive = transport.receive_archive(project, directory, analysis=True)
     try:
         if (spec.size, spec.sha256) != (APPROVED_SIZE, APPROVED_INPUT):
             raise StopRun('MANAGED_ANALYSIS_INPUT_NOT_APPROVED')
@@ -68,7 +68,7 @@ def run(project, directory):
         raise
     finally:
         encrypted = directory / 'evidence.enc'
-        encrypt_evidence(directory, encrypted)
+        transport.encrypt_analysis_result(encrypted, evidence_archive(directory), key, job, run_id, revision)
         transport.storage.deliver_result(plan, spec, encrypted, run_id, revision)
 
 

@@ -210,7 +210,7 @@ def _decrypt(encrypted, key, context):
                                                          encrypted[:end + 12])
 
 
-def encrypt_evidence(directory, destination, recipient=EVIDENCE_PUBLIC_KEY):
+def evidence_archive(directory):
     payload = BytesIO()
     paths = [directory / name for name in ('intake.json', 'preflight.json', 'pilot.log', 'stop.json')]
     paths.extend(sorted((directory / APPROVAL).rglob('*')))
@@ -218,7 +218,11 @@ def encrypt_evidence(directory, destination, recipient=EVIDENCE_PUBLIC_KEY):
         for path in paths:
             if path.is_file() and not path.is_symlink():
                 archive.write(path, path.relative_to(directory).as_posix())
-    destination.write_bytes(_encrypt(payload.getvalue(), recipient, EVIDENCE_MAGIC))
+    return payload.getvalue()
+
+
+def encrypt_evidence(directory, destination, recipient=EVIDENCE_PUBLIC_KEY):
+    destination.write_bytes(_encrypt(evidence_archive(directory), recipient, EVIDENCE_MAGIC))
 
 
 def decrypt_evidence(source, key_file, destination):

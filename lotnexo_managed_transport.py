@@ -237,6 +237,16 @@ def worker(project, directory):
     print('Archive verified and encrypted receipt returned.', flush=True)
 
 
+def analysis_aad(job, run_id, revision):
+    return b'LOTNEXO-ANALYSIS-1|' + aad(job, run_id, revision)
+
+
+def encrypt_analysis_result(destination, payload, key, job, run_id, revision):
+    nonce = token_bytes(12)
+    encrypted = AESGCM(key).encrypt(nonce, payload, analysis_aad(job, run_id, revision))
+    atomic_file(destination, lambda stream: stream.write(nonce + encrypted))
+
+
 def collect(operator, directory, *, analysis=False):
     storage.require_operator_directory(directory)
     state = load(directory/'job.json')
@@ -251,12 +261,9 @@ def collect(operator, directory, *, analysis=False):
         key = bytes.fromhex(state['key'])
         result, _ = storage.receive_result(operator.storage, state['scope'], key, result_dir, run_id, revision)
         if analysis:
-            from owner_photo_trial_live import EVIDENCE_MAGIC
-
-            with result.open('rb') as stream:
-                if stream.read(len(EVIDENCE_MAGIC)) != EVIDENCE_MAGIC:
-                    raise StopRun('TRANSPORT_ANALYSIS_ENVELOPE_INVALID')
-            # receive_result already verified the transfer HMAC, run, revision and bytes.
+            data = result.read_bytes()
+            payload = AESGCM(key).decrypt(data[:12], data[12:], analysis_aad(job, run_id, revision))
+            atomic_file(result_dir / 'analysis-evidence.zip', lambda stream: stream.write(payload))
             report = expected
         else:
             data = result.read_bytes()
@@ -266,6 +273,8 @@ def collect(operator, directory, *, analysis=False):
         durable_report(verified, report)
     if load(verified) != expected:
         raise StopRun('TRANSPORT_RESULT_MISMATCH')
+    if analysis and not (result_dir / 'analysis-evidence.zip').is_file():
+        raise StopRun('TRANSPORT_ANALYSIS_EVIDENCE_MISSING')
     if row['payload'] is not None:
         operator.acknowledge(job, run_id)
     receipt = load(result_dir/'supabase-result.json')
