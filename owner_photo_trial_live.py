@@ -178,7 +178,15 @@ def execute(archive, directory, revision):
 
         app.OPENAI_API_KEY = secret
         run_lots(budget, {LOT: photos}, run / 'evidence')
-        return json.loads(budget.path.read_bytes())
+        ledger = json.loads(budget.path.read_bytes())
+        from owner_lot_pipeline import review
+
+        card_path = budget.path.parent / f'{LOT}-card.json'
+        if card_path.is_file():
+            card = json.loads(card_path.read_bytes())
+            report = review(card, ledger)
+            durable_report(budget.path.parent / 'commercial-review.json', report)
+        return ledger
 
 
 def _transfer_key(shared_secret, context):
@@ -204,7 +212,7 @@ def _decrypt(encrypted, key, context):
 
 def encrypt_evidence(directory, destination, recipient=EVIDENCE_PUBLIC_KEY):
     payload = BytesIO()
-    paths = [directory / 'preflight.json', directory / 'pilot.log', directory / 'stop.json']
+    paths = [directory / name for name in ('intake.json', 'preflight.json', 'pilot.log', 'stop.json')]
     paths.extend(sorted((directory / APPROVAL).rglob('*')))
     with ZipFile(payload, 'w', compression=ZIP_DEFLATED) as archive:
         for path in paths:
@@ -279,8 +287,10 @@ def main():
             encrypt_evidence(directory, directory / 'evidence.enc')
             (directory / 'evidence.ready').touch()
         elif args.mode == 'preflight':
-            with TemporaryDirectory(prefix='lot004-verify-') as temporary:
-                seal_lot(archive, ARCHIVE_SHA, Path(temporary))
+            from owner_lot_pipeline import intake
+
+            intake_report = intake(archive, lot=LOT, expected_sha=ARCHIVE_SHA, photo_count=PHOTO_COUNT)
+            durable_report(directory / 'intake.json', intake_report)
             report, _, _ = preflight(os.environ, datetime.now(ZoneInfo('Europe/Kyiv')).date())
             durable_report(directory / 'preflight.json', report | {'revision': revision, 'archive_sha256': ARCHIVE_SHA})
         else:
