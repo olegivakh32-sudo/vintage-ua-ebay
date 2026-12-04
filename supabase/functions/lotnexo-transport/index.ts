@@ -15,9 +15,11 @@ const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks"));
 const project = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const allowedRef = "refs/tags/p095-lotnexo-managed-transport";
-const analysisRef = "refs/tags/p096-lot004-managed-approved";
+const analysisRevisions = new Map([
+  ["refs/tags/p096-lot004-managed-approved", "7e9d8ce34c4fd48ccd16e3e965c8268f5dd997f5"],
+  ["refs/tags/p096-lot004-managed-approved-r2", "47d1b6f16b2daabfa4a6402c032a779c8b55aacf"],
+]);
 const analysisWorkflow = ".github/workflows/lotnexo-managed-analysis.yml";
-const analysisRevision = "7e9d8ce34c4fd48ccd16e3e965c8268f5dd997f5";
 
 function reply(status: number, value: unknown) {
   return Response.json(value, {
@@ -112,11 +114,11 @@ Deno.serve(async (request) => {
     }
   }
   const analysis = requestPath.endsWith("/analysis");
-  const requestedRef = analysis ? analysisRef : allowedRef;
+  const requestedRef = analysis ? claims.ref : allowedRef;
   const requestedWorkflow = analysis ? repository + "/" + analysisWorkflow + "@" : workflowPath;
   if (claims.sub !== subjectPrefix + ":environment:" + environment ||
       claims.environment !== environment || claims.ref !== requestedRef ||
-      (analysis && claims.sha !== analysisRevision) ||
+      (analysis && (typeof requestedRef !== "string" || claims.sha !== analysisRevisions.get(requestedRef))) ||
       claims.workflow_ref !== requestedWorkflow + requestedRef || claims.event_name !== "workflow_dispatch") {
     return reply(403, { error: "workflow_identity" });
   }
