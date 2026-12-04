@@ -137,3 +137,10 @@ Authenticated GET still returned HTTP 403. PATCH with only
 `Missing required permission(s): data_api_config_write`. No remote
 configuration was changed. Workflow registration, the live OIDC transport
 check, automatic cleanup acceptance and LOT-004 preparation remain pending.
+
+A subsequent owner-reported token replacement was checked on 2026-12-04.
+Cloud still reports applied specification revision 10, the latest published
+configuration, and a ready binding. The scoped PATCH again returned HTTP 403
+with `Missing required permission(s): data_api_config_write`. Cloud's ready
+binding reports availability without confirming the underlying credential version
+or its provider permissions. P095 remains blocked before Data API activation.
