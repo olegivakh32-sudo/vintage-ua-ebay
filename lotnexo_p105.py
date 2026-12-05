@@ -43,7 +43,7 @@ PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewp
 body{font:16px system-ui,sans-serif;margin:0 auto;max-width:44rem;padding:1rem;background:#f6f7f3;color:#18241c}
 figure{margin:0}img{max-width:7rem;max-height:7rem;object-fit:contain} .photos{display:flex;flex-wrap:wrap;gap:.5rem} form,section{background:white;padding:1rem;margin-bottom:1rem;border-radius:.8rem}label{display:block;margin:.8rem 0}
 input,button{font:inherit;max-width:100%}button{padding:.65rem;background:#184533;color:white;border:0;border-radius:.35rem}
-ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#184533}
+ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#184533;overflow-wrap:anywhere}
 </style>
 <h1>LOTNEXO</h1>
 {% if not case %}<form method="post" enctype="multipart/form-data">
