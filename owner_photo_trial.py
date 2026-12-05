@@ -43,9 +43,9 @@ def quote():
     }
 
 
-def verified_inputs(path, unpack_to=None):
+def verified_inputs(path, unpack_to=None, *, max_frames=MAX_FRAMES):
     """Accept only the phone photo export and keep its exact bytes and order."""
-    if not 1 <= path.stat().st_size <= MAX_FRAMES * FILE_LIMIT + 32_768:
+    if not 1 <= path.stat().st_size <= max_frames * FILE_LIMIT + 32_768:
         raise ValueError('Контрольний ZIP перевищує ліміт.')
     with path.open('rb') as stream:
         archive_sha = file_digest(stream, 'sha256').hexdigest()
@@ -53,7 +53,7 @@ def verified_inputs(path, unpack_to=None):
         with ZipFile(stream) as package:
             members = package.infolist()
             names = {member.filename: member for member in members}
-            if (len(names) != len(members) or not 2 <= len(names) <= MAX_FRAMES + 1
+            if (len(names) != len(members) or not 2 <= len(names) <= max_frames + 1
                     or 'lot.json' not in names or not 0 < names['lot.json'].file_size <= 8192):
                 raise ValueError('Потрібен ZIP «Завантажити пакет для перевірки» з телефона.')
             manifest = json.loads(package.read('lot.json'))
@@ -62,7 +62,7 @@ def verified_inputs(path, unpack_to=None):
             label, photos, expected = (manifest[key] for key in ('lot', 'photos', 'originals'))
             lot = re.fullmatch(r'LOT[ -]([0-9]{3,8})', str(label))
             if (not lot or not isinstance(photos, list) or not isinstance(expected, list)
-                    or not 1 <= len(photos) <= MAX_FRAMES or len(expected) != len(photos)):
+                    or not 1 <= len(photos) <= max_frames or len(expected) != len(photos)):
                 raise ValueError('Некоректний номер лота або список фотографій.')
             if any(not isinstance(name, str) or not re.fullmatch(fr'photos/{i:02d}\.(jpg|png|webp)', name)
                    for i, name in enumerate(photos, 1)) or set(names) != {'lot.json', *photos}:

@@ -1,0 +1,70 @@
+"""Dedicated Render entry point. Local storage is an expendable cache."""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory, TemporaryFile
+
+from waitress import serve
+
+from lotnexo_p105 import REVISION, case_directory, create_app, ingest
+from p106_storage import ARCHIVE_LIMIT
+from p107_upload import Uploads, UploadStorage
+from p108_analysis import INTAKE_LIMIT, PhotoAnalysis
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--ingest', nargs=2, metavar=('CASE_ID', 'AUTHENTICATED_BUNDLE'))
+    parser.add_argument('--collect', nargs=2, metavar=('CASE_ID', 'JOB_DIR'))
+    parser.add_argument('--submit-zero', nargs=4, metavar=('CASE_ID', 'JOB_DIR', 'GRANT', 'SIGNATURE'))
+    args = parser.parse_args()
+    if sum(bool(action) for action in (args.ingest, args.collect, args.submit_zero)) > 1:
+        parser.error('Use one operator action at a time.')
+    storage = UploadStorage.from_env()
+    with TemporaryDirectory(prefix='lotnexo-p106-') as directory:
+        root = Path(directory)
+        uploads = Uploads(root, storage, max_frames=INTAKE_LIMIT)
+        uploads.restore()
+        analysis = PhotoAnalysis(uploads)
+        worker = Path(__file__).with_name('lotnexo_signed_analysis.py')
+        if args.collect:
+            case, job = args.collect
+            case_directory(root, case)
+            job = Path(job)
+            bundle = job / 'result/analysis-evidence.zip'
+            if not bundle.is_file():
+                subprocess.run([sys.executable, str(worker), 'collect', str(job)], check=True)
+            args.ingest = (case, bundle)
+        if args.submit_zero:
+            case, job, grant, signature = args.submit_zero
+            archive = root / 'analysis.zip'
+            directory = case_directory(root, case)
+            with archive.open('w+b') as package:
+                analysis.export(directory, package)
+            subprocess.run([sys.executable, str(worker), 'submit', job, '--archive', str(archive),
+                            '--grant', grant, '--signature', signature, '--revision', REVISION], check=True)
+            return
+        if args.ingest:
+            case, bundle = args.ingest
+            directory = case_directory(root, case)
+            with TemporaryFile() as package:
+                seal = analysis.export(directory, package)
+            ingest(directory, Path(bundle), storage=storage, analysis_seal=seal)
+            return
+        origin = os.environ['RENDER_EXTERNAL_URL']
+        if not re.fullmatch(r'https://[a-z0-9-]+\.onrender\.com', origin):
+            raise ValueError('Expected the dedicated HTTPS Render URL.')
+        password = os.environ['LOTNEXO_TEST_PASSWORD']
+        if len(password) < 24:
+            raise ValueError('A dedicated owner password of at least 24 characters is required.')
+        app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads, photo_analysis=analysis)
+        serve(app, host='0.0.0.0', port=int(os.environ['PORT']), threads=1,
+              max_request_body_size=ARCHIVE_LIMIT + 1024 * 1024, url_scheme='https')
+
+
+if __name__ == '__main__':
+    main()

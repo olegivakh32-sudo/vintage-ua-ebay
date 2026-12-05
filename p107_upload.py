@@ -63,22 +63,25 @@ def encode(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
 
 
-def manifest(rows):
-    if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_FRAMES:
-        raise ValueError('Виберіть від 1 до 24 фотографій.')
+def manifest(rows, max_frames=MAX_FRAMES):
+    if not isinstance(rows, list) or not 1 <= len(rows) <= max_frames:
+        raise ValueError(f'Виберіть від 1 до {max_frames} фотографій.')
     for row in rows:
-        if (not isinstance(row, dict) or set(row) != {'size', 'sha256'}
+        if (not isinstance(row, dict) or not {'size', 'sha256'} <= set(row)
+                or set(row) - ({'size', 'sha256', 'hint'} if max_frames > MAX_FRAMES else {'size', 'sha256'})
+                or row.get('hint') not in (None, 'ruler', 'scale', 'markings', 'defect')
                 or type(row['size']) is not int or not 0 < row['size'] <= FILE_LIMIT
                 or not isinstance(row['sha256'], str) or not HASH.fullmatch(row['sha256'])):
             raise ValueError('Кожне фото має бути до 10 МіБ і мати контрольну суму.')
-    if len({row['sha256'] for row in rows}) != len(rows):
+    if max_frames == MAX_FRAMES and len({row['sha256'] for row in rows}) != len(rows):
         raise ValueError('Приберіть дублікати фотографій.')
     return rows
 
 
 class Uploads:
-    def __init__(self, root, store):
+    def __init__(self, root, store, *, max_frames=MAX_FRAMES):
         self.root = root
+        self.max_frames = max_frames
         self.store = store
         self.drafts = {}
         self.completed = {}
@@ -97,7 +100,7 @@ class Uploads:
             raise StorageUnavailable('P107_CASE_LIMIT')
         for case in sorted(drafts):
             draft = json.loads(self.store.get(f'{case}-draft.json', STATE_LIMIT))
-            manifest(draft['files'])
+            manifest(draft['files'], self.max_frames)
             self.drafts[case] = draft
         if self.used() > TOTAL:
             raise StorageUnavailable('P107_QUOTA_LIMIT')
@@ -131,9 +134,10 @@ class Uploads:
         return f'{case}-{index:02d}-{part}.part'
 
     def begin(self, case, rows):
-        rows = manifest(rows)
+        rows = manifest(rows, self.max_frames)
         if case in self.drafts:
-            if self.drafts[case]['files'] != rows:
+            saved = self.drafts[case]['files']
+            if [(row['sha256'], row['size']) for row in saved] != [(row['sha256'], row['size']) for row in rows]:
                 raise ValueError('Виберіть ті самі фотографії в початковому порядку.')
             return
         remote_drafts = {name[:32] for name in self.store.objects() if name.endswith('-draft.json')}
@@ -196,7 +200,8 @@ class Uploads:
                 if length != row['size'] or digest.hexdigest() != row['sha256']:
                     raise ValueError('Контрольна сума фото не збігається. Скасуйте й виберіть оригінали знову.')
                 files.append(stack.enter_context(target.open('rb')))
-            save_case(self.root, draft['lot'], files, main, case_id=case, preserve_order=True)
+            save_case(self.root, draft['lot'], files, main, case_id=case, preserve_order=True,
+                      max_frames=self.max_frames, allow_duplicates=self.max_frames > MAX_FRAMES)
 
     def finish(self, case, main):
         if case in self.completed:

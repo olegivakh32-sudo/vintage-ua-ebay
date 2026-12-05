@@ -6,10 +6,34 @@ const progress = document.querySelector('#p107-progress');
 const percent = document.querySelector('#p107-percent');
 const start = document.querySelector('#p107-start');
 const cancel = document.querySelector('#p107-cancel');
+const maxFrames = Number(filesInput.dataset.limit);
 const limit = 10 * 1024 * 1024;
 let active;
 let main = 1;
 let urls = [];
+let thumbnails;
+let renderGeneration = 0;
+
+async function smallThumbnail(image, file, generation) {
+    let bitmap;
+    try {
+        if (!window.createImageBitmap) throw new Error('thumbnail unavailable');
+        bitmap = await createImageBitmap(file, {resizeWidth: 176, resizeQuality: 'low'});
+        if (generation !== renderGeneration) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        image.src = canvas.toDataURL('image/jpeg', 0.75);
+    } catch {
+        if (generation !== renderGeneration) return;
+        const url = URL.createObjectURL(file);
+        urls.push(url);
+        image.src = url;
+    } finally {
+        bitmap?.close();
+    }
+}
 
 async function api(path, options) {
     const response = await fetch(path, {credentials: 'same-origin', ...options});
@@ -49,22 +73,41 @@ function drawPreviews() {
     urls.forEach(url => URL.revokeObjectURL(url));
     urls = [];
     previews.replaceChildren();
-    for (const [index, file] of Array.from(filesInput.files).slice(0, 24).entries()) {
+    thumbnails?.disconnect();
+    const generation = ++renderGeneration;
+    const pending = new Map();
+    let queue = Promise.resolve();
+    thumbnails = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const image = entry.target;
+            const file = pending.get(image);
+            thumbnails.unobserve(image);
+            pending.delete(image);
+            if (file) queue = queue.then(() => generation === renderGeneration &&
+                smallThumbnail(image, file, generation));
+        }
+    }, {rootMargin: '120px'});
+    for (const [index, file] of Array.from(filesInput.files).slice(0, maxFrames).entries()) {
         const button = document.createElement('button');
         button.type = 'button';
         button.setAttribute('aria-pressed', String(main === index + 1));
         const picture = document.createElement('img');
         picture.alt = 'Фото ' + (index + 1);
-        const url = URL.createObjectURL(file);
-        urls.push(url);
-        picture.src = url;
+        picture.loading = 'lazy';
+        picture.decoding = 'async';
+        pending.set(picture, file);
+        thumbnails.observe(picture);
         const label = document.createElement('span');
         label.textContent = '№' + (index + 1) + (main === index + 1 ? ' · головне' : '');
         button.append(picture, label);
         button.onclick = () => {
             if (start.disabled) return;
             main = index + 1;
-            drawPreviews();
+            Array.from(previews.children).forEach((item, i) => {
+                item.setAttribute('aria-pressed', String(main === i + 1));
+                item.lastChild.textContent = '№' + (i + 1) + (main === i + 1 ? ' · головне' : '');
+            });
         };
         previews.append(button);
     }
@@ -82,15 +125,25 @@ function message(error) {
 
 start.addEventListener('click', async () => {
     const files = Array.from(filesInput.files);
-    if (!files.length || files.length > 24 || files.some(file => !file.size || file.size > limit)) {
-        status.textContent = 'Виберіть від 1 до 24 фото, кожне до 10 МіБ.';
+    if (!files.length || files.length > maxFrames || files.some(file => !file.size || file.size > limit)) {
+        status.textContent = 'Виберіть від 1 до ' + maxFrames + ' фото, кожне до 10 МіБ.';
         return;
     }
     busy(true);
     try {
         status.textContent = 'Обчислюю контрольні суми оригіналів…';
         const metadata = [];
-        for (const file of files) metadata.push({size: file.size, sha256: await hash(await file.arrayBuffer())});
+        for (const file of files) {
+            const row = {size: file.size, sha256: await hash(await file.arrayBuffer())};
+            if (maxFrames > 24) {
+                const name = file.name.replace(/[_.-]/g, ' ').toLowerCase();
+                const clues = [['ruler', /ruler|caliper|лінійк|рулетк/], ['scale', /weigh|scale|ваги/],
+                    ['markings', /marking|label|nameplate|шильдик|маркуван/], ['defect', /defect|scratch|crack|дефект|подряп|тріщин/]];
+                const hint = clues.find(([, expression]) => expression.test(name));
+                if (hint) row.hint = hint[0];
+            }
+            metadata.push(row);
+        }
         const total = metadata.reduce((sum, file) => sum + file.size, 0);
         await loadActive(false);
         const id = active.id || sessionStorage.getItem('p107-upload') || crypto.randomUUID().replaceAll('-', '');

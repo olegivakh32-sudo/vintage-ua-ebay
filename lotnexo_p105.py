@@ -56,8 +56,8 @@ progress{width:100%;height:1.15rem}
 <h1>LOTNEXO</h1>
 {% if not case %}{% if uploads %}
 <section><h2>Новий лот</h2>
-<label for="p107-files">Виберіть від 1 до 24 оригіналів</label>
-<input id="p107-files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+<label for="p107-files">Виберіть від 1 до {{ upload_limit }} оригіналів</label>
+<input id="p107-files" data-limit="{{ upload_limit }}" type="file" accept="image/jpeg,image/png,image/webp" multiple>
 <div id="p107-photos" class="photos"></div>
 <label for="p107-progress">Завантаження <output id="p107-percent">0%</output></label>
 <progress id="p107-progress" max="100" value="0"></progress>
@@ -80,7 +80,7 @@ progress{width:100%;height:1.15rem}
 <p>{{ 'HOLD · цілісність підтверджено' if local_validation else 'HOLD · оригінали збережено' }}</p>
 <form method="post" action="{{ url_for('validate_local', case_id=case.id) }}">
 <button>Перевірити HOLD безкоштовно</button></form>
-<p>Аналіз {{ '· історичний результат P096' if result else '· очікує підтвердженого результату' }}</p>
+<p>Аналіз {{ '· результат захищеного процесора' if result else '· очікує підтвердженого результату' }}</p>
 <p>Витрати цього тесту $0{% if result and result.cost_usd is defined %} · історичні витрати ${{ result.cost_usd }}{% endif %}</p>
 <p class="status">{{ result.status if result else 'REVIEW · очікує доказів' }}</p>
 <p>{{ case.photo_order|length }} фото · Головне фото №{{ case.main_photo }} · Порядок {{ case.photo_order|join(', ') }}</p>
@@ -97,11 +97,24 @@ progress{width:100%;height:1.15rem}
 <button>Зберегти порядок</button></form>
 {% if receipt %}<p>P095 підтвердив цілісність оригіналів у нульовому режимі.</p>{% endif %}
 {% if not result %}<p>Фото збережено. Комерційні поля очікують підтвердженого аналізу.</p>{% endif %}
+{% if analysis %}
+<h3>Відбір фото та аналіз</h3>
+<p>Фото для eBay: {{ analysis.listing|join(', ') or 'потрібен ручний відбір' }}</p>
+<p>Кадри для процесора: {{ analysis.worker|join(', ') }}</p>
+{% if analysis.omitted_from_worker %}<details><summary>Поза цим пакетом аналізу</summary>{{ analysis.omitted_from_worker|join(', ') }}</details>{% endif %}
+{% if analysis.technical %}<p>Технічні кадри: {{ analysis.technical|join(', ') }}</p>{% endif %}
+{% if analysis.duplicates %}<p>Точні дублікати: {{ analysis.duplicates|join(', ') }}</p>{% endif %}
+{% if analysis.review %}<p>Потребують перевірки: {{ analysis.review|join(', ') }}</p>{% endif %}
+<a href="{{ url_for('analysis_archive', case_id=case.id) }}">Завантажити пакет для захищеного аналізу</a>
+<p>Для запуску потрібен чинний підписаний дозвіл на цей пакет.</p>
+{% endif %}
 </section><section><h2>Картка товару</h2><dl>
 {% for field, label in labels.items() %}<dt>{{ label }}</dt>
 <dd>{{ (result.fields.get(field) if result else none) or 'Потребує підтвердження' }}</dd>{% endfor %}
 </dl><p>SEO: {{ (result.seo or {}).get('title') if result and result.seo else 'Потребує підтвердження' }}</p>
-{% for label, key in commercial %}<p>{{ label }}: {{ (result.commercial.get(key) or {}).get('status','REVIEW') if result else 'REVIEW' }}</p>{% endfor %}
+{% for label, key in commercial %}{% set item = (result.commercial.get(key) or {}) if result else {} %}
+<p>{{ label }}: {{ item.get('status', 'REVIEW') }}{% if item.get('category_id') %} · №{{ item.category_id }}{% endif %}
+{% if item.get('price') is not none and item.get('price') is defined %} · {{ item.price }} {{ item.get('currency', '') }}{% endif %}</p>{% endfor %}
 {% if result and result.manufacturer_reference.source %}<p><a href="{{ result.manufacturer_reference.source }}">Документація виробника</a></p>{% endif %}
 {% if result and result.leads %}<h3>Джерела для подальшої перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
 </section>{% endif %}</html>"""
@@ -111,9 +124,9 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
-def save_case(root, lot, files, main_photo, *, case_id=None, preserve_order=False):
-    if not re.fullmatch(r'LOT-[0-9]{3,8}', lot) or not 1 <= len(files) <= MAX_FRAMES:
-        raise ValueError('Потрібен номер лота та від 1 до 24 фото.')
+def save_case(root, lot, files, main_photo, *, case_id=None, preserve_order=False, max_frames=MAX_FRAMES, allow_duplicates=False):
+    if not re.fullmatch(r'LOT-[0-9]{3,8}', lot) or not 1 <= len(files) <= max_frames:
+        raise ValueError(f'Потрібен номер лота та від 1 до {max_frames} фото.')
     if not 1 <= main_photo <= len(files):
         raise ValueError('Номер головного фото поза списком.')
     case_id = case_id or uuid4().hex
@@ -137,13 +150,13 @@ def save_case(root, lot, files, main_photo, *, case_id=None, preserve_order=Fals
                 names.append(name)
                 originals.append({'photo': index, 'sha256': sha256(raw).hexdigest()})
                 package.writestr(ZipInfo(name), raw)
-            if len({row['sha256'] for row in originals}) != len(files):
+            if not allow_duplicates and len({row['sha256'] for row in originals}) != len(files):
                 raise ValueError('Пакет містить дублікати.')
             package.writestr(ZipInfo('lot.json'), json.dumps({'lot': lot, 'photos': names, 'originals': originals}))
             package.comment = json.dumps({'main_photo': main_photo,
                                           'photo_order': list(range(1, len(files) + 1)) if preserve_order else [main_photo] + [i for i in range(1, len(files) + 1)
                                                                        if i != main_photo]}).encode()
-        seal, _ = verified_inputs(archive)
+        seal, _ = verified_inputs(archive, max_frames=max_frames)
         durable_report(pending / 'case.json', {'id': case_id, **seal, **json.loads(package.comment)})
         pending.rename(directory)
         descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
@@ -160,7 +173,7 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None):
+def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None):
     if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
         raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
     if not preview_origin and len(password) < 12:
@@ -248,7 +261,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 storage.put(case_id, 'originals.zip', archive.read_bytes())
             return redirect(url_for('display', case_id=case_id), code=303)
         cases = [load(path) for path in sorted(root.glob('[0-9a-f]*/case.json'))]
-        return render_template_string(PAGE, case=None, cases=cases, uploads=uploads is not None)
+        return render_template_string(PAGE, case=None, cases=cases, uploads=uploads is not None, upload_limit=uploads.max_frames if uploads else MAX_FRAMES)
 
     def get_case(case_id):
         try:
@@ -281,7 +294,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         directory = get_case(case_id)
         case = load(directory / 'case.json')
         try:
-            verified, _ = verified_inputs(directory / 'originals.zip')
+            verified, _ = verified_inputs(directory / 'originals.zip', max_frames=uploads.max_frames if uploads else MAX_FRAMES)
         except (ValueError, OSError, BadZipFile, Image.DecompressionBombError):
             (directory / 'local-validation.json').unlink(missing_ok=True)
             abort(409, 'Цілісність архіву не підтверджено.')
@@ -321,8 +334,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                                       result=load(card) if card.is_file() else None,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
-                                      uploads=uploads is not None, commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
-                                                  ('Митниця', 'customs'), ('Правила продажу', 'compliance')))
+                                      uploads=uploads is not None, analysis=photo_analysis(directory) if photo_analysis else None,
+                                      commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
+                                                  ('Митниця', 'customs'), ('США та Україна', 'market_comparison'), ('Правила продажу', 'compliance')))
+
+    if photo_analysis:
+        from p108_analysis import register_analysis
+        register_analysis(app, photo_analysis, get_case)
 
     @app.get('/case/<case_id>/card.json')
     def card_json(case_id):
@@ -338,14 +356,16 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     return app
 
 
-def ingest(directory, bundle, *, storage=None):
+def ingest(directory, bundle, *, storage=None, analysis_seal=None):
     def persist(member, data):
         if storage:
             storage.put(directory.name, member, json.dumps(data, ensure_ascii=False).encode())
         durable_report(directory / member, data)
 
     case = load(directory / 'case.json')
-    seal = {key: case[key] for key in ('lot', 'archive_sha256', 'photo_sha256')}
+    seal = analysis_seal or {key: case[key] for key in ('lot', 'archive_sha256', 'photo_sha256')}
+    if seal['lot'] != case['lot']:
+        raise ValueError('Пакет належить іншому лоту.')
     with ZipFile(bundle) as package:
         names = package.namelist()
         if len(set(names)) != len(names):
@@ -381,13 +401,23 @@ def ingest(directory, bundle, *, storage=None):
         statuses = {'SELLER_VERIFIED', 'PHOTO_MEASUREMENT'} if field.endswith(('_cm', '_kg')) else {
             'SELLER_VERIFIED', 'PHOTO_OBSERVATION'}
         fields[field] = evidence_value(evidence, field, statuses)
+    commercial = {key: report[key] for key in
+                  ('category', 'valuation', 'shipping', 'customs', 'compliance', 'market_comparison')}
+    if analysis_seal:
+        category = review.get('category') or {}
+        if review.get('checks', {}).get('category') is True and str(category.get('verified_id', '')).isdigit():
+            commercial['category'] = {'status': 'TAXONOMY_MATCH', 'category_id': category['verified_id']}
+        pricing = review.get('pricing') or {}
+        if pricing.get('status') == 'MEDIAN_COMPLETED_SALES' and pricing.get('price') is not None:
+            commercial['valuation'] = {key: pricing[key] for key in ('status', 'price', 'currency') if key in pricing}
     persist('commercial.json', {
-        'status': 'BLOCK' if (report.get('compliance') or {}).get('status') == 'BLOCK' else 'REVIEW',
-        'fields': fields, 'seo': report['seo'], 'commercial': {
-            key: report[key] for key in ('category', 'valuation', 'shipping', 'customs', 'compliance', 'market_comparison')},
+        'status': ((report.get('compliance') or {}).get('status')
+                   if (report.get('compliance') or {}).get('status') in {'BLOCK', 'CLEAR'} else 'REVIEW'),
+        'fields': fields, 'seo': report['seo'], 'commercial': commercial,
         'leads': [url for url in report['archived_source_leads'] if urlsplit(url).scheme == 'https'
                   and urlsplit(url).hostname],
         'cost_usd': str(sum((Decimal(row['metered_usd']) for row in ledger['attempts']), Decimal(0))), 'manufacturer_reference': report['manufacturer_reference'],
+        'analysis_archive_sha256': seal['archive_sha256'], 'hold_archive_sha256': case['archive_sha256'],
         'unresolved': review.get('unresolved'), 'publication_enabled': False,
     })
 
