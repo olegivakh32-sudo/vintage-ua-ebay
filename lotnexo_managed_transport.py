@@ -24,6 +24,8 @@ REPO = 'olegivakh32-sudo/vintage-ua-ebay'
 WORKFLOW = 'lotnexo-managed-transport.yml'
 ANALYSIS_WORKFLOW = 'lotnexo-managed-analysis.yml'
 ANALYSIS_TAG = 'p096-lot004-managed-approved-r2'
+SIGNED_TAG = 'lotnexo-analysis-stable-v1'
+SIGNED_WORKFLOW = 'lotnexo-signed-analysis.yml'
 AUDIENCE = 'lotnexo-transport'
 PART_LIMIT = 5 * 1024**2
 MAX_CONTROL = 64 * 1024
@@ -137,7 +139,7 @@ class Operator:
             raise StopRun('TRANSPORT_ACKNOWLEDGMENT_FAILED')
 
 
-def stage(operator, directory, archive, revision):
+def stage(operator, directory, archive, revision, *, grant=None):
     if not SHA.fullmatch(revision):
         raise StopRun('TRANSPORT_REVISION_INVALID')
     private_directory(directory)
@@ -145,8 +147,10 @@ def stage(operator, directory, archive, revision):
     state_path = directory / 'job.json'
     if not state_path.exists():
         save(state_path, {'id': str(uuid4()), 'scope': token_hex(12), 'key': token_bytes(32).hex(),
-                          'revision': revision, 'bytes': spec.size, 'sha256': spec.sha256})
+                          'revision': revision, 'bytes': spec.size, 'sha256': spec.sha256, **({'grant': grant} if grant else {})})
     state = load(state_path)
+    if state.get('grant') != grant:
+        raise StopRun('TRANSPORT_APPROVAL_CHANGED')
     if 'key' not in state:
         raise StopRun('TRANSPORT_JOB_ALREADY_ACKNOWLEDGED')
     if (state['revision'], state['bytes'], state['sha256']) != (revision, spec.size, spec.sha256):
@@ -159,8 +163,13 @@ def stage(operator, directory, archive, revision):
     storage.validate_plan(plan, spec, expect_input_fresh=True)
     if plan['scope'] != state['scope'] or plan['input_key'] != state['key']:
         raise StopRun('TRANSPORT_PLAN_IDENTITY_MISMATCH')
-    operator.register(state, {'bytes': spec.size, 'sha256': spec.sha256, 'plan': plan})
+    operator.register(state, registered_payload(state, plan))
     print(f"Registered transport job {state['id']}.", flush=True)
+
+
+def registered_payload(state, plan):
+    payload = {'bytes': state['bytes'], 'sha256': state['sha256'], 'plan': plan}
+    return payload | {'grant': state['grant']} if 'grant' in state else payload
 
 
 def dispatch(operator, directory, ref, *, workflow=WORKFLOW):
@@ -180,6 +189,8 @@ def dispatch(operator, directory, ref, *, workflow=WORKFLOW):
     ).stdout.strip()
     if verified != state['revision']:
         raise StopRun('TRANSPORT_REF_REVISION_MISMATCH')
+    if (directory/'dispatch.json').exists():
+        raise StopRun('TRANSPORT_DISPATCH_ALREADY_ATTEMPTED')
     save(directory/'dispatch.json', {'ref': ref})
     subprocess.run(
         ['gh', 'workflow', 'run', workflow, '--repo', REPO, '--ref', ref, '-f', f"job={state['id']}"],
@@ -204,7 +215,7 @@ def aad(job, run_id, revision):
     return f'LOTNEXO-TRANSPORT-1|{job}|{run_id}|{revision}'.encode()
 
 
-def receive_archive(project, directory, *, analysis=False):
+def receive_archive(project, directory, *, analysis=False, authorize=None):
     job = job_id(os.environ['LOTNEXO_JOB'])
     run_id, revision = os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_SHA']
     if (os.environ.get('GITHUB_REPOSITORY') != REPO or os.environ.get('GITHUB_RUN_ATTEMPT') != '1'
@@ -216,6 +227,8 @@ def receive_archive(project, directory, *, analysis=False):
         endpoint += '/analysis'
     payload = read_json('POST', endpoint,
                         headers={'Authorization': 'Bearer ' + oidc_token(), 'X-LOTNEXO-Job': job})
+    if authorize is not None:
+        authorize(payload, revision)
     spec = ArchiveSpec(payload['bytes'], payload['sha256'])
     plan = payload['plan']
     key = storage.validate_plan(plan, spec, expect_input_fresh=True)
@@ -305,6 +318,7 @@ def retire_local(directory, state):
         for suffix in ('', '.uploaded'):
             (directory/f'in-{index:02d}{suffix}').unlink(missing_ok=True)
     state.pop('key', None)
+    state.pop('grant', None)
     durable_report(directory/'job.json', state)
 
 
@@ -325,7 +339,7 @@ def expire(operator, directory):
         raise StopRun('TRANSPORT_JOB_STILL_HAS_VALID_URLS')
     row = operator.row(state['id'])
     if row and (row['revision'] != state['revision'] or row['payload'] not in
-                (None, {'bytes': state['bytes'], 'sha256': state['sha256'], 'plan': plan})):
+                (None, registered_payload(state, plan))):
         raise StopRun('TRANSPORT_REGISTRATION_MISMATCH')
     cleanup_storage(operator.storage, state, len(plan['result']))
     if row:

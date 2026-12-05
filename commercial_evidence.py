@@ -15,7 +15,6 @@ import requests
 
 from catalog_policy import category_purpose_supported, compatible_category_leaf
 from customs_evidence import tariff_candidates
-from market_evidence import completed_sale_valuation
 from market_profit import amount
 from s1_acceptance import durable_report
 
@@ -184,6 +183,30 @@ def archive_search(plan):
         return {'status': 'UNAVAILABLE', 'urls': []}
 
 
+def catalogue_fallback(plan):
+    entry = next((item for item in plan if item['kind'] == 'catalogue'), None)
+    if entry is None:
+        return {'status': 'NOT_APPLICABLE', 'urls': []}
+    phrase = parse_qs(urlsplit(entry['url']).query)['search'][0]
+    try:
+        with requests.get('https://www.wikidata.org/w/api.php',
+                          params={'action': 'wbsearchentities', 'search': phrase, 'language': 'en',
+                                  'format': 'json', 'limit': 8}, timeout=(4, 8), stream=True,
+                          allow_redirects=False) as response:
+            if response.status_code != 200:
+                return {'status': f'HTTP_{response.status_code}', 'urls': []}
+            data = bytearray()
+            for chunk in response.iter_content(4096):
+                data.extend(chunk)
+                if len(data) > 64_000:
+                    return {'status': 'RESPONSE_TOO_LARGE', 'urls': []}
+        identifiers = [row['id'] for row in json.loads(data)['search'][:8]
+                       if isinstance(row.get('id'), str) and re.fullmatch(r'Q[1-9][0-9]{0,15}', row['id'])]
+        return {'status': 'DISCOVERY_ONLY', 'urls': ['https://www.wikidata.org/wiki/' + i for i in identifiers]}
+    except (requests.RequestException, ValueError, AttributeError, TypeError, KeyError):
+        return {'status': 'UNAVAILABLE', 'urls': []}
+
+
 def audit(card, review, ledger, supplied, cache, *, today, online=False):
     evidence = (card.get('review_card') or {}).get('evidence') or {}
     identity = (review.get('recognition') or {}).get('type') or ''
@@ -196,20 +219,26 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     cached = cache.exchange(plan, (), now=time())
     if online and not cached:
         archive = archive_search(plan)
+        fallback = catalogue_fallback(plan) if not archive['urls'] else {'status': 'NOT_NEEDED', 'urls': []}
     else:
         archive = {'status': 'CACHE_HIT' if online else 'OFFLINE', 'urls': []}
-    cache.exchange(plan, [*sources, *archive['urls']], now=time())
+        fallback = {'status': archive['status'], 'urls': []}
+    cache.exchange(plan, [*sources, *archive['urls'], *fallback['urls']], now=time())
     subject = {'identity': identity, 'condition': card.get('condition'), 'completeness': card.get('completeness')}
-    sales = (completed_sale_valuation(supplied.get('sales', []), subject, as_of=today)
-             if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE', 'price': None})
+    from lotnexo_markets import compare_markets
+
+    markets = (compare_markets(supplied.get('sales', []), supplied.get('ua_sales', []), subject,
+                               as_of=today, rate=supplied.get('nbu_rate'))
+               if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
+    sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
     return {
         'lot': card['lot'], 'source_plan': plan, 'archived_source_leads': sources,
-        'cached_source_leads': cached, 'archive_search': archive, 'source_decisions': review.get('sources', []),
+        'cached_source_leads': cached, 'archive_search': archive, 'catalogue_fallback': fallback, 'source_decisions': review.get('sources', []),
         'attributes': {key: {'confirmed': confirmed.get(key), 'evidence': evidence.get(key, [])} for key in fields},
         'seo': review.get('seo'), 'recognition': review.get('recognition'),
         'category': category_review(identity, supplied.get('taxonomy', []), verified_period=confirmed.get('period')),
         'prior_category': review.get('category'), 'sale_scope': card.get('sellable_scope'),
-        'valuation': sales, 'shipping': shipping_review(supplied.get('packed_measurements', {}), card.get('draft') or {}),
+        'valuation': sales, 'market_comparison': markets, 'shipping': shipping_review(supplied.get('packed_measurements', {}), card.get('draft') or {}),
         'prior_measurements': (review.get('shipping') or {}).get('measurements'),
         'customs': tariff_candidates(supplied.get('customs', {}), public_urls(supplied.get('customs_sources', []))),
         'compliance': review.get('compliance'),

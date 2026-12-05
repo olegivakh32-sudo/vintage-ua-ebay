@@ -67,7 +67,10 @@ class AdaptiveOwnerPhotoBudget(OwnerPhotoBudget):
 
     total_cap = new_spend_limit = LIMIT
 
-    def __init__(self, output, revision, archive, *, reserve_paid, taxonomy_token=None, full_frames_only=False):
+    def __init__(self, output, revision, archive, *, reserve_paid, taxonomy_token=None, full_frames_only=False, approved_cap=LIMIT):
+        if not approved_cap.is_finite() or not 0 < approved_cap <= LIMIT:
+            raise ValueError('INVALID_ADAPTIVE_BUDGET_CAP')
+        self.total_cap = self.new_spend_limit = approved_cap
         self.steps = dict(PROFILES)
         self.full_frames_only = full_frames_only
         self.reserve_paid = reserve_paid
