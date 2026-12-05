@@ -1,0 +1,238 @@
+"""Evidence-only commercial enrichment for isolated owner-photo analysis."""
+
+import argparse
+from collections import Counter
+from datetime import date
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sqlite3
+from time import time
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
+
+import requests
+
+from catalog_policy import category_purpose_supported, compatible_category_leaf
+from customs_evidence import tariff_candidates
+from market_evidence import completed_sale_valuation
+from market_profit import amount
+from s1_acceptance import durable_report
+
+
+MARKETS = {
+    'catalogue': 'https://www.wikidata.org/w/index.php',
+    'archive': 'https://archive.org/search',
+    'museum': 'https://www.europeana.eu/en/search',
+    'analogue': 'https://www.ebay.com/sch/i.html',
+    'us_customs': 'https://rulings.cbp.gov/search',
+}
+MEASUREMENTS = ('weight_kg', 'length_cm', 'width_cm', 'height_cm')
+DIRECT_MEASUREMENTS = {'PHOTO_MEASUREMENT', 'SELLER_VERIFIED'}
+
+
+def normalized(value):
+    return ' '.join(str(value).casefold().split())
+
+
+def query_plan(identity, markings=(), brand='', model=''):
+    exact = ' '.join(str(value).strip()[:100] for value in (brand, model, *markings[:4]) if value)
+    phrase = (exact + ' ' + str(identity)).strip()[:300]
+    if not phrase:
+        return []
+    params = {
+        'catalogue': {'search': phrase}, 'archive': {'query': phrase},
+        'museum': {'query': phrase}, 'us_customs': {'term': phrase}, 'analogue': {'_nkw': phrase, 'LH_Sold': 1, 'LH_Complete': 1},
+    }
+    if brand and model:
+        params['manufacturer'] = {'q': f'"{brand[:100]}" "{model[:100]}" manual catalogue'}
+    endpoints = MARKETS | {'manufacturer': 'https://www.google.com/search'}
+    return [{'kind': kind, 'url': endpoints[kind] + '?' + urlencode(query), 'status': 'DISCOVERY_ONLY'} for kind, query in params.items()]
+
+
+def urls_from_card(card):
+    marker = 'WEB_TOOL_SOURCES_JSON '
+    for line in str(card.get('market') or '').splitlines():
+        if line.startswith(marker):
+            try:
+                yield from json.loads(line[len(marker):]).get('urls', ())
+            except (ValueError, AttributeError):
+                continue
+
+
+def public_urls(values):
+    clean = []
+    for value in values:
+        if not isinstance(value, str) or len(value) > 2048:
+            continue
+        try:
+            url = urlsplit(value)
+            if url.scheme == 'https' and url.hostname and not url.username and not url.password and url.port in (None, 443):
+                clean.append(value)
+        except ValueError:
+            continue
+    return sorted(set(clean))
+
+
+class ResearchCache:
+    """Cache only source leads by identity query. Never reuse item-level facts."""
+
+    def __init__(self, path):
+        self.path = path
+        path.touch(mode=0o600, exist_ok=True)
+        if path.is_symlink() or path.stat().st_mode & 0o077:
+            raise ValueError('PRIVATE_CACHE_REQUIRED')
+        with sqlite3.connect(self.path) as db:
+            db.execute('CREATE TABLE IF NOT EXISTS leads (key TEXT PRIMARY KEY, expires REAL, urls TEXT)')
+
+    def exchange(self, plan, discovered, *, now):
+        if not plan:
+            return []
+        key = sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
+        with sqlite3.connect(self.path, isolation_level='IMMEDIATE') as db:
+            db.execute('DELETE FROM leads WHERE expires <= ?', (now,))
+            row = db.execute('SELECT urls FROM leads WHERE key = ?', (key,)).fetchone()
+            previous = json.loads(row[0]) if row else []
+            current = public_urls(discovered)
+            if current and set(current) - set(previous):
+                db.execute('INSERT OR REPLACE INTO leads VALUES (?, ?, ?)',
+                           (key, now + 7 * 86400, json.dumps(public_urls([*previous, *current]))))
+        return previous
+
+
+def independent_score(predictions, reference):
+    """Use independent adjudication for accuracy. Keep missing fields in coverage."""
+    if not reference:
+        return {'status': 'REFERENCE_REQUIRED', 'accuracy_percent': None, 'verified_coverage_percent': None}
+    fields = {}
+    for key, expected in reference.items():
+        if not expected.get('source') or expected.get('provenance') != 'INDEPENDENT_REVIEW':
+            raise ValueError('INDEPENDENT_REFERENCE_REQUIRED')
+        actual = predictions.get(key)
+        fields[key] = ('MISSING' if actual in (None, '') else
+                       'MATCH' if normalized(actual) == normalized(expected['value']) else 'MISMATCH')
+    counts = Counter(fields.values())
+    reviewed = counts['MATCH'] + counts['MISMATCH']
+    return {'status': 'SCORED' if reviewed else 'NO_PREDICTIONS',
+            'accuracy_percent': round(100 * counts['MATCH'] / reviewed, 2) if reviewed else None,
+            'verified_coverage_percent': round(100 * counts['MATCH'] / len(fields), 2),
+            'fields': fields}
+
+
+def category_review(identity, candidates, *, verified_period=None):
+    eligible = []
+    for candidate in candidates:
+        path = candidate.get('path') or []
+        if not path or candidate.get('leaf_verified') is not True or candidate.get('marketplace') != 'EBAY_US':
+            continue
+        if candidate.get('period_specific') and candidate.get('period') != verified_period:
+            continue
+        if candidate.get('period_specific') and not verified_period:
+            continue
+        if category_purpose_supported(identity, path[:-1]) and (
+                normalized(identity) == normalized(path[-1])
+                or compatible_category_leaf(identity, path[-1], ancestors=path[:-1])):
+            eligible.append(candidate)
+    ids = {str(row['id']) for row in eligible if str(row.get('id', '')).isdigit()}
+    return {'status': 'TAXONOMY_MATCH' if len(ids) == 1 else 'REVIEW',
+            'category_id': next(iter(ids)) if len(ids) == 1 else None, 'candidates': eligible}
+
+
+def shipping_review(package, draft):
+    from app import _draft_carrier_review, _ukrposhta_prime_us_shipping
+
+    restriction = _draft_carrier_review(draft)
+    if restriction:
+        return restriction
+    values = [amount((package.get(key) or {}).get('value')) if
+              (package.get(key) or {}).get('status') in DIRECT_MEASUREMENTS else None for key in MEASUREMENTS]
+    if not all(values):
+        return {'status': 'NEEDS_VERIFIED_PACKED_MEASUREMENTS', 'missing':
+                [key for key, value in zip(MEASUREMENTS, values) if not value]}
+    quote = _ukrposhta_prime_us_shipping(*values)
+    return quote | {'status': 'TARIFF_ESTIMATE' if quote['base_usd'] is not None else 'REVIEW'}
+
+
+def archive_search(plan):
+    """Retrieve public archive records as leads, with bounded response and no credentials."""
+    archive = next((entry for entry in plan if entry['kind'] == 'archive'), None)
+    if archive is None:
+        return {'status': 'NOT_APPLICABLE', 'urls': []}
+    phrase = parse_qs(urlsplit(archive['url']).query)['query'][0]
+    phrase = re.sub(r'[^\w .-]', ' ', phrase)[:200]
+    if not phrase.strip():
+        return {'status': 'NOT_APPLICABLE', 'urls': []}
+    try:
+        with requests.get('https://archive.org/advancedsearch.php',
+                          params={'q': f'title:("{phrase}")', 'fl[]': 'identifier', 'rows': 8, 'output': 'json'},
+                          stream=True, timeout=(4, 8), allow_redirects=False) as response:
+            if response.status_code != 200:
+                return {'status': f'HTTP_{response.status_code}', 'urls': []}
+            data = bytearray()
+            for chunk in response.iter_content(4096):
+                data.extend(chunk)
+                if len(data) > 64_000:
+                    return {'status': 'RESPONSE_TOO_LARGE', 'urls': []}
+        rows = json.loads(data)['response']['docs']
+        identifiers = [row['identifier'] for row in rows[:8]
+                       if isinstance(row.get('identifier'), str) and re.fullmatch(r'[\w.-]{1,200}', row['identifier'])]
+        return {'status': 'DISCOVERY_ONLY', 'urls': ['https://archive.org/details/' + quote(i) for i in identifiers]}
+    except (requests.RequestException, ValueError, AttributeError, TypeError, KeyError):
+        return {'status': 'UNAVAILABLE', 'urls': []}
+
+
+def audit(card, review, ledger, supplied, cache, *, today, online=False):
+    evidence = (card.get('review_card') or {}).get('evidence') or {}
+    identity = (review.get('recognition') or {}).get('type') or ''
+    fields = ('brand', 'model', 'material', 'country', 'period', 'type')
+    attributes = review.get('attributes') or {}
+    confirmed = {key: row['value'] for key, row in attributes.items() if row.get('evidence') and 'value' in row}
+    markings = tuple(line for line in str(card.get('ocr') or '').splitlines() if line)
+    plan = query_plan(identity, markings, confirmed.get('brand', ''), confirmed.get('model', ''))
+    sources = public_urls(urls_from_card(card))
+    cached = cache.exchange(plan, (), now=time())
+    if online and not cached:
+        archive = archive_search(plan)
+    else:
+        archive = {'status': 'CACHE_HIT' if online else 'OFFLINE', 'urls': []}
+    cache.exchange(plan, [*sources, *archive['urls']], now=time())
+    subject = {'identity': identity, 'condition': card.get('condition'), 'completeness': card.get('completeness')}
+    sales = (completed_sale_valuation(supplied.get('sales', []), subject, as_of=today)
+             if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE', 'price': None})
+    return {
+        'lot': card['lot'], 'source_plan': plan, 'archived_source_leads': sources,
+        'cached_source_leads': cached, 'archive_search': archive, 'source_decisions': review.get('sources', []),
+        'attributes': {key: {'confirmed': confirmed.get(key), 'evidence': evidence.get(key, [])} for key in fields},
+        'seo': review.get('seo'), 'recognition': review.get('recognition'),
+        'category': category_review(identity, supplied.get('taxonomy', []), verified_period=confirmed.get('period')),
+        'prior_category': review.get('category'), 'sale_scope': card.get('sellable_scope'),
+        'valuation': sales, 'shipping': shipping_review(supplied.get('packed_measurements', {}), card.get('draft') or {}),
+        'prior_measurements': (review.get('shipping') or {}).get('measurements'),
+        'customs': tariff_candidates(supplied.get('customs', {}), public_urls(supplied.get('customs_sources', []))),
+        'compliance': review.get('compliance'),
+        'quality': independent_score(confirmed, supplied.get('reference')),
+        'previous_checks': review.get('checks'), 'prior_metered_usd': ledger.get('metered_usd'),
+        'new_paid_requests': 0, 'publication_enabled': False,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('results', type=Path)
+    parser.add_argument('--cache', type=Path, required=True)
+    parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--sources', type=Path)
+    parser.add_argument('--online', action='store_true')
+    options = parser.parse_args()
+    supplied = json.loads(options.sources.read_bytes()) if options.sources else {}
+    ledger = json.loads((options.results / 'run.json').read_bytes())
+    card_path, = options.results.glob('LOT-*-card.json')
+    card = json.loads(card_path.read_bytes())
+    review = json.loads((options.results / 'commercial-review.json').read_bytes())
+    output = audit(card, review, ledger, supplied, ResearchCache(options.cache),
+                   today=date.today(), online=options.online)
+    durable_report(options.report, output)
+
+
+if __name__ == '__main__':
+    main()
