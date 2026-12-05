@@ -79,8 +79,11 @@ class ResearchCache:
 
     def __init__(self, path):
         self.path = path
-        path.touch(mode=0o600, exist_ok=True)
-        if path.is_symlink() or path.stat().st_mode & 0o077:
+        if path.is_symlink():
+            raise ValueError('PRIVATE_CACHE_REQUIRED')
+        if not path.exists():
+            path.touch(mode=0o600, exist_ok=False)
+        if not path.is_file() or path.stat().st_mode & 0o077:
             raise ValueError('PRIVATE_CACHE_REQUIRED')
         with sqlite3.connect(self.path) as db:
             db.execute('CREATE TABLE IF NOT EXISTS leads (key TEXT PRIMARY KEY, expires REAL, urls TEXT)')
