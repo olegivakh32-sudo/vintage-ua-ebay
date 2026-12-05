@@ -748,7 +748,7 @@ or its provider permissions. P095 remains blocked before Data API activation.
 
 ### P106 · хмарне мобільне приймання · 2026-12-05
 
-- p106-cloud-acceptance, 0612f1d. Приватний Codex Cloud HTTP Preview
+- p106-cloud-acceptance, b8ff80b. Приватний Codex Cloud HTTP Preview
   на порту 3000, ізольований каталог і Waitress. Preview доступний
   протягом роботи середовища, доступ з фізичного Android очікує
   перевірки власником.
@@ -759,7 +759,8 @@ or its provider permissions. P095 remains blocked before Data API activation.
 - Статус, підтверджені й невизначені поля, джерела та історичні
   $0,049667 показано для LOT-004. Нові перевірки коштували $0.
   Непідтверджені комерційні поля LOT-004 залишилися в REVIEW.
-- Закрито тимчасові multipart-файли регресії HOLD. План приймання
+- 48 цільових тестів PASS без ResourceWarning. Закрито тимчасові
+  multipart-файли регресії HOLD і тестового replay. План приймання
   різних категорій у P106-CLOUD.md. P104 не повторювали.
   Нова жива передача та генерація з інтерфейсу залишаються
   неперевіреними; для передачі потрібен чинний дозвіл на архів.
