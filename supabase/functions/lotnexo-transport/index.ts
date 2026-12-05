@@ -16,9 +16,12 @@ const project = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const allowedRef = "refs/tags/p095-lotnexo-managed-transport";
 const analysisRevisions = new Map([
+  ["refs/tags/lotnexo-analysis-stable-v1", "d71e1c76dfa072a75049db6acd7d99e77f612872"],
   ["refs/tags/p096-lot004-managed-approved", "7e9d8ce34c4fd48ccd16e3e965c8268f5dd997f5"],
   ["refs/tags/p096-lot004-managed-approved-r2", "47d1b6f16b2daabfa4a6402c032a779c8b55aacf"],
 ]);
+const signedAnalysisRef = "refs/tags/lotnexo-analysis-stable-v1";
+const signedAnalysisWorkflow = ".github/workflows/lotnexo-signed-analysis.yml";
 const analysisWorkflow = ".github/workflows/lotnexo-managed-analysis.yml";
 
 function reply(status: number, value: unknown) {
@@ -115,7 +118,8 @@ Deno.serve(async (request) => {
   }
   const analysis = requestPath.endsWith("/analysis");
   const requestedRef = analysis ? claims.ref : allowedRef;
-  const requestedWorkflow = analysis ? repository + "/" + analysisWorkflow + "@" : workflowPath;
+  const analysisPath = requestedRef === signedAnalysisRef ? signedAnalysisWorkflow : analysisWorkflow;
+  const requestedWorkflow = analysis ? repository + "/" + analysisPath + "@" : workflowPath;
   if (claims.sub !== subjectPrefix + ":environment:" + environment ||
       claims.environment !== environment || claims.ref !== requestedRef ||
       (analysis && (typeof requestedRef !== "string" || claims.sha !== analysisRevisions.get(requestedRef))) ||
