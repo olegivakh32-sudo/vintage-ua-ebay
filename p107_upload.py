@@ -1,0 +1,304 @@
+"""Resumable owner-only photo intake for the P107 test server."""
+
+from contextlib import ExitStack
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+from shutil import rmtree
+from tempfile import TemporaryDirectory
+
+from flask import jsonify, request, send_file, url_for
+from PIL import Image
+
+from lotnexo_p105 import load, save_case
+from owner_photo_trial import FILE_LIMIT, MAX_FRAMES
+from s1_acceptance import durable_report
+from p106_storage import BUCKET, CASE_ID, CASE_LIMIT, STATE_FILES, STATE_LIMIT, StorageUnavailable, TestStorage
+
+PART = 2 * 1024 * 1024
+TOTAL = 256 * 1024 * 1024
+HASH = re.compile(r'[0-9a-f]{64}')
+MEMBER = re.compile(r'[0-9a-f]{32}-(?:draft\.json|final\.json|[0-9]{2}-[0-9]\.part)')
+
+
+class UploadStorage(TestStorage):
+    def objects(self):
+        names = set()
+        for offset in (0, 500, 1000):
+            with self._request('POST', 'object/list/' + BUCKET,
+                               json={'prefix': '', 'limit': 500, 'offset': offset,
+                                     'sortBy': {'column': 'name', 'order': 'asc'}}) as response:
+                rows = response.json()
+            for row in rows:
+                name = row['name']
+                case, sep, member = name.partition('-')
+                if name in names or not (MEMBER.fullmatch(name) or
+                        (sep and CASE_ID.fullmatch(case) and member in {'originals.zip', *STATE_FILES})):
+                    raise StorageUnavailable('P107_UNEXPECTED_OBJECT')
+                names.add(name)
+            if len(rows) < 500:
+                return names
+        raise StorageUnavailable('P107_OBJECT_LIMIT')
+
+    def save_member(self, name, data):
+        if not MEMBER.fullmatch(name) or not 0 < len(data) <= (PART if name.endswith('.part') else STATE_LIMIT):
+            raise ValueError('Некоректна частина завантаження.')
+        try:
+            with self._request('POST', f'object/{BUCKET}/{name}', data=data,
+                               headers={'Content-Type': 'application/octet-stream' if name.endswith('.part')
+                                        else 'application/json', 'x-upsert': 'false'}):
+                pass
+        except StorageUnavailable:
+            # A connection may have dropped after Supabase committed the object.
+            if self.get(name, len(data)) != data:
+                raise StorageUnavailable('P107_OBJECT_MISMATCH') from None
+
+    def discard(self, names):
+        with self._request('DELETE', 'object/' + BUCKET, json={'prefixes': sorted(names)}):
+            pass
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
+
+
+def manifest(rows):
+    if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_FRAMES:
+        raise ValueError('Виберіть від 1 до 24 фотографій.')
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {'size', 'sha256'}
+                or type(row['size']) is not int or not 0 < row['size'] <= FILE_LIMIT
+                or not isinstance(row['sha256'], str) or not HASH.fullmatch(row['sha256'])):
+            raise ValueError('Кожне фото має бути до 10 МіБ і мати контрольну суму.')
+    if len({row['sha256'] for row in rows}) != len(rows):
+        raise ValueError('Приберіть дублікати фотографій.')
+    return rows
+
+
+class Uploads:
+    def __init__(self, root, store):
+        self.root = root
+        self.store = store
+        self.drafts = {}
+        self.completed = {}
+        self.names = set()
+
+    def restore(self):
+        self.names = self.store.objects()
+        drafts = {name[:32] for name in self.names if name.endswith('-draft.json')}
+        new = {name[:32] for name in self.names if name.endswith('-final.json')}
+        stage_ids = {name[:32] for name in self.names if MEMBER.fullmatch(name)}
+        if not new <= drafts or not stage_ids <= drafts or len(drafts - new) > 1:
+            raise StorageUnavailable('P107_INCOMPLETE_STORAGE')
+        legacy = {name for name in self.names if not MEMBER.fullmatch(name) and name[:32] not in new}
+        self.store.restore(self.root, legacy)
+        if len(list(self.root.glob('*/case.json'))) + len(drafts) > CASE_LIMIT:
+            raise StorageUnavailable('P107_CASE_LIMIT')
+        for case in sorted(drafts):
+            draft = json.loads(self.store.get(f'{case}-draft.json', STATE_LIMIT))
+            manifest(draft['files'])
+            self.drafts[case] = draft
+        if self.used() > TOTAL:
+            raise StorageUnavailable('P107_QUOTA_LIMIT')
+        for case in sorted(new):
+            final = json.loads(self.store.get(f'{case}-final.json', STATE_LIMIT))
+            self.assemble(case, final['main_photo'])
+            if load(self.root / case / 'case.json')['archive_sha256'] != final['archive_sha256']:
+                raise StorageUnavailable('P107_RESTORE_HASH_MISMATCH')
+            self.completed[case] = final
+            for member in STATE_FILES:
+                name = f'{case}-{member}'
+                if name in self.names:
+                    durable_report(self.root / case / member, json.loads(self.store.get(name, STATE_LIMIT)))
+
+    def used(self):
+        legacy = sum(path.stat().st_size for path in self.root.glob('*/originals.zip')
+                     if path.parent.name not in self.drafts)
+        return (legacy + sum(row['size'] for draft in self.drafts.values() for row in draft['files'])
+                + (len(self.drafts) + len(list(self.root.glob('*/case.json')))) * 1024 * 1024)
+
+    def status(self, case):
+        if case in self.completed:
+            return {'lot': self.drafts[case]['lot'], 'location': url_for('display', case_id=case)}
+        draft = self.drafts[case]
+        return {'lot': draft['lot'], 'files': draft['files'], 'parts': [
+            [part for part in range((row['size'] + PART - 1) // PART) if self.key(case, i, part) in self.names]
+            for i, row in enumerate(draft['files'])]}
+
+    @staticmethod
+    def key(case, index, part):
+        return f'{case}-{index:02d}-{part}.part'
+
+    def begin(self, case, rows):
+        rows = manifest(rows)
+        if case in self.drafts:
+            if self.drafts[case]['files'] != rows:
+                raise ValueError('Виберіть ті самі фотографії в початковому порядку.')
+            return
+        remote_drafts = {name[:32] for name in self.store.objects() if name.endswith('-draft.json')}
+        if remote_drafts - self.drafts.keys():
+            raise StorageUnavailable('P107_RESTART_REQUIRED')
+        if self.drafts.keys() - self.completed.keys():
+            raise ValueError('Спочатку відновіть або скасуйте попереднє завантаження.')
+        cards = [load(path) for path in self.root.glob('*/case.json')]
+        if len(cards) >= CASE_LIMIT or self.used() + sum(row['size'] for row in rows) + 2 * 1024**2 > TOTAL:
+            raise ValueError('Досягнуто ліміту приватного тестового сховища.')
+        number = max((int(card['lot'][4:]) for card in cards), default=0) + 1
+        if number > 99999999:
+            raise ValueError('Діапазон номерів лотів вичерпано.')
+        draft = {'lot': f'LOT-{number:03d}', 'files': rows}
+        name = f'{case}-draft.json'
+        self.store.save_member(name, encode(draft))
+        self.names.add(name)
+        self.drafts[case] = draft
+
+    def accept(self, case, index, part, raw, digest):
+        if case in self.completed:
+            raise ValueError('Лот уже збережено.')
+        rows = self.drafts[case]['files']
+        if (index >= len(rows) or not 0 <= part < 5
+                or len(raw) != min(PART, rows[index]['size'] - part * PART)
+                or not raw or sha256(raw).hexdigest() != digest):
+            raise ValueError('Частина фото пошкоджена або має неправильний розмір.')
+        name = self.key(case, index, part)
+        if name in self.names:
+            # Never acknowledge different bytes as a successful retry.
+            if self.store.get(name, PART) != raw:
+                raise ValueError('Цю частину вже збережено з іншою контрольною сумою.')
+            return
+        self.store.save_member(name, raw)
+        self.names.add(name)
+        cache = self.root / '.p107-parts'
+        cache.mkdir(exist_ok=True, mode=0o700)
+        (cache / name).write_bytes(raw)
+
+    def assemble(self, case, main):
+        draft = self.drafts[case]
+        with TemporaryDirectory(dir=self.root, prefix='.p107-') as scratch, ExitStack() as stack:
+            files = []
+            for index, row in enumerate(draft['files']):
+                target = Path(scratch) / str(index)
+                digest = sha256()
+                length = 0
+                with target.open('wb') as stream:
+                    for part in range((row['size'] + PART - 1) // PART):
+                        name = self.key(case, index, part)
+                        if name not in self.names:
+                            raise ValueError('Деякі частини ще не завантажено.')
+                        cached = self.root / '.p107-parts' / name
+                        data = cached.read_bytes() if cached.is_file() else self.store.get(name, PART)
+                        if len(data) != min(PART, row['size'] - part * PART):
+                            raise ValueError('Розмір збереженої частини не збігається.')
+                        stream.write(data)
+                        digest.update(data)
+                        length += len(data)
+                if length != row['size'] or digest.hexdigest() != row['sha256']:
+                    raise ValueError('Контрольна сума фото не збігається. Скасуйте й виберіть оригінали знову.')
+                files.append(stack.enter_context(target.open('rb')))
+            save_case(self.root, draft['lot'], files, main, case_id=case, preserve_order=True)
+
+    def finish(self, case, main):
+        if case in self.completed:
+            return
+        if type(main) is not int or not 1 <= main <= len(self.drafts[case]['files']):
+            raise ValueError('Виберіть головне фото.')
+        name = f'{case}-final.json'
+        remote = self.store.objects()
+        committed = json.loads(self.store.get(name, STATE_LIMIT)) if name in remote else None
+        self.assemble(case, committed['main_photo'] if committed else main)
+        try:
+            final = {'main_photo': main, 'archive_sha256': load(self.root / case / 'case.json')['archive_sha256']}
+            if committed:
+                if final['archive_sha256'] != committed['archive_sha256']:
+                    raise StorageUnavailable('P107_RESTORE_HASH_MISMATCH')
+                final = committed
+            else:
+                self.store.save_member(name, encode(final))
+        except StorageUnavailable:
+            rmtree(self.root / case)
+            raise
+        self.names.add(name)
+        self.completed[case] = final
+        self.clear_parts(case)
+
+    def clear_parts(self, case):
+        for path in (self.root / '.p107-parts').glob(case + '-*.part'):
+            path.unlink(missing_ok=True)
+
+    def cancel(self, case):
+        if case in self.completed:
+            raise ValueError('Збережений лот захищено від видалення.')
+        prefix = {name for name in self.store.objects() if name.startswith(case + '-')}
+        if f'{case}-final.json' in prefix:
+            raise ValueError('Лот уже збережено. Оновіть сторінку.')
+        # Delete staging parts before the draft so a failure remains recoverable.
+        parts = {name for name in prefix if name.endswith('.part')}
+        for names in (parts, {f'{case}-draft.json'}):
+            if names:
+                self.store.discard(names)
+                if names & self.store.objects():
+                    raise StorageUnavailable('P107_CANCEL_INCOMPLETE')
+                self.names.difference_update(names)
+        del self.drafts[case]
+        self.clear_parts(case)
+
+
+def register_uploads(app, uploads):
+    def operation(fn):
+        from functools import wraps
+
+        @wraps(fn)
+        def route(case=None, **kwargs):
+            if case is not None and not CASE_ID.fullmatch(case):
+                return jsonify(error='Завантаження не знайдено.'), 404
+            try:
+                return fn(case, **kwargs)
+            except KeyError:
+                return jsonify(error='Завантаження не знайдено.'), 404
+            except AttributeError:
+                return jsonify(error='Некоректні параметри завантаження.'), 400
+            except ValueError as error:
+                return jsonify(error=str(error)), 400
+            except (OSError, Image.DecompressionBombError):
+                return jsonify(error='Не вдалося прочитати оригінал. Перевірте формат фото.'), 400
+            except StorageUnavailable:
+                return jsonify(error='Сховище не підтвердило запис. Спробуйте продовжити завантаження.'), 503
+
+        return route
+
+    @app.get('/assets/p107-upload.js')
+    def p107_script():
+        return send_file(Path(__file__).with_name('p107_upload.js'), mimetype='application/javascript')
+
+    @app.get('/uploads/active')
+    @operation
+    def active(_case):
+        case = next(iter(uploads.drafts.keys() - uploads.completed.keys()), None)
+        return jsonify(id=case, chunk=PART)
+
+    @app.post('/uploads/<case>/begin')
+    @operation
+    def begin(case):
+        uploads.begin(case, (request.get_json(silent=True) or {}).get('files'))
+        return jsonify(uploads.status(case))
+
+    @app.post('/uploads/<case>/<int:index>/<int:part>')
+    @operation
+    def part(case, index, part):
+        if request.content_length is None or request.content_length > PART:
+            return jsonify(error='Частина фото перевищує 2 МіБ.'), 413
+        uploads.accept(case, index, part, request.get_data(), request.headers.get('X-Part-SHA256'))
+        return jsonify(saved=True)
+
+    @app.post('/uploads/<case>/finish')
+    @operation
+    def finish(case):
+        uploads.finish(case, (request.get_json(silent=True) or {}).get('main_photo'))
+        return jsonify(uploads.status(case))
+
+    @app.post('/uploads/<case>/cancel')
+    @operation
+    def cancel(case):
+        uploads.cancel(case)
+        return jsonify(cancelled=True)

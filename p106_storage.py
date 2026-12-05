@@ -107,8 +107,9 @@ class TestStorage:
             raise StorageUnavailable('P106_STORAGE_DOWNLOAD_FAILED') from None
         return bytes(data)
 
-    def restore(self, root: Path):
-        names = self.names()
+    def restore(self, root: Path, names=None):
+        if names is None:
+            names = self.names()
         cases = {name[:32] for name in names}
         if len(cases) > CASE_LIMIT or any(f'{case}-originals.zip' not in names for case in cases):
             raise StorageUnavailable('P106_STORAGE_INCOMPLETE')

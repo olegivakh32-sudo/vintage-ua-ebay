@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 from uuid import uuid4
-from zipfile import BadZipFile, ZIP_STORED, ZipFile
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 from flask import Flask, abort, redirect, render_template_string, request, send_file, url_for
 from PIL import Image
@@ -42,17 +42,35 @@ FIELD_LABELS = {
 
 PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LOTNEXO · тестове приймання</title><style>
-body{font:16px system-ui,sans-serif;margin:0 auto;max-width:44rem;padding:1rem;background:#f6f7f3;color:#18241c}
+body{font:18px system-ui,sans-serif;margin:0 auto;max-width:44rem;padding:1rem;background:#f6f7f3;color:#18241c}
 figure{margin:0}img{max-width:7rem;max-height:7rem;object-fit:contain} .photos{display:flex;flex-wrap:wrap;gap:.5rem} form,section{background:white;padding:1rem;margin-bottom:1rem;border-radius:.8rem}label{display:block;margin:.8rem 0}
 input,button{font:inherit;max-width:100%}button{padding:.65rem;background:#184533;color:white;border:0;border-radius:.35rem}
 ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#184533;overflow-wrap:anywhere}
+button,input{min-height:48px}button{margin:.25rem 0}
+progress{width:100%;height:1.15rem}
+.photos button{display:grid;justify-items:center;gap:.25rem;padding:.35rem}
+.photos button[aria-pressed=true]{outline:3px solid #318658;outline-offset:2px}
+.photos form.cover{padding:0;margin:0}.photos img{width:5.5rem;height:5.5rem}
+@media(max-width:420px){body{padding:.65rem}section,form{padding:.8rem}}
 </style>
 <h1>LOTNEXO</h1>
-{% if not case %}<form method="post" enctype="multipart/form-data">
+{% if not case %}{% if uploads %}
+<section><h2>Новий лот</h2>
+<label for="p107-files">Виберіть від 1 до 24 оригіналів</label>
+<input id="p107-files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+<div id="p107-photos" class="photos"></div>
+<label for="p107-progress">Завантаження <output id="p107-percent">0%</output></label>
+<progress id="p107-progress" max="100" value="0"></progress>
+<p id="p107-status" role="status">Номер лота призначається автоматично.</p>
+<button id="p107-start" type="button">Завантажити фото</button>
+<button id="p107-cancel" type="button" hidden>Скасувати незавершене завантаження</button>
+<noscript>Для поетапного завантаження ввімкніть JavaScript у браузері.</noscript>
+</section><script defer src="{{ url_for('p107_script') }}"></script>
+{% else %}<form method="post" enctype="multipart/form-data">
 <label>Лот <input name="lot" required placeholder="LOT-004" pattern="LOT-[0-9]{3,8}"></label>
 <label>Оригінали фото <input required type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label>
 <label>Номер головного фото <input type="number" name="main_photo" min="1" max="24" value="1" required></label>
-<button>Зберегти картку</button></form>
+<button>Зберегти картку</button></form>{% endif %}
 <section><h2>Збережені картки</h2>
 {% for item in cases %}<p><a href="{{ url_for('display', case_id=item.id) }}">{{ item.lot }}</a></p>{% else %}<p>Карток ще немає.</p>{% endfor %}
 </section>{% else %}
@@ -66,7 +84,13 @@ ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#
 <p>Витрати цього тесту $0{% if result and result.cost_usd is defined %} · історичні витрати ${{ result.cost_usd }}{% endif %}</p>
 <p class="status">{{ result.status if result else 'REVIEW · очікує доказів' }}</p>
 <p>{{ case.photo_order|length }} фото · Головне фото №{{ case.main_photo }} · Порядок {{ case.photo_order|join(', ') }}</p>
-<div class="photos">{% for index in case.photo_order %}<figure><img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endfor %}</div>
+<div class="photos">{% for index in case.photo_order %}{% if uploads %}
+<form class="cover" method="post" action="{{ url_for('selection', case_id=case.id) }}">
+<input type="hidden" name="order" value="{{ case.photo_order|join(',') }}">
+<button name="main_photo" value="{{ index }}" aria-pressed="{{ 'true' if index == case.main_photo else 'false' }}">
+<img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index, thumbnail=1) }}" alt="">
+<span>№{{ index }}{% if index == case.main_photo %} · головне{% endif %}</span></button></form>
+{% else %}<figure><img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endif %}{% endfor %}</div>
 <form method="post" action="{{ url_for('selection', case_id=case.id) }}">
 <label>Порядок фото <input name="order" value="{{ case.photo_order|join(',') }}" required></label>
 <label>Головне фото <input type="number" name="main_photo" min="1" max="{{ case.photo_order|length }}" value="{{ case.main_photo }}" required></label>
@@ -87,12 +111,12 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
-def save_case(root, lot, files, main_photo):
+def save_case(root, lot, files, main_photo, *, case_id=None, preserve_order=False):
     if not re.fullmatch(r'LOT-[0-9]{3,8}', lot) or not 1 <= len(files) <= MAX_FRAMES:
         raise ValueError('Потрібен номер лота та від 1 до 24 фото.')
     if not 1 <= main_photo <= len(files):
         raise ValueError('Номер головного фото поза списком.')
-    case_id = uuid4().hex
+    case_id = case_id or uuid4().hex
     names, originals = [], []
     directory = root / case_id
     with TemporaryDirectory(dir=root, prefix='.intake-') as tmp:
@@ -112,12 +136,12 @@ def save_case(root, lot, files, main_photo):
                 name = f'photos/{index:02d}.{extension}'
                 names.append(name)
                 originals.append({'photo': index, 'sha256': sha256(raw).hexdigest()})
-                package.writestr(name, raw)
+                package.writestr(ZipInfo(name), raw)
             if len({row['sha256'] for row in originals}) != len(files):
                 raise ValueError('Пакет містить дублікати.')
-            package.writestr('lot.json', json.dumps({'lot': lot, 'photos': names, 'originals': originals}))
+            package.writestr(ZipInfo('lot.json'), json.dumps({'lot': lot, 'photos': names, 'originals': originals}))
             package.comment = json.dumps({'main_photo': main_photo,
-                                          'photo_order': [main_photo] + [i for i in range(1, len(files) + 1)
+                                          'photo_order': list(range(1, len(files) + 1)) if preserve_order else [main_photo] + [i for i in range(1, len(files) + 1)
                                                                        if i != main_photo]}).encode()
         seal, _ = verified_inputs(archive)
         durable_report(pending / 'case.json', {'id': case_id, **seal, **json.loads(package.comment)})
@@ -136,7 +160,7 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None):
+def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None):
     if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
         raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
     if not preview_origin and len(password) < 12:
@@ -188,15 +212,26 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.after_request
     def private(response):
+        script_policy = " script-src 'self'; connect-src 'self';" if uploads else ''
         response.headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-                                 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'"})
+                                 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' blob:; form-action 'self'; frame-ancestors 'none';" + script_policy})
         if render_origin:
             response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
 
+    if uploads:
+        from p107_upload import register_uploads
+        register_uploads(app, uploads)
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        return 'Запит завеликий. Для фото скористайтеся поетапним завантаженням.', 413
+
     @app.route('/', methods=['GET', 'POST'])
     def home():
         if request.method == 'POST':
+            if uploads:
+                abort(405)
             if storage and len(list(root.glob('[0-9a-f]*/case.json'))) >= CASE_LIMIT:
                 abort(409, 'Досягнуто ліміт тестових карток.')
             try:
@@ -213,7 +248,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 storage.put(case_id, 'originals.zip', archive.read_bytes())
             return redirect(url_for('display', case_id=case_id), code=303)
         cases = [load(path) for path in sorted(root.glob('[0-9a-f]*/case.json'))]
-        return render_template_string(PAGE, case=None, cases=cases)
+        return render_template_string(PAGE, case=None, cases=cases, uploads=uploads is not None)
 
     def get_case(case_id):
         try:
@@ -238,7 +273,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         except ValueError:
             return 'Вкажіть кожен номер фото один раз і виберіть головне фото.', 400
         save_state(directory, 'selection.json',
-                       {'main_photo': main, 'photo_order': [main, *(index for index in order if index != main)]})
+                       {'main_photo': main, 'photo_order': order if uploads else [main, *(index for index in order if index != main)]})
         return redirect(url_for('display', case_id=case_id), code=303)
 
     @app.post('/case/<case_id>/validate-local')
@@ -265,6 +300,16 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 abort(404)
             name = names[index - 1]
             raw = archive.read(name)
+        if uploads and request.args.get('thumbnail') == '1':
+            from PIL import ImageOps
+            with Image.open(BytesIO(raw)) as image:
+                image.draft('RGB', (480, 480))
+                image = ImageOps.exif_transpose(image)
+                image.thumbnail((360, 360))
+                output = BytesIO()
+                image.convert('RGB').save(output, 'JPEG', quality=82)
+                output.seek(0)
+            return send_file(output, mimetype='image/jpeg')
         return send_file(BytesIO(raw), mimetype={'jpg': 'image/jpeg', 'png': 'image/png',
                                                 'webp': 'image/webp'}[name.rsplit('.', 1)[-1]])
 
@@ -276,7 +321,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                                       result=load(card) if card.is_file() else None,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
-                                      commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
+                                      uploads=uploads is not None, commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
                                                   ('Митниця', 'customs'), ('Правила продажу', 'compliance')))
 
     @app.get('/case/<case_id>/card.json')
