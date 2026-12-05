@@ -1,3 +1,4 @@
+from contextlib import closing
 from io import BytesIO
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from flask.testing import EnvironBuilder
 from PIL import Image
 
 from test_mobile import m
@@ -35,6 +37,13 @@ class MobileHoldPackageTests(unittest.TestCase):
     def test_owner_restores_analysis_and_exact_photos_into_fresh_storage(self):
         origin = 'https://hold-package.test'
         owner = ('vintage', 'local-test-password')
+        def upload_package(client, data):
+            with closing(EnvironBuilder(m.app, '/hold/package', base_url=origin, auth=owner,
+                                method='POST', data=data)) as builder:
+                environ = builder.get_environ()
+                with environ['wsgi.input']:
+                    return client.open(environ)
+
         originals = []
         for color in ('blue', 'orange'):
             photo = BytesIO()
@@ -113,7 +122,7 @@ class MobileHoldPackageTests(unittest.TestCase):
                 csrf, _ = login(restored)
 
                 def import_archive(data):
-                    return restored.post('/hold/package', base_url=origin, auth=owner, data={
+                    return upload_package(restored, {
                         'package': (BytesIO(data), 'test.zip'), 'hold_csrf': csrf,
                     })
 
@@ -143,7 +152,7 @@ class MobileHoldPackageTests(unittest.TestCase):
                 independent = m.app.test_client()
                 csrf, _ = login(independent)
                 def send(code, verify=''):
-                    return independent.post('/hold/package', base_url=origin, auth=owner, data={
+                    return upload_package(independent, {
                         'package': (BytesIO(portable), 'test.zip'), 'hold_csrf': csrf,
                         'hold_code': code, 'verify_only': verify,
                     })

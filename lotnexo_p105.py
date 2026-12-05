@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 import hmac
 from io import BytesIO
@@ -13,8 +14,9 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
+from urllib.parse import urlsplit
 from uuid import uuid4
-from zipfile import ZIP_STORED, ZipFile
+from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 from flask import Flask, abort, redirect, render_template_string, request, send_file, url_for
 from PIL import Image
@@ -39,7 +41,7 @@ FIELD_LABELS = {
 PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LOTNEXO · тестове приймання</title><style>
 body{font:16px system-ui,sans-serif;margin:0 auto;max-width:44rem;padding:1rem;background:#f6f7f3;color:#18241c}
-img{max-width:7rem;max-height:7rem;object-fit:contain} .photos{display:flex;flex-wrap:wrap;gap:.5rem} form,section{background:white;padding:1rem;margin-bottom:1rem;border-radius:.8rem}label{display:block;margin:.8rem 0}
+figure{margin:0}img{max-width:7rem;max-height:7rem;object-fit:contain} .photos{display:flex;flex-wrap:wrap;gap:.5rem} form,section{background:white;padding:1rem;margin-bottom:1rem;border-radius:.8rem}label{display:block;margin:.8rem 0}
 input,button{font:inherit;max-width:100%}button{padding:.65rem;background:#184533;color:white;border:0;border-radius:.35rem}
 ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#184533}
 </style>
@@ -55,9 +57,14 @@ ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#
 <p><a href="{{ url_for('home') }}">Приймання фото</a> · <a href="{{ url_for('download', case_id=case.id) }}">Фотоархів</a> ·
 <a href="{{ url_for('card_json', case_id=case.id) }}">Картка JSON</a></p>
 <section><h2>{{ case.lot }}</h2>
+<p>{{ 'HOLD · цілісність підтверджено' if local_validation else 'HOLD · оригінали збережено' }}</p>
+<form method="post" action="{{ url_for('validate_local', case_id=case.id) }}">
+<button>Перевірити HOLD безкоштовно</button></form>
+<p>Аналіз {{ '· історичний результат P096' if result else '· очікує підтвердженого результату' }}</p>
+<p>Витрати цього тесту $0{% if result and result.cost_usd is defined %} · історичні витрати ${{ result.cost_usd }}{% endif %}</p>
 <p class="status">{{ result.status if result else 'REVIEW · очікує доказів' }}</p>
 <p>{{ case.photo_order|length }} фото · Головне фото №{{ case.main_photo }} · Порядок {{ case.photo_order|join(', ') }}</p>
-<div class="photos">{% for index in case.photo_order %}<figure><img src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endfor %}</div>
+<div class="photos">{% for index in case.photo_order %}<figure><img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endfor %}</div>
 <form method="post" action="{{ url_for('selection', case_id=case.id) }}">
 <label>Порядок фото <input name="order" value="{{ case.photo_order|join(',') }}" required></label>
 <label>Головне фото <input type="number" name="main_photo" min="1" max="{{ case.photo_order|length }}" value="{{ case.main_photo }}" required></label>
@@ -69,7 +76,8 @@ ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#
 <dd>{{ (result.fields.get(field) if result else none) or 'Потребує підтвердження' }}</dd>{% endfor %}
 </dl><p>SEO: {{ (result.seo or {}).get('title') if result and result.seo else 'Потребує підтвердження' }}</p>
 {% for label, key in commercial %}<p>{{ label }}: {{ (result.commercial.get(key) or {}).get('status','REVIEW') if result else 'REVIEW' }}</p>{% endfor %}
-{% if result and result.leads %}<h3>Джерела для перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
+{% if result and result.manufacturer_reference.source %}<p><a href="{{ result.manufacturer_reference.source }}">Документація виробника</a></p>{% endif %}
+{% if result and result.leads %}<h3>Джерела для подальшої перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
 </section>{% endif %}</html>"""
 
 
@@ -126,8 +134,10 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password):
-    if len(password) < 12:
+def create_app(root, password, *, preview_origin=None):
+    if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
+        raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
+    if not preview_origin and len(password) < 12:
         raise ValueError('LOTNEXO_TEST_PASSWORD має бути окремою фразою від 12 символів.')
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077:
@@ -137,6 +147,12 @@ def create_app(root, password):
 
     @app.before_request
     def owner_only():
+        if preview_origin:
+            if request.host != urlsplit(preview_origin).netloc:
+                abort(403)
+            if request.method == 'POST' and request.headers.get('Origin') != preview_origin:
+                abort(403)
+            return
         auth = request.authorization
         if not auth or auth.type != 'basic' or auth.username != 'owner' or not hmac.compare_digest(
                 (auth.password or '').encode(), password.encode()):
@@ -188,6 +204,21 @@ def create_app(root, password):
                        {'main_photo': main, 'photo_order': [main, *(index for index in order if index != main)]})
         return redirect(url_for('display', case_id=case_id), code=303)
 
+    @app.post('/case/<case_id>/validate-local')
+    def validate_local(case_id):
+        directory = get_case(case_id)
+        case = load(directory / 'case.json')
+        try:
+            verified, _ = verified_inputs(directory / 'originals.zip')
+        except (ValueError, OSError, BadZipFile, Image.DecompressionBombError):
+            (directory / 'local-validation.json').unlink(missing_ok=True)
+            abort(409, 'Цілісність архіву не підтверджено.')
+        if any(case.get(key) != verified[key] for key in ('lot', 'archive_sha256', 'photo_sha256')):
+            (directory / 'local-validation.json').unlink(missing_ok=True)
+            abort(409, 'Архів не відповідає картці.')
+        durable_report(directory / 'local-validation.json', {'archive_sha256': verified['archive_sha256']})
+        return redirect(url_for('display', case_id=case_id), code=303)
+
     @app.get('/case/<case_id>/photo/<int:index>')
     def photo(case_id, index):
         directory = get_case(case_id)
@@ -207,6 +238,7 @@ def create_app(root, password):
         return render_template_string(PAGE, case=read_case(directory),
                                       result=load(card) if card.is_file() else None,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
+                                      local_validation=(directory / 'local-validation.json').is_file(),
                                       commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
                                                   ('Митниця', 'customs'), ('Правила продажу', 'compliance')))
 
@@ -266,7 +298,9 @@ def ingest(directory, bundle):
         'status': 'BLOCK' if (report.get('compliance') or {}).get('status') == 'BLOCK' else 'REVIEW',
         'fields': fields, 'seo': report['seo'], 'commercial': {
             key: report[key] for key in ('category', 'valuation', 'shipping', 'customs', 'compliance', 'market_comparison')},
-        'leads': report['archived_source_leads'], 'manufacturer_reference': report['manufacturer_reference'],
+        'leads': [url for url in report['archived_source_leads'] if urlsplit(url).scheme == 'https'
+                  and urlsplit(url).hostname],
+        'cost_usd': str(sum((Decimal(row['metered_usd']) for row in ledger['attempts']), Decimal(0))), 'manufacturer_reference': report['manufacturer_reference'],
         'unresolved': review.get('unresolved'), 'publication_enabled': False,
     })
 
@@ -308,12 +342,23 @@ def main():
     parser.add_argument('--case')
     parser.add_argument('--grant', type=Path)
     parser.add_argument('--signature', type=Path)
+    parser.add_argument('--preview-origin', help='Exact URL of the owner-only Cloud HTTP portal')
     parser.add_argument('--port', type=int, default=5055)
     parser.add_argument('--wait', action='store_true', help='Wait and collect after successful submission')
     args = parser.parse_args()
     root = args.root.resolve()
     if args.mode == 'serve':
-        create_app(root, os.environ.get('LOTNEXO_TEST_PASSWORD', '')).run(host='127.0.0.1', port=args.port)
+        app = create_app(root, os.environ.get('LOTNEXO_TEST_PASSWORD', ''),
+                         preview_origin=args.preview_origin)
+        if args.preview_origin:
+            from waitress import serve
+
+            if urlsplit(args.preview_origin).hostname.split('--')[-2] != str(args.port):
+                parser.error('preview origin must match the configured portal port')
+            serve(app, host='0.0.0.0', port=args.port, threads=4,
+                  max_request_body_size=app.config['MAX_CONTENT_LENGTH'], url_scheme='https')
+        else:
+            app.run(host='127.0.0.1', port=args.port)
         return
     case = case_directory(root, args.case or '')
     worker_command = [sys.executable, '-B', str(Path(__file__).with_name('lotnexo_signed_analysis.py'))]

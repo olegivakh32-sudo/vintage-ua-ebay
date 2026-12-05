@@ -86,3 +86,18 @@ class MobileIsolationTests(TestCase):
         self.assertEqual(read.call_count, 2)
         launch.assert_called_once_with(['worker', 'collect', str(work)], check=True, timeout=90)
         ingest_result.assert_called_once_with(case, work / 'result/analysis-evidence.zip')
+
+    def test_preview_origin_and_local_hold_integrity(self):
+        origin = 'https://example--3000--preview.chatgpt.site'
+        url = self.upload('LOT-011', 1).location
+        client = create_app(self.root, '', preview_origin=origin).test_client()
+        self.assertEqual(client.get(url).status_code, 403)
+        endpoint = url + '/validate-local'
+        self.assertEqual(client.post(endpoint, base_url=origin).status_code, 403)
+        self.assertEqual(client.post(endpoint, base_url=origin, headers={'Origin': origin}).status_code, 303)
+        self.assertIn('цілісність підтверджено', client.get(url, base_url=origin).get_data(as_text=True))
+        case = self.root / url.rsplit('/', 1)[-1]
+        with (case / 'originals.zip').open('ab') as stream:
+            stream.write(b'tamper')
+        self.assertEqual(client.post(endpoint, base_url=origin, headers={'Origin': origin}).status_code, 409)
+        self.assertNotIn('цілісність підтверджено', client.get(url, base_url=origin).get_data(as_text=True))
