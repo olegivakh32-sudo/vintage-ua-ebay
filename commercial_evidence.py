@@ -215,6 +215,14 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     fields = ('brand', 'model', 'material', 'country', 'period', 'type')
     attributes = review.get('attributes') or {}
     confirmed = {key: row['value'] for key, row in attributes.items() if row.get('evidence') and 'value' in row}
+    # A historical or external report can contain an attribute with only tentative evidence.
+    for field in ('brand', 'model'):
+        attribute = attributes.get(field, {})
+        if not any(item.get('status') in {'PHOTO_OBSERVATION', 'SELLER_VERIFIED',
+                                        'CATALOGUE_REFERENCE', 'CORROBORATED_REFERENCE'}
+                   and normalized(item.get('value')) == normalized(attribute.get('value'))
+                   for item in attribute.get('evidence', [])):
+            confirmed.pop(field, None)
     markings = tuple(line for line in str(card.get('ocr') or '').splitlines() if line)
     plan = query_plan(identity, markings, confirmed.get('brand', ''), confirmed.get('model', ''))
     sources = public_urls(urls_from_card(card))
