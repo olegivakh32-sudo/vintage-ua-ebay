@@ -118,7 +118,18 @@ def main():
         else:
             local = transport.load(options.directory / 'job.json')
             row = operator.row(local['id']) or {}
-            print(json.dumps({field: row.get(field) for field in ('run_id', 'acknowledged_at', 'cleaned_at')}))
+            if row.get('acknowledged_at'):
+                state = 'COLLECTED'
+            elif row.get('cleaned_at'):
+                state = 'EXPIRED'
+            elif row.get('run_id'):
+                state = 'CLAIMED_CHECK_RUN'
+            elif (options.directory / 'dispatch.json').exists():
+                state = 'DISPATCH_UNCONFIRMED_DO_NOT_REPEAT'
+            else:
+                state = 'NOT_DISPATCHED'
+            print(json.dumps({'state': state} | {field: row.get(field) for field in
+                             ('run_id', 'acknowledged_at', 'cleaned_at')}))
 
 
 if __name__ == '__main__':
