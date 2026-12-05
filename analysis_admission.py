@@ -15,11 +15,12 @@ from s1_acceptance import StopRun
 
 
 AUDIENCE = 'lotnexo-managed-analysis-v1'
+VALIDATION_AUDIENCE = 'lotnexo-managed-validation-v1'
 HARD_CAP = Decimal('0.93')
 GRANT_FIELDS = {'audience', 'id', 'lot', 'archive_sha256', 'revision', 'maximum_usd', 'expires_at'}
 
 
-def verify_grant(payload, signature, public_key, *, lot, archive_sha256, revision, now):
+def verify_grant(payload, signature, public_key, *, lot, archive_sha256, revision, now, validation_only=False):
     """Check a detached owner signature and bind authorization to immutable input."""
     if len(payload) > 4096 or len(signature) != 64 or now.tzinfo is None:
         raise StopRun('ANALYSIS_GRANT_FORMAT_INVALID')
@@ -36,17 +37,19 @@ def verify_grant(payload, signature, public_key, *, lot, archive_sha256, revisio
         if not SHA.fullmatch(revision):
             raise ValueError
         expiry = datetime.fromisoformat(grant['expires_at'])
-        if not isinstance(grant['maximum_usd'], str) or not re.fullmatch(r'0\.[0-9]{1,6}', grant['maximum_usd']):
+        if not isinstance(grant['maximum_usd'], str) or not re.fullmatch(r'0(?:\.[0-9]{1,6})?', grant['maximum_usd']):
             raise ValueError
         maximum = Decimal(grant['maximum_usd'])
     except (TypeError, ValueError, InvalidOperation) as error:
         raise StopRun('ANALYSIS_GRANT_FORMAT_INVALID') from error
     except InvalidSignature as error:
         raise StopRun('ANALYSIS_GRANT_SIGNATURE_INVALID') from error
-    if (grant['audience'] != AUDIENCE or grant['lot'] != lot or grant['archive_sha256'] != archive_sha256
+    audience = VALIDATION_AUDIENCE if validation_only else AUDIENCE
+    valid_budget = maximum == 0 if validation_only else 0 < maximum <= HARD_CAP
+    if (grant['audience'] != audience or grant['lot'] != lot or grant['archive_sha256'] != archive_sha256
             or grant['revision'] != revision or expiry.tzinfo is None
             or not now < expiry <= now + timedelta(days=7)
-            or not maximum.is_finite() or not 0 < maximum <= HARD_CAP):
+            or not maximum.is_finite() or not valid_budget):
         raise StopRun('ANALYSIS_GRANT_SCOPE_OR_EXPIRY_INVALID')
     return grant_id, maximum
 

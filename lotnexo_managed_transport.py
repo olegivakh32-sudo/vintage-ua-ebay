@@ -172,7 +172,7 @@ def registered_payload(state, plan):
     return payload | {'grant': state['grant']} if 'grant' in state else payload
 
 
-def dispatch(operator, directory, ref, *, workflow=WORKFLOW):
+def dispatch(operator, directory, ref, *, workflow=WORKFLOW, validation_only=None):
     storage.require_operator_directory(directory)
     state = load(directory/'job.json')
     row = operator.row(state['id'])
@@ -192,8 +192,11 @@ def dispatch(operator, directory, ref, *, workflow=WORKFLOW):
     if (directory/'dispatch.json').exists():
         raise StopRun('TRANSPORT_DISPATCH_ALREADY_ATTEMPTED')
     save(directory/'dispatch.json', {'ref': ref})
+    command = ['gh', 'workflow', 'run', workflow, '--repo', REPO, '--ref', ref, '-f', f"job={state['id']}"]
+    if validation_only is not None:
+        command += ['-f', 'validation_only=' + str(validation_only).lower()]
     subprocess.run(
-        ['gh', 'workflow', 'run', workflow, '--repo', REPO, '--ref', ref, '-f', f"job={state['id']}"],
+        command,
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25,
     )
     print('Transport workflow dispatch accepted.', flush=True)

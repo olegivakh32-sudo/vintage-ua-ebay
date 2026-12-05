@@ -21,16 +21,20 @@ from s1_acceptance import StopRun, durable_report, run_lots
 
 
 def authorize(envelope, public_key, digest, revision):
-    if not isinstance(envelope, dict) or set(envelope) != {'payload', 'signature'}:
+    if (not isinstance(envelope, dict) or set(envelope) - {'payload', 'signature', 'validation_only'}
+            or not {'payload', 'signature'} <= set(envelope)):
         raise StopRun('PRIVATE_GRANT_REQUIRED')
     if not isinstance(envelope['payload'], str) or len(envelope['payload']) > 5500:
+        raise StopRun('PRIVATE_GRANT_INVALID')
+    if not isinstance(envelope['signature'], str) or len(envelope['signature']) != 88:
         raise StopRun('PRIVATE_GRANT_INVALID')
     payload = b64decode(envelope['payload'], validate=True)
     signature = b64decode(envelope['signature'], validate=True)
     grant = json.loads(payload)
     lot = grant['lot']
     _, cap = verify_grant(payload, signature, public_key, lot=lot, archive_sha256=digest,
-                          revision=revision, now=datetime.now(timezone.utc))
+                          revision=revision, now=datetime.now(timezone.utc),
+                          validation_only=envelope.get('validation_only') is True)
     return lot, cap, payload, signature
 
 
@@ -42,11 +46,18 @@ def worker(project, directory):
             or os.environ.get('GITHUB_WORKFLOW_SHA') != os.environ.get('GITHUB_SHA')):
         raise StopRun('SIGNED_WORKER_CONTEXT_INVALID')
     public_key = bytes.fromhex(os.environ['LOTNEXO_GRANT_PUBLIC_KEY'])
+    mode = os.environ.get('LOTNEXO_VALIDATION_ONLY')
+    if mode not in {'true', 'false'}:
+        raise StopRun('SIGNED_WORKER_MODE_REQUIRED')
+    validation_only = mode == 'true'
     approval = None
 
     def validate(payload, revision):
         nonlocal approval
-        approval = authorize(payload.get('grant'), public_key, payload['sha256'], revision)
+        envelope = payload.get('grant') or {}
+        if envelope.get('validation_only') is not validation_only:
+            raise StopRun('PRIVATE_MANIFEST_MODE_MISMATCH')
+        approval = authorize(envelope, public_key, payload['sha256'], revision)
 
     job, run_id, revision, spec, plan, key, archive = transport.receive_archive(
         project, directory, analysis=True, authorize=validate)
@@ -56,6 +67,12 @@ def worker(project, directory):
             seal, photos = verified_inputs(archive, Path(tmp))
             if seal['lot'] != lot or seal['archive_sha256'] != spec.sha256 or len(set(seal['photo_sha256'])) != len(photos):
                 raise StopRun('SIGNED_INPUT_MISMATCH')
+            if validation_only:
+                durable_report(directory / 'intake.json', {
+                    'seal': seal, 'status': 'VALIDATED_WITHOUT_GENERATION', 'paid_requests': 0,
+                    'budget_reserved': False,
+                })
+                return
             report, secret, taxonomy_token = preflight(os.environ, datetime.now(ZoneInfo('Europe/Kyiv')).date())
             durable_report(directory / 'preflight.json', report | {'revision': revision, 'archive_sha256': spec.sha256})
             local = reserve(directory, seal, revision, maximum=cap)
@@ -94,6 +111,7 @@ def main():
     parser.add_argument('--grant', type=Path)
     parser.add_argument('--signature', type=Path)
     parser.add_argument('--revision')
+    parser.add_argument('--allow-paid', action='store_true')
     options = parser.parse_args()
     transport.configure_storage()
     project = transport.validated_project(os.environ.get('LOTNEXO_PROJECT', ''))
@@ -109,10 +127,12 @@ def main():
                 parser.error('submit requires archive, signed grant and revision')
             envelope = {name: b64encode(path.read_bytes()).decode('ascii')
                         for name, path in (('payload', options.grant), ('signature', options.signature))}
+            envelope['validation_only'] = not options.allow_paid
             public_key = bytes.fromhex(os.environ['LOTNEXO_GRANT_PUBLIC_KEY'])
             authorize(envelope, public_key, transport.checksum(options.archive), options.revision)
             transport.stage(operator, options.directory, options.archive, options.revision, grant=envelope)
-            transport.dispatch(operator, options.directory, transport.SIGNED_TAG, workflow=transport.SIGNED_WORKFLOW)
+            transport.dispatch(operator, options.directory, transport.SIGNED_TAG, workflow=transport.SIGNED_WORKFLOW,
+                               validation_only=envelope['validation_only'])
         elif options.mode == 'collect':
             transport.collect(operator, options.directory, analysis=True)
         else:

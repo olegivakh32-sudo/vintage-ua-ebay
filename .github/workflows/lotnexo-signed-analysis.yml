@@ -6,6 +6,11 @@ on:
         description: Registered private analysis job UUID
         required: true
         type: string
+      validation_only:
+        description: Verify the grant and private archive without generation or reservation
+        required: true
+        default: true
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -33,13 +38,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LOTNEXO_JOB: ${{ inputs.job }}
           LOTNEXO_PROJECT: ckkhsyljhwxodpucbomn
+          LOTNEXO_VALIDATION_ONLY: ${{ inputs.validation_only }}
           LOTNEXO_GRANT_PUBLIC_KEY: ${{ vars.LOTNEXO_GRANT_PUBLIC_KEY }}
           ALLOW_PAID_AI: '0'
           ENABLE_LIVE_PUBLISH: '0'
-          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
-          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
-          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
-          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ secrets.VINTAGE_EBAY_TAXONOMY_TOKEN }}
+          P094_PILOT_OPENAI_API_KEY: ${{ !inputs.validation_only && secrets.P094_PILOT_OPENAI_API_KEY || '' }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ !inputs.validation_only && secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID || '' }}
+          VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ !inputs.validation_only && secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET || '' }}
+          VINTAGE_EBAY_TAXONOMY_TOKEN: ${{ !inputs.validation_only && secrets.VINTAGE_EBAY_TAXONOMY_TOKEN || '' }}
         run: |
           umask 077
           "$RUNNER_TEMP/lotnexo-venv/bin/python" -B lotnexo_signed_analysis.py worker "$RUNNER_TEMP/lotnexo-private"
