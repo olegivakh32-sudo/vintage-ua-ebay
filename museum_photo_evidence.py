@@ -11,20 +11,14 @@ import requests
 from urllib3.exceptions import HTTPError
 
 from identity_evidence import UNCERTAIN_CLAIM, normalized_claim
-from product_evidence import catalogue_type_phrase
+from product_evidence import OBJECT_DESIGNATION, catalogue_type_phrase
 
 
 API = 'https://openaccess-api.clevelandart.org/api/artworks/'
 IMAGE_HOST = 'openaccess-cdn.clevelandart.org'
 ACCESSION = r'[0-9]{4}\.[0-9]+(?:\.[A-Za-z0-9-]+)*'
 MAX_RECORDS_TO_VERIFY = 3
-# Use object designations from exact records. Collection and artwork titles can be free-form.
-OBJECT_DESIGNATION = re.compile(
-    r'\b(?:baskets?|bottles?|bowls?|box(?:es)?|buckles?|candelabr(?:a|um)|candlesticks?|cases?|chairs?|'
-    r'chests?|clocks?|cups?|dishes?|drums?|flasks?|jars?|jugs?|lamps?|mirrors?|panels?|pens?|pendants?|'
-    r'plates?|rings?|screens?|spoons?|tables?|textiles?|tools?|trays?|vases?|washers?|watches?|'
-    r'covers?|lids?|handles?|holders?|stands?)\b', re.I,
-)
+
 
 
 def record_key(url):

@@ -32,6 +32,14 @@ TYPE_TAIL = re.compile(r'\s+(?:with|featuring|equipped with|having|for)\s+|[;\n]
 AMBIGUOUS_TYPE = re.compile(r'\b(?:or|possibly|probable|likely|assorted|unknown|uncertain)\b', re.I)
 MODEL_CODE = re.compile(r'[A-Z0-9]+(?:[-./ ][A-Z0-9]+)*', re.I)
 
+# Use object designations from exact records. Collection and artwork titles can be free-form.
+OBJECT_DESIGNATION = re.compile(
+    r'\b(?:baskets?|bottles?|bowls?|box(?:es)?|buckles?|candelabr(?:a|um)|candlesticks?|cases?|chairs?|'
+    r'chests?|clocks?|cups?|dishes?|drums?|flasks?|jars?|jugs?|lamps?|mirrors?|panels?|pens?|pendants?|'
+    r'plates?|rings?|screens?|spoons?|tables?|textiles?|tools?|trays?|vases?|washers?|watches?|'
+    r'covers?|lids?|handles?|holders?|stands?)\b', re.I,
+)
+
 
 def concise_type(value):
     phrase = TYPE_TAIL.split(value, maxsplit=1)[0].strip(' .,:/-')
@@ -246,6 +254,21 @@ def reviewed_product_type(evidence):
            for row in types):
         return None
     documented = [row for row in types if row['status'] in {'CATALOGUE_REFERENCE', 'CORROBORATED_REFERENCE'}]
+    if not documented:
+        observed = {slot for row in types if row['status'] == 'PHOTO_OBSERVATION'
+                    for slot in row.get('photos', [])}
+        names = evidence.get('commercial_name', [])
+        if any(row['status'] == 'CONTESTED' or row.get('contradictions') for row in names):
+            return None
+        for row in names:
+            title = catalogue_type_phrase(row['value'])
+            refs = row.get('references', [])
+            if (row['status'] == 'CATALOGUE_REFERENCE' and row.get('catalogue_photo_match')
+                    and observed.intersection(row.get('photos', []))
+                    and refs and all(source.get('kind') == 'MUSEUM' for source in refs)
+                    and OBJECT_DESIGNATION.search(title)
+                    and not re.search(r'\b(?:portrait|painting|photograph|drawing|print|depiction|study)\b', title, re.I)):
+                documented.append(row)
     if len({normalized_claim(row['value']) for row in documented}) != 1:
         return None
     for row in documented:
