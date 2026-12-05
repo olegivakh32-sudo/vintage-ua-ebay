@@ -16,7 +16,7 @@ const project = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const allowedRef = "refs/tags/p095-lotnexo-managed-transport";
 const analysisRevisions = new Map([
-  ["refs/tags/lotnexo-analysis-stable-v1", "d71e1c76dfa072a75049db6acd7d99e77f612872"],
+  ["refs/tags/lotnexo-analysis-stable-v1", "a7214462f7ec74107f69cb4aa7e34c995f81abb3"],
   ["refs/tags/p096-lot004-managed-approved", "7e9d8ce34c4fd48ccd16e3e965c8268f5dd997f5"],
   ["refs/tags/p096-lot004-managed-approved-r2", "47d1b6f16b2daabfa4a6402c032a779c8b55aacf"],
 ]);
