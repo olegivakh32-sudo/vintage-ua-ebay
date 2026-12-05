@@ -16,6 +16,7 @@ import requests
 from catalog_policy import category_purpose_supported, compatible_category_leaf
 from customs_evidence import tariff_candidates
 from market_profit import amount
+from official_product_sources import manufacturer_reference
 from s1_acceptance import durable_report
 
 
@@ -238,6 +239,7 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
     return {
         'lot': card['lot'], 'source_plan': plan, 'archived_source_leads': sources,
+        'manufacturer_reference': manufacturer_reference(confirmed.get('brand'), confirmed.get('model')),
         'cached_source_leads': cached, 'archive_search': archive, 'catalogue_fallback': fallback, 'source_decisions': review.get('sources', []),
         'attributes': {key: {'confirmed': confirmed.get(key), 'evidence': evidence.get(key, [])} for key in fields},
         'seo': review.get('seo'), 'recognition': review.get('recognition'),

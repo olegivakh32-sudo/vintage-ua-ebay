@@ -20,4 +20,4 @@ jobs:
           test_mobile_upload test_quality.WorkflowTests.test_local_compliance_status
           test_lotnexo_review.LotnexoReviewTests.test_archived_three_lots_use_real_hold_export_and_remain_blocked
           test_lotnexo_p099 test_lotnexo_p100 test_mobile.MobileTests.test_restart_restores_exact_approved_bytes
-          test_mobile.MobileTests.test_24_photo_limit test_owner_photo_adaptive test_lotnexo_p102
+          test_mobile.MobileTests.test_24_photo_limit test_owner_photo_adaptive test_lotnexo_p102 test_lotnexo_p103
