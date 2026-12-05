@@ -1,0 +1,127 @@
+"""Private persistent storage for the isolated P106 Render service."""
+
+import json
+import os
+import re
+from pathlib import Path
+from time import monotonic
+from zipfile import ZipFile
+
+import requests
+
+from owner_photo_trial import verified_inputs
+from s1_acceptance import durable_report
+
+BUCKET = 'lotnexo-p106-test'
+ARCHIVE_LIMIT = 24 * 1024 * 1024
+STATE_LIMIT = 256 * 1024
+CASE_LIMIT = 8
+CASE_ID = re.compile(r'[0-9a-f]{32}')
+STATE_FILES = ('selection.json', 'local-validation.json', 'validation.json', 'commercial.json')
+
+
+class StorageUnavailable(RuntimeError):
+    """A remote operation could not be confirmed."""
+
+
+class TestStorage:
+    def __init__(self, url, api_key, email, password, uid):
+        if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co', url):
+            raise ValueError('Expected a Supabase project HTTPS URL.')
+        if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', uid):
+            raise ValueError('Expected the dedicated Supabase Auth user UUID.')
+        self.url = url
+        self.api_key = api_key
+        self.email = email
+        self.password = password
+        self.uid = uid
+        self.token = ''
+        self.expires = 0
+
+    @classmethod
+    def from_env(cls):
+        return cls(*(os.environ['P106_SUPABASE_' + name] for name in
+                     ('URL', 'PUBLIC_KEY', 'EMAIL', 'PASSWORD', 'UID')))
+
+    def _request(self, method, path, **options):
+        try:
+            if monotonic() >= self.expires:
+                with requests.post(self.url + '/auth/v1/token?grant_type=password',
+                                   headers={'apikey': self.api_key}, timeout=(5, 25),
+                                   allow_redirects=False,
+                                   json={'email': self.email, 'password': self.password}) as login:
+                    if login.status_code != 200:
+                        raise StorageUnavailable('P106_STORAGE_AUTH_FAILED')
+                    body = login.json()
+                    if body['user']['id'] != self.uid or body['user']['role'] != 'authenticated':
+                        raise StorageUnavailable('P106_STORAGE_IDENTITY_MISMATCH')
+                    self.token = body['access_token']
+                    self.expires = monotonic() + max(0, min(3000, int(body['expires_in']) - 60))
+            headers = {'apikey': self.api_key, 'Authorization': 'Bearer ' + self.token}
+            headers.update(options.pop('headers', {}))
+            response = requests.request(method, self.url + '/storage/v1/' + path, headers=headers,
+                                        timeout=(5, 120), allow_redirects=False, **options)
+            if not 200 <= response.status_code < 300:
+                response.close()
+                raise StorageUnavailable('P106_STORAGE_HTTP_' + str(response.status_code))
+            return response
+        except (requests.RequestException, ValueError, KeyError):
+            raise StorageUnavailable('P106_STORAGE_REQUEST_FAILED') from None
+
+    def names(self):
+        with self._request('POST', 'object/list/' + BUCKET,
+                           json={'prefix': '', 'limit': CASE_LIMIT * (1 + len(STATE_FILES)) + 1}) as response:
+            rows = response.json()
+        allowed = {'originals.zip', *STATE_FILES}
+        names = set()
+        for row in rows:
+            name = row['name']
+            case, sep, member = name.partition('-')
+            if not sep or not CASE_ID.fullmatch(case) or member not in allowed or name in names:
+                raise StorageUnavailable('P106_STORAGE_UNEXPECTED_OBJECT')
+            names.add(name)
+        if len(names) > CASE_LIMIT * len(allowed):
+            raise StorageUnavailable('P106_STORAGE_OBJECT_LIMIT')
+        return names
+
+    def put(self, case_id, member, data):
+        archive = member == 'originals.zip'
+        if not CASE_ID.fullmatch(case_id) or member not in {'originals.zip', *STATE_FILES}:
+            raise ValueError('Invalid P106 object name.')
+        if not 0 < len(data) <= (ARCHIVE_LIMIT if archive else STATE_LIMIT):
+            raise ValueError('Перевищено ліміт збереження P106.')
+        with self._request('POST', f'object/{BUCKET}/{case_id}-{member}', data=data,
+                           headers={'Content-Type': 'application/zip' if archive else 'application/json',
+                                    'x-upsert': 'false' if archive else 'true'}):
+            pass
+
+    def get(self, name, limit):
+        data = bytearray()
+        try:
+            with self._request('GET', f'object/authenticated/{BUCKET}/{name}', stream=True) as response:
+                for chunk in response.iter_content(chunk_size=65536):
+                    data.extend(chunk)
+                    if len(data) > limit:
+                        raise StorageUnavailable('P106_STORAGE_DOWNLOAD_LIMIT')
+        except requests.RequestException:
+            raise StorageUnavailable('P106_STORAGE_DOWNLOAD_FAILED') from None
+        return bytes(data)
+
+    def restore(self, root: Path):
+        names = self.names()
+        cases = {name[:32] for name in names}
+        if len(cases) > CASE_LIMIT or any(f'{case}-originals.zip' not in names for case in cases):
+            raise StorageUnavailable('P106_STORAGE_INCOMPLETE')
+        for case in sorted(cases):
+            directory = root / case
+            directory.mkdir(mode=0o700)
+            archive = directory / 'originals.zip'
+            archive.write_bytes(self.get(f'{case}-originals.zip', ARCHIVE_LIMIT))
+            seal, _ = verified_inputs(archive)
+            with ZipFile(archive) as package:
+                presentation = json.loads(package.comment)
+            durable_report(directory / 'case.json', {'id': case, **presentation, **seal})
+            for member in STATE_FILES:
+                name = f'{case}-{member}'
+                if name in names:
+                    durable_report(directory / member, json.loads(self.get(name, STATE_LIMIT)))

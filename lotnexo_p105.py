@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import shutil
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.parse import urlsplit
@@ -27,6 +28,7 @@ from listing_review import evidence_value
 from lotnexo_managed_transport import REPO
 from owner_photo_trial import MAX_FRAMES, verified_inputs
 from s1_acceptance import durable_report
+from p106_storage import ARCHIVE_LIMIT, CASE_LIMIT, StorageUnavailable
 
 
 REVISION = 'a7214462f7ec74107f69cb4aa7e34c995f81abb3'
@@ -134,7 +136,7 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password, *, preview_origin=None):
+def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None):
     if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
         raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
     if not preview_origin and len(password) < 12:
@@ -145,6 +147,26 @@ def create_app(root, password, *, preview_origin=None):
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = MAX_FRAMES * FILE_LIMIT + 1024 * 1024
 
+    if storage:
+        app.config['MAX_CONTENT_LENGTH'] = ARCHIVE_LIMIT + 1024 * 1024
+    storage_failed = False
+
+    @app.errorhandler(StorageUnavailable)
+    def unavailable(_error):
+        nonlocal storage_failed
+        storage_failed = True
+        return 'Запис не підтверджено. Потрібне відновлення з приватного сховища.', 503
+
+    def save_state(directory, member, data):
+        if storage:
+            storage.put(directory.name, member, json.dumps(data, ensure_ascii=False).encode())
+        try:
+            durable_report(directory / member, data)
+        except OSError:
+            if storage:
+                raise StorageUnavailable('P106_LOCAL_CACHE_WRITE_FAILED') from None
+            raise
+
     @app.before_request
     def owner_only():
         if preview_origin:
@@ -153,27 +175,42 @@ def create_app(root, password, *, preview_origin=None):
             if request.method == 'POST' and request.headers.get('Origin') != preview_origin:
                 abort(403)
             return
+        if render_origin and request.host != urlsplit(render_origin).netloc:
+            abort(403)
         auth = request.authorization
         if not auth or auth.type != 'basic' or auth.username != 'owner' or not hmac.compare_digest(
                 (auth.password or '').encode(), password.encode()):
             return 'Потрібен доступ власника.', 401, {'WWW-Authenticate': 'Basic realm="LOTNEXO P105"'}
-        if request.method == 'POST' and request.headers.get('Origin') != request.host_url.rstrip('/'):
+        if storage_failed:
+            abort(503)
+        if request.method == 'POST' and request.headers.get('Origin') != (render_origin or request.host_url.rstrip('/')):
             abort(403)
 
     @app.after_request
     def private(response):
         response.headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
                                  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'"})
+        if render_origin:
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
 
     @app.route('/', methods=['GET', 'POST'])
     def home():
         if request.method == 'POST':
+            if storage and len(list(root.glob('[0-9a-f]*/case.json'))) >= CASE_LIMIT:
+                abort(409, 'Досягнуто ліміт тестових карток.')
             try:
                 case_id = save_case(root, request.form.get('lot', '').strip(), request.files.getlist('photos'),
                                     int(request.form.get('main_photo', '0')))
             except (ValueError, OSError, Image.DecompressionBombError) as error:
                 return str(error) if isinstance(error, ValueError) else 'Не вдалося прочитати фото.', 400
+            if storage:
+                directory = root / case_id
+                archive = directory / 'originals.zip'
+                if archive.stat().st_size > ARCHIVE_LIMIT:
+                    shutil.rmtree(directory)
+                    abort(413, 'Фотоархів перевищує 24 МіБ.')
+                storage.put(case_id, 'originals.zip', archive.read_bytes())
             return redirect(url_for('display', case_id=case_id), code=303)
         cases = [load(path) for path in sorted(root.glob('[0-9a-f]*/case.json'))]
         return render_template_string(PAGE, case=None, cases=cases)
@@ -200,7 +237,7 @@ def create_app(root, password, *, preview_origin=None):
                 raise ValueError
         except ValueError:
             return 'Вкажіть кожен номер фото один раз і виберіть головне фото.', 400
-        durable_report(directory / 'selection.json',
+        save_state(directory, 'selection.json',
                        {'main_photo': main, 'photo_order': [main, *(index for index in order if index != main)]})
         return redirect(url_for('display', case_id=case_id), code=303)
 
@@ -216,7 +253,7 @@ def create_app(root, password, *, preview_origin=None):
         if any(case.get(key) != verified[key] for key in ('lot', 'archive_sha256', 'photo_sha256')):
             (directory / 'local-validation.json').unlink(missing_ok=True)
             abort(409, 'Архів не відповідає картці.')
-        durable_report(directory / 'local-validation.json', {'archive_sha256': verified['archive_sha256']})
+        save_state(directory, 'local-validation.json', {'archive_sha256': verified['archive_sha256']})
         return redirect(url_for('display', case_id=case_id), code=303)
 
     @app.get('/case/<case_id>/photo/<int:index>')
@@ -256,7 +293,12 @@ def create_app(root, password, *, preview_origin=None):
     return app
 
 
-def ingest(directory, bundle):
+def ingest(directory, bundle, *, storage=None):
+    def persist(member, data):
+        if storage:
+            storage.put(directory.name, member, json.dumps(data, ensure_ascii=False).encode())
+        durable_report(directory / member, data)
+
     case = load(directory / 'case.json')
     seal = {key: case[key] for key in ('lot', 'archive_sha256', 'photo_sha256')}
     with ZipFile(bundle) as package:
@@ -275,7 +317,7 @@ def ingest(directory, bundle):
         if intake is not None and intake.get('status') == 'VALIDATED_WITHOUT_GENERATION':
             if intake.get('paid_requests') != 0 or intake.get('budget_reserved') is not False:
                 raise ValueError('Некоректний нульовий результат.')
-            durable_report(directory / 'validation.json', intake)
+            persist('validation.json', intake)
             return
         prefix = 'lot-004-20261201/evidence/'
         reservation = read('lot-004-20261201/reservation.json')
@@ -294,7 +336,7 @@ def ingest(directory, bundle):
         statuses = {'SELLER_VERIFIED', 'PHOTO_MEASUREMENT'} if field.endswith(('_cm', '_kg')) else {
             'SELLER_VERIFIED', 'PHOTO_OBSERVATION'}
         fields[field] = evidence_value(evidence, field, statuses)
-    durable_report(directory / 'commercial.json', {
+    persist('commercial.json', {
         'status': 'BLOCK' if (report.get('compliance') or {}).get('status') == 'BLOCK' else 'REVIEW',
         'fields': fields, 'seo': report['seo'], 'commercial': {
             key: report[key] for key in ('category', 'valuation', 'shipping', 'customs', 'compliance', 'market_comparison')},
