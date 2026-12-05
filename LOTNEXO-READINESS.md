@@ -5,7 +5,7 @@
 | Supabase encrypted chunk transport, checkpoint and return | Previously verified | Both synthetic archive sizes passed the Cloud-only round trip. Reused by the managed transport. |
 | Android OpenPGP and offline Base64 | Previously verified | Owner confirmed both signatures and both clipboard sizes. Retained as an operator fallback. |
 | Old manual GitHub transport | Retired | Run #47069623486 stopped before downloading an archive due to SMALL byte length. No rerun. |
-| Managed dispatch, archive intake, receipt and cleanup | Live transfer verified. Scheduled retention pending | Protected GitHub dispatch, encrypted archive download, receipt verification, acknowledgment and normal collection cleanup passed in run 47424984748. |
+| Managed dispatch, archive intake, receipt and cleanup | Live transfer and scheduled retention verified | Protected GitHub dispatch, encrypted archive download, receipt verification, acknowledgment and normal collection cleanup passed in run 47424984748. |
 | GitHub OIDC and Supabase registry | Deployed and verified | Edge Function v3 targets the dedicated schema and accepts the exact immutable GitHub OIDC subject. The owner verified live RLS and client-role permissions. Run 47424984748 claimed its registered job. |
 | LOT-004 | Six originals transported by P095. Paid approval pending | The private photo package and cover selection were verified in run 47430511737. Live analysis requires an explicit approval bound to the new seal and a protected processor integration. |
 | Recognition quality ≥90% and 100 lots/day | Unverified product targets | Define a representative labeled set, quality criteria, budget and throughput benchmarks. |
@@ -108,7 +108,7 @@ objects in place.
 | Етап | Що має працювати автоматично | Поточний стан і критерій приймання |
 |---|---|---|
 | P095 · керований транспорт | Реєстрація, OIDC-видача маніфесту, відновлення передачі, квитанція, очищення | Локальний інтеграційний тест пройшов. Міграції застосовано, Edge Function v2 активна. Наскрізна передача й квитанція підтверджені у GitHub run 47424984748 з Edge Function v3. |
-| P095 · експлуатація | Моніторинг окремих етапів, обмежені повтори, захист даних, контроль витрат, квот і API-лімітів | Планове очищення зареєстровано на main. Фактичне очищення простроченого завдання очікує підтвердження. До приймання виміряти квоту й час виконання, перевірити відмову та відновлення, резервне копіювання й відновлення даних, які мають зберігатися. |
+| P095 · експлуатація | Моніторинг окремих етапів, обмежені повтори, захист даних, контроль витрат, квот і API-лімітів | Планове очищення підтверджено GitHub run 47470457542 і станом реєстру та Storage. До приймання виміряти квоту й час виконання, перевірити відмову та відновлення, резервне копіювання й відновлення даних, які мають зберігатися. |
 | Погоджений LOT-004 | Наскрізна підготовка лота, оцінка якості, додатковий пошук за бюджетом або REVIEW, збереження HOLD | Очікує приймання транспорту й окремого дозволу на платний тест. Ліміт $0,93. Зафіксувати фактичну якість, вартість і стан HOLD. |
 | Наступні версії · черга та публікація | Черга від фото до готового лота, ручне коригування за потреби, CLEAR / REVIEW / BLOCK, захищена публікація | Приймання включає перевірку якості та безпеки оновлень, навантажувальний тест цілі до 100 лотів на день, захист від повторної публікації й підтверджену відмову для BLOCK. Публікація лише в погоджених межах. |
 
@@ -364,3 +364,14 @@ or its provider permissions. P095 remains blocked before Data API activation.
   Правило відсутнє, новий тег і ref не створено, прогін не
   диспетчеризовано. Нових витрат $0. Якість реального аналізу
   очікує запуску. Планове очищення P095 ще не підтверджено.
+
+
+### P095 · планове очищення підтверджено · 2026-12-05
+
+- [GitHub run 47470457542](https://github.com/olegivakh32-sudo/vintage-ua-ebay/actions/runs/47470457542)
+  виконав успішний cleanup подією schedule з main. Supabase записав
+  cleaned_at 2026-12-05 04:56:56,898 за Києвом для простроченого завдання
+  ae45aa30-3f5f-4115-943d-90147cbf2baf в інтервалі цього job.
+- Окреме читання підтвердило порожній payload і відсутність об'єктів
+  у приватному префіксі Storage. P095 прийнято за транспортом і
+  плановим очищенням.
