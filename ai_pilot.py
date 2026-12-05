@@ -7,7 +7,7 @@ from copy import deepcopy
 from datetime import date, datetime, timezone
 from io import BytesIO
 import math
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, closing, nullcontext
 from dataclasses import dataclass, field
 from decimal import Decimal
 from hashlib import sha256
@@ -20,6 +20,7 @@ from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
+from flask.testing import EnvironBuilder
 from PIL import Image, ImageOps
 import requests
 
@@ -395,9 +396,13 @@ def run(data, photos, limits, *, live_web=None):
             csrf = session['hold_csrf']
             session['current_lot_number'] = 4
         with ExitStack() as stack, patch.object(vintage, '_discover_next_lot_from_ebay', return_value=4):
-            upload = client.post('/mobile/upload', data={
-                'hold_csrf': csrf, 'photos': [(stack.enter_context(path.open('rb')), path.name) for path in photos],
-            })
+            files = [(stack.enter_context(path.open('rb')), path.name) for path in photos]
+            builder = stack.enter_context(closing(EnvironBuilder(
+                vintage.app, '/mobile/upload', method='POST', data={'hold_csrf': csrf, 'photos': files},
+            )))
+            environ = builder.get_environ()
+            stack.enter_context(environ['wsgi.input'])
+            upload = client.open(environ)
         if upload.status_code != 303:
             raise ValueError(f'Завантаження фото зупинено, HTTP {upload.status_code}.')
         with client.session_transaction() as session:
