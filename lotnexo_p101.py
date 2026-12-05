@@ -61,6 +61,7 @@ def metrics(rows, version):
     answers = [r for r in rows if r['identity'][version] != 'MISSING']
     verified = sum(r['identity'][version] == 'CONFIRMED' for r in answers)
     return {'confirmed': verified, 'answers': len(answers), 'reference_fields': len(rows),
+            'unconfirmed_answers': len(answers) - verified, 'missing_answers': len(rows) - len(answers),
             'conservative_accuracy_percent': round(100 * verified / len(answers), 2) if answers else None,
             'confirmed_coverage_percent': round(100 * verified / len(rows), 2) if rows else None}
 

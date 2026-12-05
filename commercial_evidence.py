@@ -25,6 +25,7 @@ MARKETS = {
     'museum': 'https://www.europeana.eu/en/search',
     'analogue': 'https://www.ebay.com/sch/i.html',
     'us_customs': 'https://rulings.cbp.gov/search',
+    'uk_customs': 'https://customs.gov.ua/mitnii-tarif-ukrayini',
 }
 MEASUREMENTS = ('weight_kg', 'length_cm', 'width_cm', 'height_cm')
 DIRECT_MEASUREMENTS = {'PHOTO_MEASUREMENT', 'SELLER_VERIFIED'}
@@ -41,12 +42,12 @@ def query_plan(identity, markings=(), brand='', model=''):
         return []
     params = {
         'catalogue': {'search': phrase}, 'archive': {'query': phrase},
-        'museum': {'query': phrase}, 'us_customs': {'term': phrase}, 'analogue': {'_nkw': phrase, 'LH_Sold': 1, 'LH_Complete': 1},
+        'museum': {'query': phrase}, 'us_customs': {'term': phrase}, 'uk_customs': {}, 'analogue': {'_nkw': phrase, 'LH_Sold': 1, 'LH_Complete': 1},
     }
     if brand and model:
         params['manufacturer'] = {'q': f'"{brand[:100]}" "{model[:100]}" manual catalogue'}
     endpoints = MARKETS | {'manufacturer': 'https://www.google.com/search'}
-    return [{'kind': kind, 'url': endpoints[kind] + '?' + urlencode(query), 'status': 'DISCOVERY_ONLY'} for kind, query in params.items()]
+    return [{'kind': kind, 'url': endpoints[kind] + ('?' + urlencode(query) if query else ''), 'status': 'DISCOVERY_ONLY'} for kind, query in params.items()]
 
 
 def urls_from_card(card):
@@ -217,13 +218,17 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     plan = query_plan(identity, markings, confirmed.get('brand', ''), confirmed.get('model', ''))
     sources = public_urls(urls_from_card(card))
     cached = cache.exchange(plan, (), now=time())
-    if online and not cached:
+    search_plan = [{'kind': 'provider_discovery_v2'}, *plan] if plan else []
+    provider_cached = cache.exchange(search_plan, (), now=time())
+    if online and not provider_cached:
         archive = archive_search(plan)
         fallback = catalogue_fallback(plan) if not archive['urls'] else {'status': 'NOT_NEEDED', 'urls': []}
     else:
         archive = {'status': 'CACHE_HIT' if online else 'OFFLINE', 'urls': []}
         fallback = {'status': archive['status'], 'urls': []}
-    cache.exchange(plan, [*sources, *archive['urls'], *fallback['urls']], now=time())
+    discovered = [*archive['urls'], *fallback['urls']]
+    cache.exchange(search_plan, discovered, now=time())
+    cache.exchange(plan, [*sources, *discovered], now=time())
     subject = {'identity': identity, 'condition': card.get('condition'), 'completeness': card.get('completeness')}
     from lotnexo_markets import compare_markets
 
