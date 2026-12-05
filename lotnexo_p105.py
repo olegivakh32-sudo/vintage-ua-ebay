@@ -1,0 +1,337 @@
+"""Isolated mobile intake and private P095 result viewer."""
+
+import argparse
+from datetime import date
+from hashlib import sha256
+import hmac
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+from uuid import uuid4
+from zipfile import ZIP_STORED, ZipFile
+
+from flask import Flask, abort, redirect, render_template_string, request, send_file, url_for
+from PIL import Image
+
+from commercial_evidence import ResearchCache, audit
+from hold_package import FILE_LIMIT
+from listing_review import evidence_value
+from lotnexo_managed_transport import REPO
+from owner_photo_trial import MAX_FRAMES, verified_inputs
+from s1_acceptance import durable_report
+
+
+REVISION = 'a7214462f7ec74107f69cb4aa7e34c995f81abb3'
+FIELD_LABELS = {
+    'type': 'Тип предмета', 'brand': 'Бренд', 'model': 'Модель', 'material': 'Матеріал',
+    'country': 'Країна', 'period': 'Період', 'condition': 'Стан', 'defect': 'Дефекти',
+    'length_cm': 'Довжина, см', 'width_cm': 'Ширина, см', 'height_cm': 'Висота, см',
+    'weight_kg': 'Вага, кг',
+}
+
+
+PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LOTNEXO · тестове приймання</title><style>
+body{font:16px system-ui,sans-serif;margin:0 auto;max-width:44rem;padding:1rem;background:#f6f7f3;color:#18241c}
+img{max-width:7rem;max-height:7rem;object-fit:contain} .photos{display:flex;flex-wrap:wrap;gap:.5rem} form,section{background:white;padding:1rem;margin-bottom:1rem;border-radius:.8rem}label{display:block;margin:.8rem 0}
+input,button{font:inherit;max-width:100%}button{padding:.65rem;background:#184533;color:white;border:0;border-radius:.35rem}
+ul,dl{padding-left:1.3rem}dd{margin:0 0 .45rem}.status{font-weight:700}a{color:#184533}
+</style>
+<h1>LOTNEXO</h1>
+{% if not case %}<form method="post" enctype="multipart/form-data">
+<label>Лот <input name="lot" required placeholder="LOT-004" pattern="LOT-[0-9]{3,8}"></label>
+<label>Оригінали фото <input required type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label>
+<label>Номер головного фото <input type="number" name="main_photo" min="1" max="24" value="1" required></label>
+<button>Зберегти картку</button></form>
+<section><h2>Збережені картки</h2>
+{% for item in cases %}<p><a href="{{ url_for('display', case_id=item.id) }}">{{ item.lot }}</a></p>{% else %}<p>Карток ще немає.</p>{% endfor %}
+</section>{% else %}
+<p><a href="{{ url_for('home') }}">Приймання фото</a> · <a href="{{ url_for('download', case_id=case.id) }}">Фотоархів</a> ·
+<a href="{{ url_for('card_json', case_id=case.id) }}">Картка JSON</a></p>
+<section><h2>{{ case.lot }}</h2>
+<p class="status">{{ result.status if result else 'REVIEW · очікує доказів' }}</p>
+<p>{{ case.photo_order|length }} фото · Головне фото №{{ case.main_photo }} · Порядок {{ case.photo_order|join(', ') }}</p>
+<div class="photos">{% for index in case.photo_order %}<figure><img src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endfor %}</div>
+<form method="post" action="{{ url_for('selection', case_id=case.id) }}">
+<label>Порядок фото <input name="order" value="{{ case.photo_order|join(',') }}" required></label>
+<label>Головне фото <input type="number" name="main_photo" min="1" max="{{ case.photo_order|length }}" value="{{ case.main_photo }}" required></label>
+<button>Зберегти порядок</button></form>
+{% if receipt %}<p>P095 підтвердив цілісність оригіналів у нульовому режимі.</p>{% endif %}
+{% if not result %}<p>Фото збережено. Комерційні поля очікують підтвердженого аналізу.</p>{% endif %}
+</section><section><h2>Картка товару</h2><dl>
+{% for field, label in labels.items() %}<dt>{{ label }}</dt>
+<dd>{{ (result.fields.get(field) if result else none) or 'Потребує підтвердження' }}</dd>{% endfor %}
+</dl><p>SEO: {{ (result.seo or {}).get('title') if result and result.seo else 'Потребує підтвердження' }}</p>
+{% for label, key in commercial %}<p>{{ label }}: {{ (result.commercial.get(key) or {}).get('status','REVIEW') if result else 'REVIEW' }}</p>{% endfor %}
+{% if result and result.leads %}<h3>Джерела для перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
+</section>{% endif %}</html>"""
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def save_case(root, lot, files, main_photo):
+    if not re.fullmatch(r'LOT-[0-9]{3,8}', lot) or not 1 <= len(files) <= MAX_FRAMES:
+        raise ValueError('Потрібен номер лота та від 1 до 24 фото.')
+    if not 1 <= main_photo <= len(files):
+        raise ValueError('Номер головного фото поза списком.')
+    case_id = uuid4().hex
+    names, originals = [], []
+    directory = root / case_id
+    with TemporaryDirectory(dir=root, prefix='.intake-') as tmp:
+        pending = Path(tmp) / case_id
+        pending.mkdir(mode=0o700)
+        archive = pending / 'originals.zip'
+        with ZipFile(archive, 'x', compression=ZIP_STORED) as package:
+            for index, upload in enumerate(files, 1):
+                raw = upload.read(FILE_LIMIT + 1)
+                if not 0 < len(raw) <= FILE_LIMIT:
+                    raise ValueError('Кожне фото має бути до 10 МіБ.')
+                with Image.open(BytesIO(raw)) as image:
+                    extension = {'JPEG': 'jpg', 'MPO': 'jpg', 'PNG': 'png', 'WEBP': 'webp'}.get(image.format)
+                    if not extension or image.width * image.height > 64_000_000:
+                        raise ValueError('Непідтримуваний формат або розмір фото.')
+                    image.verify()
+                name = f'photos/{index:02d}.{extension}'
+                names.append(name)
+                originals.append({'photo': index, 'sha256': sha256(raw).hexdigest()})
+                package.writestr(name, raw)
+            if len({row['sha256'] for row in originals}) != len(files):
+                raise ValueError('Пакет містить дублікати.')
+            package.writestr('lot.json', json.dumps({'lot': lot, 'photos': names, 'originals': originals}))
+            package.comment = json.dumps({'main_photo': main_photo,
+                                          'photo_order': [main_photo] + [i for i in range(1, len(files) + 1)
+                                                                       if i != main_photo]}).encode()
+        seal, _ = verified_inputs(archive)
+        durable_report(pending / 'case.json', {'id': case_id, **seal, **json.loads(package.comment)})
+        pending.rename(directory)
+        descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    return case_id
+
+
+def case_directory(root, case_id):
+    if not re.fullmatch(r'[0-9a-f]{32}', case_id) or not (root / case_id / 'case.json').is_file():
+        raise ValueError('Картку не знайдено.')
+    return root / case_id
+
+
+def create_app(root, password):
+    if len(password) < 12:
+        raise ValueError('LOTNEXO_TEST_PASSWORD має бути окремою фразою від 12 символів.')
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if root.is_symlink() or root.stat().st_mode & 0o077:
+        raise ValueError('Потрібен приватний каталог тестових карток.')
+    app = Flask(__name__)
+    app.config['MAX_CONTENT_LENGTH'] = MAX_FRAMES * FILE_LIMIT + 1024 * 1024
+
+    @app.before_request
+    def owner_only():
+        auth = request.authorization
+        if not auth or auth.type != 'basic' or auth.username != 'owner' or not hmac.compare_digest(
+                (auth.password or '').encode(), password.encode()):
+            return 'Потрібен доступ власника.', 401, {'WWW-Authenticate': 'Basic realm="LOTNEXO P105"'}
+        if request.method == 'POST' and request.headers.get('Origin') != request.host_url.rstrip('/'):
+            abort(403)
+
+    @app.after_request
+    def private(response):
+        response.headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+                                 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'"})
+        return response
+
+    @app.route('/', methods=['GET', 'POST'])
+    def home():
+        if request.method == 'POST':
+            try:
+                case_id = save_case(root, request.form.get('lot', '').strip(), request.files.getlist('photos'),
+                                    int(request.form.get('main_photo', '0')))
+            except (ValueError, OSError, Image.DecompressionBombError) as error:
+                return str(error) if isinstance(error, ValueError) else 'Не вдалося прочитати фото.', 400
+            return redirect(url_for('display', case_id=case_id), code=303)
+        cases = [load(path) for path in sorted(root.glob('[0-9a-f]*/case.json'))]
+        return render_template_string(PAGE, case=None, cases=cases)
+
+    def get_case(case_id):
+        try:
+            return case_directory(root, case_id)
+        except ValueError:
+            abort(404)
+
+    def read_case(directory):
+        base = load(directory / 'case.json')
+        selection = directory / 'selection.json'
+        return base | load(selection) if selection.is_file() else base
+
+    @app.post('/case/<case_id>/selection')
+    def selection(case_id):
+        directory = get_case(case_id)
+        count = len(load(directory / 'case.json')['photo_sha256'])
+        try:
+            order = [int(part.strip()) for part in request.form.get('order', '').split(',')]
+            main = int(request.form.get('main_photo', ''))
+            if sorted(order) != list(range(1, count + 1)) or main not in order:
+                raise ValueError
+        except ValueError:
+            return 'Вкажіть кожен номер фото один раз і виберіть головне фото.', 400
+        durable_report(directory / 'selection.json',
+                       {'main_photo': main, 'photo_order': [main, *(index for index in order if index != main)]})
+        return redirect(url_for('display', case_id=case_id), code=303)
+
+    @app.get('/case/<case_id>/photo/<int:index>')
+    def photo(case_id, index):
+        directory = get_case(case_id)
+        with ZipFile(directory / 'originals.zip') as archive:
+            names = json.loads(archive.read('lot.json'))['photos']
+            if not 1 <= index <= len(names):
+                abort(404)
+            name = names[index - 1]
+            raw = archive.read(name)
+        return send_file(BytesIO(raw), mimetype={'jpg': 'image/jpeg', 'png': 'image/png',
+                                                'webp': 'image/webp'}[name.rsplit('.', 1)[-1]])
+
+    @app.get('/case/<case_id>')
+    def display(case_id):
+        directory = get_case(case_id)
+        card = directory / 'commercial.json'
+        return render_template_string(PAGE, case=read_case(directory),
+                                      result=load(card) if card.is_file() else None,
+                                      receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
+                                      commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
+                                                  ('Митниця', 'customs'), ('Правила продажу', 'compliance')))
+
+    @app.get('/case/<case_id>/card.json')
+    def card_json(case_id):
+        directory = get_case(case_id)
+        card = directory / 'commercial.json'
+        return {'case': read_case(directory), 'commercial': load(card) if card.is_file() else None}
+
+    @app.get('/case/<case_id>/originals.zip')
+    def download(case_id):
+        directory = get_case(case_id)
+        return send_file(directory / 'originals.zip', as_attachment=True)
+
+    return app
+
+
+def ingest(directory, bundle):
+    case = load(directory / 'case.json')
+    seal = {key: case[key] for key in ('lot', 'archive_sha256', 'photo_sha256')}
+    with ZipFile(bundle) as package:
+        names = package.namelist()
+        if len(set(names)) != len(names):
+            raise ValueError('Неоднозначний пакет результату.')
+
+        def read(name):
+            if package.getinfo(name).file_size > 4 * 1024 * 1024:
+                raise ValueError('Завеликий запис результату.')
+            return json.loads(package.read(name))
+
+        intake = read('intake.json') if 'intake.json' in names else None
+        if intake is not None and intake.get('seal') != seal:
+            raise ValueError('Квитанція належить іншому архіву.')
+        if intake is not None and intake.get('status') == 'VALIDATED_WITHOUT_GENERATION':
+            if intake.get('paid_requests') != 0 or intake.get('budget_reserved') is not False:
+                raise ValueError('Некоректний нульовий результат.')
+            durable_report(directory / 'validation.json', intake)
+            return
+        prefix = 'lot-004-20261201/evidence/'
+        reservation = read('lot-004-20261201/reservation.json')
+        if any(reservation.get(field) != value for field, value in seal.items()):
+            raise ValueError('Резервування належить іншому архіву.')
+        raw = read(prefix + case['lot'] + '-card.json')
+        ledger = read(prefix + 'run.json')
+        review = read(prefix + 'commercial-review.json')
+        if (raw.get('lot') != case['lot'] or review.get('lot') != case['lot']
+                or ledger.get('blind_sha256') != seal['archive_sha256']):
+            raise ValueError('Поля результату не відповідають лоту.')
+    report = audit(raw, review, ledger, {}, ResearchCache(directory / 'research.db'), today=date.today())
+    fields = {key: row['confirmed'] for key, row in report['attributes'].items()}
+    for field in ('condition', 'defect', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'):
+        evidence = (raw.get('review_card') or {}).get('evidence') or {}
+        statuses = {'SELLER_VERIFIED', 'PHOTO_MEASUREMENT'} if field.endswith(('_cm', '_kg')) else {
+            'SELLER_VERIFIED', 'PHOTO_OBSERVATION'}
+        fields[field] = evidence_value(evidence, field, statuses)
+    durable_report(directory / 'commercial.json', {
+        'status': 'BLOCK' if (report.get('compliance') or {}).get('status') == 'BLOCK' else 'REVIEW',
+        'fields': fields, 'seo': report['seo'], 'commercial': {
+            key: report[key] for key in ('category', 'valuation', 'shipping', 'customs', 'compliance', 'market_comparison')},
+        'leads': report['archived_source_leads'], 'manufacturer_reference': report['manufacturer_reference'],
+        'unresolved': review.get('unresolved'), 'publication_enabled': False,
+    })
+
+
+def follow(case, command, *, timeout=300, interval=5):
+    """Resume collection from a recorded dispatch without sending a new run."""
+    if not (case / 'transport' / 'dispatch.json').is_file():
+        raise ValueError('DISPATCH_NOT_RECORDED')
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        status = json.loads(subprocess.check_output([*command, 'status', str(case / 'transport')], timeout=45))
+        if status['state'] == 'COLLECTED':
+            break
+        if status['state'] == 'EXPIRED':
+            raise ValueError('TRANSPORT_EXPIRED')
+        run_id = status.get('run_id')
+        if run_id:
+            if not re.fullmatch(r'[0-9]{1,20}', run_id):
+                raise ValueError('INVALID_RUN_ID')
+            run = json.loads(subprocess.check_output(['gh', 'api', f'repos/{REPO}/actions/runs/{run_id}'], timeout=20))
+            if (run.get('head_sha') != REVISION or run.get('run_attempt') != 1
+                    or run.get('path') != '.github/workflows/lotnexo-signed-analysis.yml'):
+                raise ValueError('UNEXPECTED_WORKER_RUN')
+            if run.get('status') == 'completed':
+                if run.get('conclusion') != 'success':
+                    raise ValueError('TRANSPORT_RUN_FAILED')
+                subprocess.run([*command, 'collect', str(case / 'transport')], check=True, timeout=90)
+                break
+        sleep(interval)
+    else:
+        raise TimeoutError('COLLECTION_PENDING')
+    ingest(case, case / 'transport/result/analysis-evidence.zip')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    parser.add_argument('mode', choices=('serve', 'submit', 'collect', 'status', 'follow'))
+    parser.add_argument('--case')
+    parser.add_argument('--grant', type=Path)
+    parser.add_argument('--signature', type=Path)
+    parser.add_argument('--port', type=int, default=5055)
+    parser.add_argument('--wait', action='store_true', help='Wait and collect after successful submission')
+    args = parser.parse_args()
+    root = args.root.resolve()
+    if args.mode == 'serve':
+        create_app(root, os.environ.get('LOTNEXO_TEST_PASSWORD', '')).run(host='127.0.0.1', port=args.port)
+        return
+    case = case_directory(root, args.case or '')
+    worker_command = [sys.executable, '-B', str(Path(__file__).with_name('lotnexo_signed_analysis.py'))]
+    if args.mode == 'follow':
+        follow(case, worker_command)
+        return
+    command = [*worker_command, args.mode, str(case / 'transport')]
+    if args.mode == 'submit':
+        if not args.grant or not args.signature:
+            parser.error('submit requires a signed zero-budget grant')
+        command += ['--archive', str(case / 'originals.zip'), '--grant', str(args.grant),
+                    '--signature', str(args.signature), '--revision', REVISION]
+    subprocess.run(command, check=True)
+    if args.mode == 'submit' and args.wait:
+        follow(case, worker_command)
+    elif args.mode == 'collect':
+        ingest(case, case / 'transport/result/analysis-evidence.zip')
+
+
+if __name__ == '__main__':
+    main()
