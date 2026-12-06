@@ -1,6 +1,7 @@
 """Dedicated Render entry point. Local storage is an expendable cache."""
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -21,7 +22,11 @@ def main():
     parser.add_argument('--ingest', nargs=2, metavar=('CASE_ID', 'AUTHENTICATED_BUNDLE'))
     parser.add_argument('--collect', nargs=2, metavar=('CASE_ID', 'JOB_DIR'))
     parser.add_argument('--submit-zero', nargs=4, metavar=('CASE_ID', 'JOB_DIR', 'GRANT', 'SIGNATURE'))
+    parser.add_argument('--free-research', action='store_true', help='Fetch bounded public catalogue leads')
+    parser.add_argument('--verified-inputs', type=Path, help='Operator-reviewed commercial evidence JSON')
     args = parser.parse_args()
+    if (args.free_research or args.verified_inputs) and not (args.ingest or args.collect):
+        parser.error('Research only applies when importing evidence.')
     if sum(bool(action) for action in (args.ingest, args.collect, args.submit_zero)) > 1:
         parser.error('Use one operator action at a time.')
     storage = UploadStorage.from_env()
@@ -53,7 +58,11 @@ def main():
             directory = case_directory(root, case)
             with TemporaryFile() as package:
                 seal = analysis.export(directory, package)
-            ingest(directory, Path(bundle), storage=storage, analysis_seal=seal)
+            inputs = json.loads(args.verified_inputs.read_bytes()) if args.verified_inputs else {}
+            if args.verified_inputs and (not isinstance(inputs, dict) or inputs.pop('seal', None) != seal):
+                parser.error('Commercial evidence is not bound to this analysis package.')
+            ingest(directory, Path(bundle), storage=storage, analysis_seal=seal,
+                   online=args.free_research, research_inputs=inputs)
             return
         origin = os.environ['RENDER_EXTERNAL_URL']
         if not re.fullmatch(r'https://[a-z0-9-]+\.onrender\.com', origin):

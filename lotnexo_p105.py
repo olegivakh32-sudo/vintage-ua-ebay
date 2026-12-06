@@ -33,7 +33,7 @@ from p106_storage import ARCHIVE_LIMIT, CASE_LIMIT, StorageUnavailable
 
 REVISION = 'a7214462f7ec74107f69cb4aa7e34c995f81abb3'
 FIELD_LABELS = {
-    'type': 'Тип предмета', 'brand': 'Бренд', 'model': 'Модель', 'material': 'Матеріал',
+    'type': 'Тип предмета', 'brand': 'Бренд', 'model': 'Модель', 'manufacturer': 'Виробник', 'material': 'Матеріал',
     'country': 'Країна', 'period': 'Період', 'condition': 'Стан', 'defect': 'Дефекти',
     'length_cm': 'Довжина, см', 'width_cm': 'Ширина, см', 'height_cm': 'Висота, см',
     'weight_kg': 'Вага, кг',
@@ -99,6 +99,10 @@ progress{width:100%;height:1.15rem}
 {% if not result %}<p>Фото збережено. Комерційні поля очікують підтвердженого аналізу.</p>{% endif %}
 {% if analysis %}
 <h3>Відбір фото та аналіз</h3>
+<label for="analysis-progress">Етап {{ 3 if result else (2 if receipt else 1) }} з 3</label>
+<progress id="analysis-progress" max="3" value="{{ 3 if result else (2 if receipt else 1) }}"></progress>
+<p>{{ 'Звіт збережено' if result else ('Цілісність пакета перевірено · очікує комерційного аналізу' if receipt
+     else 'Пакет підготовлено · очікує підписаного дозволу') }}</p>
 <p>Фото для eBay: {{ analysis.listing|join(', ') or 'потрібен ручний відбір' }}</p>
 <p>Кадри для процесора: {{ analysis.worker|join(', ') }}</p>
 {% if analysis.omitted_from_worker %}<details><summary>Поза цим пакетом аналізу</summary>{{ analysis.omitted_from_worker|join(', ') }}</details>{% endif %}
@@ -110,8 +114,16 @@ progress{width:100%;height:1.15rem}
 {% endif %}
 </section><section><h2>Картка товару</h2><dl>
 {% for field, label in labels.items() %}<dt>{{ label }}</dt>
-<dd>{{ (result.fields.get(field) if result else none) or 'Потребує підтвердження' }}</dd>{% endfor %}
+<dd>{{ (result.fields.get(field) if result else none) or 'Потребує підтвердження' }}
+{% if result and result.field_assessment is defined %}
+{% set proof = result.field_assessment.get(field, {}) %}
+<small>{{ {'DIRECT_EVIDENCE': 'Прямий доказ', 'DOCUMENTED_REFERENCE': 'Документальне джерело'}.get(proof.get('status'), 'Потрібна перевірка') }}</small>
+{% for source in proof.get('sources', []) %}<a href="{{ source }}">Джерело {{ loop.index }}</a> {% endfor %}
+{% endif %}</dd>{% endfor %}
 </dl><p>SEO: {{ (result.seo or {}).get('title') if result and result.seo else 'Потребує підтвердження' }}</p>
+{% if result and result.seo and result.seo.get('item_specifics') %}
+<details><summary>Item Specifics eBay</summary><dl>{% for name, value in result.seo.item_specifics.items() %}
+<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></details>{% endif %}
 {% for label, key in commercial %}{% set item = (result.commercial.get(key) or {}) if result else {} %}
 <p>{{ label }}: {{ item.get('status', 'REVIEW') }}{% if item.get('category_id') %} · №{{ item.category_id }}{% endif %}
 {% if item.get('price') is not none and item.get('price') is defined %} · {{ item.price }} {{ item.get('currency', '') }}{% endif %}</p>{% endfor %}
@@ -336,7 +348,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                                       local_validation=(directory / 'local-validation.json').is_file(),
                                       uploads=uploads is not None, analysis=photo_analysis(directory) if photo_analysis else None,
                                       commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
-                                                  ('Митниця', 'customs'), ('США та Україна', 'market_comparison'), ('Правила продажу', 'compliance')))
+                                                  ('Митниця', 'customs'), ('США та Україна', 'market_comparison'), ('Прибуток', 'profit'), ('Правила продажу', 'compliance')))
 
     if photo_analysis:
         from p108_analysis import register_analysis
@@ -356,7 +368,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     return app
 
 
-def ingest(directory, bundle, *, storage=None, analysis_seal=None):
+def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False, research_inputs=None):
     def persist(member, data):
         if storage:
             storage.put(directory.name, member, json.dumps(data, ensure_ascii=False).encode())
@@ -394,15 +406,22 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None):
         if (raw.get('lot') != case['lot'] or review.get('lot') != case['lot']
                 or ledger.get('blind_sha256') != seal['archive_sha256']):
             raise ValueError('Поля результату не відповідають лоту.')
-    report = audit(raw, review, ledger, {}, ResearchCache(directory / 'research.db'), today=date.today())
+    supplied = research_inputs or {}
+    report = audit(raw, review, ledger, supplied, ResearchCache(directory / 'research.db'),
+                   today=date.today(), online=online)
+    from p108_assessment import field_assessment, manufacturer, profit
+
+    evidence = (raw.get('review_card') or {}).get('evidence') or {}
+
     fields = {key: row['confirmed'] for key, row in report['attributes'].items()}
+    fields['manufacturer'] = manufacturer(evidence)
     for field in ('condition', 'defect', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'):
-        evidence = (raw.get('review_card') or {}).get('evidence') or {}
         statuses = {'SELLER_VERIFIED', 'PHOTO_MEASUREMENT'} if field.endswith(('_cm', '_kg')) else {
             'SELLER_VERIFIED', 'PHOTO_OBSERVATION'}
         fields[field] = evidence_value(evidence, field, statuses)
     commercial = {key: report[key] for key in
                   ('category', 'valuation', 'shipping', 'customs', 'compliance', 'market_comparison')}
+    commercial['profit'] = profit(supplied.get('profit_inputs', {}))
     if analysis_seal:
         category = review.get('category') or {}
         if review.get('checks', {}).get('category') is True and str(category.get('verified_id', '')).isdigit():
@@ -413,8 +432,12 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None):
     persist('commercial.json', {
         'status': ((report.get('compliance') or {}).get('status')
                    if (report.get('compliance') or {}).get('status') in {'BLOCK', 'CLEAR'} else 'REVIEW'),
-        'fields': fields, 'seo': report['seo'], 'commercial': commercial,
-        'leads': [url for url in report['archived_source_leads'] if urlsplit(url).scheme == 'https'
+        'fields': fields, 'field_assessment': field_assessment(fields, evidence),
+        'seo': report['seo'], 'commercial': commercial,
+        'research': {key: report[key] for key in ('source_plan', 'archive_search', 'catalogue_fallback')},
+        'independent_quality': report['quality'],
+        'leads': [url for url in dict.fromkeys(report['archived_source_leads'] + report['archive_search']['urls'] +
+                                        report['catalogue_fallback']['urls']) if urlsplit(url).scheme == 'https'
                   and urlsplit(url).hostname],
         'cost_usd': str(sum((Decimal(row['metered_usd']) for row in ledger['attempts']), Decimal(0))), 'manufacturer_reference': report['manufacturer_reference'],
         'analysis_archive_sha256': seal['archive_sha256'], 'hold_archive_sha256': case['archive_sha256'],
