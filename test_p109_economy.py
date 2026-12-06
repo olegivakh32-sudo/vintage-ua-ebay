@@ -1,0 +1,97 @@
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal
+from unittest import TestCase
+from unittest.mock import patch
+
+from p109_economy import (CAP, INPUT_LIMIT, MAXIMUM, OUTPUT_LIMIT, PRICING, TERRA,
+                          one_request, payload_for, require_rate_check)
+from s1_acceptance import StopRun
+
+
+class EconomyTests(TestCase):
+    def test_price_freshness_and_pin(self):
+        now = datetime.now(timezone.utc)
+        rates = {'checked_at': now.isoformat(), 'source': PRICING, 'model': TERRA, 'tier': 'default',
+                 'input_per_million_usd': '1.00', 'output_per_million_usd': '5.00'}
+        require_rate_check(rates, now)
+        for invalid in ({}, rates | {'output_per_million_usd': '5.10'},
+                        rates | {'checked_at': (now - timedelta(days=2)).isoformat()}):
+            with self.assertRaises(StopRun):
+                require_rate_check(invalid, now)
+
+    def test_count_first_reserve_once_and_no_tools(self):
+        events = []
+        def post(route, payload):
+            events.append(route)
+            self.assertFalse({'tools', 'tool_choice', 'include'} & payload.keys())
+            if route.endswith('input_tokens'):
+                return {'input_tokens': INPUT_LIMIT}
+            self.assertEqual(payload['max_output_tokens'], OUTPUT_LIMIT)
+            return {'model': TERRA, 'service_tier': 'default', 'output': [],
+                    'usage': {'input_tokens': 11000, 'output_tokens': 1500}}
+        with patch('p109_economy.response_issue', return_value=None):
+            _, receipt = one_request(payload_for([]), post, lambda cost: events.append(cost),
+                                     lambda row: events.append(row['status']), CAP, photo_count=0)
+        self.assertEqual(events, ['/responses/input_tokens', MAXIMUM, 'IN_FLIGHT', '/responses', 'COMPLETE'])
+        self.assertEqual(Decimal(receipt['metered_usd']), Decimal('.0185'))
+        self.assertEqual(receipt['web_calls'], 0)
+
+    def test_invalid_counts_and_budget_cannot_reserve(self):
+        for count, cap in ((INPUT_LIMIT + 1, CAP), (None, CAP), (1, CAP + Decimal('.01'))):
+            with self.assertRaises(StopRun):
+                one_request(payload_for([]), lambda path, _: {'input_tokens': count},
+                            lambda _: self.fail('unexpected reserve'), lambda _: None, cap, photo_count=0)
+
+    def test_ambiguous_response_does_not_retry(self):
+        events = []
+        def post(route, _payload):
+            events.append(route)
+            if route.endswith('input_tokens'):
+                return {'input_tokens': 100}
+            raise TimeoutError()
+        with self.assertRaises(TimeoutError):
+            one_request(payload_for([]), post, lambda _: events.append('reserved'),
+                        lambda row: events.append(row['status']), CAP, photo_count=0)
+        self.assertEqual(events, ['/responses/input_tokens', 'reserved', 'IN_FLIGHT', '/responses'])
+
+    def test_p108_import_maps_photo_evidence_back_to_hold(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import json
+
+        from lotnexo_p105 import ingest
+        from owner_photo_trial_live import APPROVAL, evidence_archive
+        from p109_economy import product_card
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            candidate = {'lot': 'LOT-004', 'archive_sha256': 'a' * 64, 'photo_sha256': ['b' * 64]}
+            source = {'lot': 'LOT-004', 'archive_sha256': 'c' * 64, 'photo_sha256': ['d' * 64, 'e' * 64]}
+            (root / 'case.json').write_text(json.dumps(source | {'photo_sha256': source['photo_sha256'][::-1]}))
+            vision = {'photos': [{'photo': 1, 'role': 'EBAY_PRODUCT', 'scene': 'FULL_SET', 'confidence': 95}],
+                      'facts': {}, 'scope': {}, 'physical': {}, 'summary': 'Visible brushed metal',
+                      'observations': [{'field': 'material', 'value': 'Metal', 'photos': [1],
+                                        'confidence': 99, 'basis': 'Exposed brushed metal body'}]}
+            ledger = {'blind_sha256': candidate['archive_sha256'], 'status': 'AWAIT_INDEPENDENT_REVIEW',
+                      'attempts': [{'metered_usd': '0.01'}], 'profile': 'P109_ECONOMY'}
+            card, review = product_card({'output_text': json.dumps(vision)}, candidate, ledger)
+            job = root / APPROVAL
+            evidence = job / 'evidence'
+            evidence.mkdir(parents=True)
+            entries = {job / 'reservation.json': candidate,
+                       job / 'lineage.json': {'candidate': candidate, 'source': source,
+                           'frames': [{'source_index': 1, 'analysis_index': 1,
+                                       'original_sha256': 'd' * 64, 'analysis_sha256': 'b' * 64}]},
+                       evidence / 'LOT-004-card.json': card,
+                       evidence / 'commercial-review.json': review, evidence / 'run.json': ledger}
+            for path, entry in entries.items():
+                path.write_text(json.dumps(entry))
+            bundle = root / 'analysis-evidence.zip'
+            bundle.write_bytes(evidence_archive(root))
+            ingest(root, bundle, economy=True)
+            output = json.loads((root / 'commercial.json').read_text())
+            self.assertEqual(output['hold_photo_mapping'], {'1': 2})
+            self.assertEqual(output['field_assessment']['material']['photos'], [2])
+            self.assertEqual(output['fields']['material'], 'Metal')
+            self.assertIsNone(output['fields']['model'])
+            self.assertFalse(output['publication_enabled'])

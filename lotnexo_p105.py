@@ -438,7 +438,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     return app
 
 
-def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False, research_inputs=None):
+def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False, research_inputs=None, economy=False):
     def persist(member, data):
         if storage:
             storage.put(directory.name, member, json.dumps(data, ensure_ascii=False).encode())
@@ -458,10 +458,32 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
                 raise ValueError('Завеликий запис результату.')
             return json.loads(package.read(name))
 
+        photo_map = {}
+        if economy:
+            lineage = read('lot-004-20261201/lineage.json')
+            seal, source = lineage['candidate'], lineage['source']
+            original_hashes = case['photo_sha256']
+            if (seal['lot'] != case['lot'] or source['lot'] != case['lot']
+                    or len(set(original_hashes)) != len(original_hashes)
+                    or sorted(source['photo_sha256']) != sorted(original_hashes)
+                    or len(lineage['frames']) != len(seal['photo_sha256'])):
+                raise ValueError('P109: джерело не відповідає HOLD.')
+            for index, frame in enumerate(lineage['frames'], 1):
+                source_index = frame['source_index']
+                if (type(source_index) is not int or not 1 <= source_index <= len(source['photo_sha256'])
+                        or frame['analysis_index'] != index
+                        or frame['original_sha256'] != source['photo_sha256'][source_index - 1]
+                        or frame['analysis_sha256'] != seal['photo_sha256'][index - 1]):
+                    raise ValueError('P109: зіставлення фото пошкоджено.')
+                photo_map[index] = original_hashes.index(frame['original_sha256']) + 1
+            if len(set(photo_map.values())) != len(photo_map):
+                raise ValueError('P109: повторене джерельне фото.')
         intake = read('intake.json') if 'intake.json' in names else None
         if intake is not None and intake.get('seal') != seal:
             raise ValueError('Квитанція належить іншому архіву.')
         if intake is not None and intake.get('status') == 'VALIDATED_WITHOUT_GENERATION':
+            if economy:
+                raise ValueError('P109: потрібен комерційний результат.')
             if intake.get('paid_requests') != 0 or intake.get('budget_reserved') is not False:
                 raise ValueError('Некоректний нульовий результат.')
             persist('validation.json', intake)
@@ -473,6 +495,8 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         raw = read(prefix + case['lot'] + '-card.json')
         ledger = read(prefix + 'run.json')
         review = read(prefix + 'commercial-review.json')
+        if economy != (ledger.get('profile') == 'P109_ECONOMY'):
+            raise ValueError('Невідповідний режим імпорту профілю аналізу.')
         if (raw.get('lot') != case['lot'] or review.get('lot') != case['lot']
                 or ledger.get('blind_sha256') != seal['archive_sha256']):
             raise ValueError('Поля результату не відповідають лоту.')
@@ -482,6 +506,11 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
     from p108_assessment import field_assessment, manufacturer, measurement_references, profit
 
     evidence = (raw.get('review_card') or {}).get('evidence') or {}
+
+    if photo_map:
+        for entries in evidence.values():
+            for entry in entries:
+                entry['photos'] = [photo_map[index] for index in entry.get('photos', []) if index in photo_map]
 
     fields = {key: row['confirmed'] for key, row in report['attributes'].items()}
     fields['manufacturer'] = manufacturer(evidence)
@@ -513,6 +542,7 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
                                         report['catalogue_fallback']['urls']) if urlsplit(url).scheme == 'https'
                   and urlsplit(url).hostname],
         'cost_usd': str(sum((Decimal(row['metered_usd']) for row in ledger['attempts']), Decimal(0))), 'manufacturer_reference': report['manufacturer_reference'],
+        **({'analysis_profile': 'P109_ECONOMY', 'hold_photo_mapping': photo_map} if economy else {}),
         'analysis_archive_sha256': seal['archive_sha256'], 'hold_archive_sha256': case['archive_sha256'],
         'unresolved': review.get('unresolved'), 'publication_enabled': False,
     })

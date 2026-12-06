@@ -20,6 +20,7 @@ from p108_analysis import INTAKE_LIMIT, PhotoAnalysis
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ingest', nargs=2, metavar=('CASE_ID', 'AUTHENTICATED_BUNDLE'))
+    parser.add_argument('--economy', action='store_true', help='Verify P109 lineage when importing its report')
     parser.add_argument('--collect', nargs=2, metavar=('CASE_ID', 'JOB_DIR'))
     parser.add_argument('--submit-zero', nargs=4, metavar=('CASE_ID', 'JOB_DIR', 'GRANT', 'SIGNATURE'))
     parser.add_argument('--free-research', action='store_true', help='Fetch bounded public catalogue leads')
@@ -27,6 +28,8 @@ def main():
     args = parser.parse_args()
     if (args.free_research or args.verified_inputs) and not (args.ingest or args.collect):
         parser.error('Research only applies when importing evidence.')
+    if args.economy and not args.ingest:
+        parser.error('--economy requires --ingest.')
     if sum(bool(action) for action in (args.ingest, args.collect, args.submit_zero)) > 1:
         parser.error('Use one operator action at a time.')
     storage = UploadStorage.from_env()
@@ -56,6 +59,11 @@ def main():
         if args.ingest:
             case, bundle = args.ingest
             directory = case_directory(root, case)
+            if args.economy:
+                if args.verified_inputs:
+                    parser.error('Use the P109 evidence bundle for this import.')
+                ingest(directory, Path(bundle), storage=storage, online=args.free_research, economy=True)
+                return
             with TemporaryFile() as package:
                 seal = analysis.export(directory, package)
             inputs = json.loads(args.verified_inputs.read_bytes()) if args.verified_inputs else {}
