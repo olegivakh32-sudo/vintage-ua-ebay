@@ -95,3 +95,14 @@ class EconomyTests(TestCase):
             self.assertEqual(output['fields']['material'], 'Metal')
             self.assertIsNone(output['fields']['model'])
             self.assertFalse(output['publication_enabled'])
+
+    def test_exact_official_model_url_and_kyiv_date(self):
+        from p109_economy import MODEL_PRICING
+        now = datetime(2026, 12, 6, 22, 45, tzinfo=timezone.utc)
+        rates = {'checked_on': '2026-12-07', 'source': MODEL_PRICING, 'model': TERRA, 'tier': 'default',
+                 'input_per_million_usd': '1.00', 'output_per_million_usd': '5.00'}
+        require_rate_check(rates, now)
+        for changed in (rates | {'checked_on': '2026-12-06'},
+                        rates | {'source': MODEL_PRICING + '?unchecked=1'}):
+            with self.assertRaises(StopRun):
+                require_rate_check(changed, now)

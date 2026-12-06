@@ -2,7 +2,7 @@
 
 import argparse
 from base64 import b64encode
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 from uuid import uuid4
-from zipfile import ZipFile
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -29,17 +29,21 @@ INPUT_LIMIT = 12000
 OUTPUT_LIMIT = 2400
 MAXIMUM = cost(TERRA, INPUT_LIMIT, OUTPUT_LIMIT, 0)
 PRICING = 'https://openai.com/api/pricing/'
+MODEL_PRICING = 'https://developers.openai.com/api/docs/models/gpt-6.1-terra'
 MIME = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}
 
 
 def require_rate_check(record, now):
     """Require today's reviewed standard rates, which the code also pins."""
     try:
-        reviewed = datetime.fromisoformat(record['checked_at'])
-        valid = (record['source'] == PRICING and record['model'] == TERRA
+        if 'checked_at' in record:
+            reviewed = datetime.fromisoformat(record['checked_at'])
+            fresh = reviewed.tzinfo is not None and timedelta(0) <= now - reviewed <= timedelta(hours=24)
+        else:
+            fresh = date.fromisoformat(record['checked_on']) == now.astimezone(ZoneInfo('Europe/Kyiv')).date()
+        valid = (fresh and record['source'] in {PRICING, MODEL_PRICING} and record['model'] == TERRA
                  and record['tier'] == 'default' and record['input_per_million_usd'] == '1.00'
-                 and record['output_per_million_usd'] == '5.00'
-                 and reviewed.tzinfo is not None and timedelta(0) <= now - reviewed <= timedelta(hours=24))
+                 and record['output_per_million_usd'] == '5.00')
     except (KeyError, TypeError, ValueError):
         valid = False
     if not valid or not 0 < MAXIMUM <= TARGET <= CAP:
