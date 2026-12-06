@@ -121,6 +121,16 @@ progress{width:100%;height:1.15rem}
 {% for source in proof.get('sources', []) %}<a href="{{ source }}">Джерело {{ loop.index }}</a> {% endfor %}
 {% endif %}</dd>{% endfor %}
 </dl><p>SEO: {{ (result.seo or {}).get('title') if result and result.seo else 'Потребує підтвердження' }}</p>
+{% if result and result.measurement_references is defined %}
+{% set references = result.measurement_references %}
+{% if references.catalogue or references.analogs %}
+<details><summary>Довідкові розміри та вага</summary>
+{% for field, row in references.catalogue.items() %}
+<p>{{ labels[field] }}: {{ row.value }} · <a href="{{ row.source }}">Каталог моделі</a></p>
+{% endfor %}
+{% for field, row in references.analogs.items() %}
+<p>{{ labels[field] }}: {{ row.low }}–{{ row.high }} · аналоги, потрібна перевірка</p>
+{% endfor %}</details>{% endif %}{% endif %}
 {% if result and result.seo and result.seo.get('item_specifics') %}
 <details><summary>Item Specifics eBay</summary><dl>{% for name, value in result.seo.item_specifics.items() %}
 <dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></details>{% endif %}
@@ -409,7 +419,7 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
     supplied = research_inputs or {}
     report = audit(raw, review, ledger, supplied, ResearchCache(directory / 'research.db'),
                    today=date.today(), online=online)
-    from p108_assessment import field_assessment, manufacturer, profit
+    from p108_assessment import field_assessment, manufacturer, measurement_references, profit
 
     evidence = (raw.get('review_card') or {}).get('evidence') or {}
 
@@ -434,6 +444,9 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
                    if (report.get('compliance') or {}).get('status') in {'BLOCK', 'CLEAR'} else 'REVIEW'),
         'fields': fields, 'field_assessment': field_assessment(fields, evidence),
         'seo': report['seo'], 'commercial': commercial,
+        'measurement_references': measurement_references(
+            report['manufacturer_reference'], fields, evidence, raw),
+
         'research': {key: report[key] for key in ('source_plan', 'archive_search', 'catalogue_fallback')},
         'independent_quality': report['quality'],
         'leads': [url for url in dict.fromkeys(report['archived_source_leads'] + report['archive_search']['urls'] +

@@ -23,3 +23,18 @@ class ProductAssessmentTests(TestCase):
     def test_profit_with_missing_cost_cannot_be_presented_as_estimate(self):
         with patch('p108_assessment.projection', return_value={'net': 10, 'margin': 5, 'missing': ['fees']}):
             self.assertEqual(profit({}), {'status': 'REVIEW', 'markets': {}})
+
+    def test_exact_catalogue_is_reference_and_photo_remains_a_separate_measurement(self):
+        from official_product_sources import manufacturer_reference
+        from p108_assessment import measurement_references
+
+        reference = manufacturer_reference('Casio', 'F-91W-1')
+        fields = {'weight_kg': .022}
+        evidence = {'weight_kg': [{'value': .022, 'status': 'PHOTO_MEASUREMENT', 'photos': [4]}]}
+        result = measurement_references(reference, fields, evidence, {})
+        self.assertEqual(result['catalogue']['weight_kg']['value'], '0.021')
+        self.assertEqual(result['catalogue']['weight_kg']['status'], 'REFERENCE_ONLY')
+        self.assertEqual(result['photo_evidence']['weight_kg'], [4])
+        self.assertEqual(fields['weight_kg'], .022)
+        self.assertFalse(measurement_references(manufacturer_reference('Casio', 'F-91W'), fields,
+                                                evidence, {})['catalogue'])

@@ -41,3 +41,51 @@ def profit(values):
             estimates[market] = {field: str(result[field]) for field in ('net', 'margin')
                                  if result[field] is not None}
     return {'status': 'ESTIMATE' if len(estimates) == 2 else 'REVIEW', 'markets': estimates}
+
+
+def measurement_references(reference, measured, evidence, card):
+    """Return documentary and analog values separately from measurements."""
+    import re
+    from decimal import Decimal
+
+    output = {'catalogue': {}, 'analogs': {}, 'photo_evidence': {}}
+    keys = ('length_cm', 'width_cm', 'height_cm', 'weight_kg')
+    if reference.get('status') == 'DOCUMENTED_MODEL_REFERENCE':
+        text = reference['catalogue_attributes']
+        # Only standalone measurements of a documented model; do not parse
+        # packaging dimensions, electrical ratings, or incidental numbers.
+        for segment in map(str.strip, text.split(';')):
+            axes = re.fullmatch(r'(\d+(?:\.\d+)?)\s*×\s*(\d+(?:\.\d+)?)(?:\s*×\s*(\d+(?:\.\d+)?))?\s*mm(?: board)?', segment)
+            mass = re.fullmatch(r'(\d+(?:\.\d+)?)\s*g', segment)
+            values = ({key: Decimal(value) / 10 for key, value in zip(keys, axes.groups()) if value}
+                      if axes else {'weight_kg': Decimal(mass[1]) / 1000} if mass else {})
+            for key, value in values.items():
+                if value > 0:
+                    # Catalogue axes may follow a different orientation convention.
+                    output['catalogue'][key] = {'value': str(value), 'source': reference['source'],
+                                                'status': 'REFERENCE_ONLY'}
+    # Independence, comparable size anchors and consensus are checked by
+    # the existing analog resolver upstream. These results remain estimates.
+    physical = card.get('measurement') or {}
+    analog = physical.get('shipping_analog_estimate') or {}
+    if not analog and (card.get('identification') or card.get('market')):
+        from app import _p069_shipping_analog_fill
+
+        analog = _p069_shipping_analog_fill(physical, card.get('identification', ''),
+                                           card.get('market', '')).get('shipping_analog_estimate') or {}
+    if analog.get('basis') == 'TWO_REPORTED_CLOSED_SIZE_MATCHING_ANALOGS':
+        sources = analog.get('sources') or []
+        if len({source.get('host') for source in sources if source.get('host')}) >= 2:
+            output['analogs'] = {key: value for key, value in analog.get('ranges', {}).items()
+                                 if key in keys and measured.get(key) is None}
+            if output['analogs']:
+                output['analog_sources'] = [row['url'] for row in sources if row.get('url', '').startswith('https://')]
+                output['analog_status'] = 'SHIPPING_REFERENCE_REVIEW'
+    for key in keys:
+        photos = sorted({slot for row in evidence.get(key, [])
+                         if row.get('status') == 'PHOTO_MEASUREMENT' and row.get('value') == measured.get(key)
+                         and measured.get(key) is not None for slot in row.get('photos', [])
+                         if type(slot) is int})
+        if photos:
+            output['photo_evidence'][key] = photos
+    return output
