@@ -1,7 +1,8 @@
 """Isolated mobile intake and private P095 result viewer."""
 
 import argparse
-from datetime import date
+from collections import Counter
+from datetime import date, datetime
 from decimal import Decimal
 from hashlib import sha256
 import hmac
@@ -13,13 +14,14 @@ import re
 import subprocess
 import sys
 import shutil
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 from uuid import uuid4
 from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
+from zoneinfo import ZoneInfo
 
-from flask import Flask, abort, redirect, render_template_string, request, send_file, url_for
+from flask import Flask, abort, jsonify, redirect, render_template_string, request, send_file, url_for
 from PIL import Image
 
 from commercial_evidence import ResearchCache, audit
@@ -50,6 +52,7 @@ button,input{min-height:48px}button{margin:.25rem 0}
 progress{width:100%;height:1.15rem}
 .photos button{display:grid;justify-items:center;gap:.25rem;padding:.35rem}
 .photos button[aria-pressed=true]{outline:3px solid #318658;outline-offset:2px}
+.backup-link{display:inline-block;padding:.7rem;background:#184533;color:white;border-radius:.35rem}
 .photos form.cover{padding:0;margin:0}.photos img{width:5.5rem;height:5.5rem}
 @media(max-width:420px){body{padding:.65rem}section,form{padding:.8rem}}
 </style>
@@ -72,6 +75,7 @@ progress{width:100%;height:1.15rem}
 <label>Номер головного фото <input type="number" name="main_photo" min="1" max="24" value="1" required></label>
 <button>Зберегти картку</button></form>{% endif %}
 <section><h2>Збережені картки</h2>
+{% if cases %}<a class="backup-link" href="{{ url_for('backup_all') }}">Резервна копія всіх лотів</a>{% endif %}
 {% for item in cases %}<p><a href="{{ url_for('display', case_id=item.id) }}">{{ item.lot }}</a></p>{% else %}<p>Карток ще немає.</p>{% endfor %}
 </section>{% else %}
 <p><a href="{{ url_for('home') }}">Приймання фото</a> · <a href="{{ url_for('download', case_id=case.id) }}">Фотоархів</a> ·
@@ -364,16 +368,72 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         from p108_analysis import register_analysis
         register_analysis(app, photo_analysis, get_case)
 
-    @app.get('/case/<case_id>/card.json')
-    def card_json(case_id):
-        directory = get_case(case_id)
+    def read_card(directory):
         card = directory / 'commercial.json'
         return {'case': read_case(directory), 'commercial': load(card) if card.is_file() else None}
+
+    def lot_name(case):
+        name = case['lot']
+        if not re.fullmatch(r'LOT-[0-9]{3,8}', name):
+            abort(409, 'Некоректний номер збереженого лота.')
+        return name
+
+    @app.get('/case/<case_id>/card.json')
+    def card_json(case_id):
+        card = read_card(get_case(case_id))
+        response = jsonify(card)
+        response.headers.set('Content-Disposition', 'attachment', filename=lot_name(card['case']) + '.json')
+        return response
 
     @app.get('/case/<case_id>/originals.zip')
     def download(case_id):
         directory = get_case(case_id)
-        return send_file(directory / 'originals.zip', as_attachment=True)
+        filename = lot_name(load(directory / 'case.json')) + '.zip'
+        return send_file(directory / 'originals.zip', as_attachment=True, download_name=filename)
+
+    @app.get('/backup.zip')
+    def backup_all():
+        directories = [path.parent for path in sorted(root.glob('*/case.json'))
+                       if re.fullmatch(r'[0-9a-f]{32}', path.parent.name)]
+        if not directories:
+            abort(404, 'Збережених лотів ще немає.')
+        cards = [(directory, read_card(directory)) for directory in directories]
+        counts = Counter(lot_name(card['case']) for _, card in cards)
+        created = datetime.now(ZoneInfo('Europe/Kyiv'))
+        manifest = {'version': 1, 'created_at': created.isoformat(), 'lots': []}
+        output = TemporaryFile()
+        try:
+            with ZipFile(output, 'w', compression=ZIP_STORED) as backup:
+                for directory, card in cards:
+                    case = card['case']
+                    lot = lot_name(case)
+                    prefix = f'{lot}-{directory.name}/' if counts[lot] > 1 else ''
+                    photo_path, card_path = f'{prefix}{lot}.zip', f'{prefix}{lot}.json'
+                    digest = sha256()
+                    with (directory / 'originals.zip').open('rb') as source, backup.open(photo_path, 'w') as target:
+                        for block in iter(lambda: source.read(1024 * 1024), b''):
+                            digest.update(block)
+                            target.write(block)
+                    if digest.hexdigest() != case['archive_sha256']:
+                        abort(409, 'Контрольна сума фотоархіву не збігається.')
+                    card_bytes = json.dumps(card, ensure_ascii=False, indent=2).encode('utf-8')
+                    backup.writestr(card_path, card_bytes)
+                    manifest['lots'].append({
+                        'lot': lot, 'case_id': directory.name, 'originals': photo_path, 'card': card_path,
+                        'archive_sha256': digest.hexdigest(), 'card_sha256': sha256(card_bytes).hexdigest(),
+                        'photo_sha256': case['photo_sha256'], 'photo_order': case['photo_order'],
+                        'main_photo': case['main_photo'],
+                    })
+                backup.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2))
+            size = output.tell()
+            output.seek(0)
+            response = send_file(output, mimetype='application/zip', as_attachment=True,
+                                 download_name=created.strftime('LOTNEXO-backup-%Y%m%d-%H%M%S-%f%z.zip'))
+            response.content_length = size
+            return response
+        except BaseException:
+            output.close()
+            raise
 
     return app
 
