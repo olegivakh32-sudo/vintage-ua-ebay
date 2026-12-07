@@ -229,41 +229,50 @@ def main():
     public = bytes.fromhex(os.environ['LOTNEXO_GRANT_PUBLIC_KEY'])
     secret = os.environ['P094_PILOT_OPENAI_API_KEY']
     grant, signature = args.grant.read_bytes(), args.signature.read_bytes()
+    args.job.mkdir(mode=0o700, exist_ok=False)
+    execute_private(args.job, args.archive, seal, lineage, revision, public, secret, grant, signature,
+                    json.loads(args.rate_check.read_bytes()), args.count_receipt.read_bytes())
+
+
+def execute_private(job, archive, seal, lineage, revision, public, secret, grant, signature, rates, receipt_bytes):
+    now = datetime.now(timezone.utc)
+    require_rate_check(rates, now)
+    if not secret:
+        raise StopRun('P109_PROVIDER_CREDENTIAL_UNAVAILABLE')
     scope = dict(lot=seal['lot'], archive_sha256=seal['archive_sha256'], revision=revision)
     grant_id, approved = verify_grant(grant, signature, public, **scope, now=now)
-    args.job.mkdir(mode=0o700, exist_ok=False)
-    private_directory(args.job)
-    durable_report(args.job / 'lineage.json', lineage)
+    private_directory(job)
+    durable_report(job / 'lineage.json', lineage)
 
     def reserve(maximum):
-        require_rate_check(json.loads(args.rate_check.read_bytes()), datetime.now(timezone.utc))
+        require_rate_check(rates, datetime.now(timezone.utc))
         reserve_grant(grant, signature, public, **scope, maximum_plan_usd=maximum)
-        durable_report(args.job / 'reservation.json', seal | {'revision': revision, 'grant_id': grant_id,
+        durable_report(job / 'reservation.json', seal | {'revision': revision, 'grant_id': grant_id,
                                                                'maximum_reserve_usd': str(maximum)})
 
-    with TemporaryDirectory(dir=args.job) as temporary:
-        check, photos = verified_inputs(args.archive, Path(temporary))
+    with TemporaryDirectory(dir=job) as temporary:
+        check, photos = verified_inputs(archive, Path(temporary))
         if check != seal:
             raise StopRun('P109_ARCHIVE_CHANGED')
         payload = payload_for(photos)
-        prior = verified_prior_count(payload, seal, args.count_receipt.read_bytes())
+        prior = verified_prior_count(payload, seal, receipt_bytes)
         result, row = one_request(payload, provider(secret), reserve,
-                                  lambda entry: durable_report(args.job / 'attempt.json', entry),
+                                  lambda entry: durable_report(job / 'attempt.json', entry),
                                   approved, photo_count=len(photos), prior_count=prior)
     # Use the existing P108 evidence format for import. Keep the P109 original
     # journal and provenance as well as the interoperable bundle.
-    work = args.job / APPROVAL
+    work = job / APPROVAL
     evidence = work / 'evidence'
     evidence.mkdir(parents=True)
     ledger = {'blind_sha256': seal['archive_sha256'], 'status': 'AWAIT_INDEPENDENT_REVIEW',
               'attempts': [row], 'metered_usd': row['metered_usd'], 'profile': 'P109_ECONOMY'}
     card, checks = product_card(result, seal, ledger)
-    durable_report(work / 'reservation.json', json.loads((args.job / 'reservation.json').read_bytes()))
+    durable_report(work / 'reservation.json', json.loads((job / 'reservation.json').read_bytes()))
     durable_report(work / 'lineage.json', lineage)
     durable_report(evidence / 'run.json', ledger)
     durable_report(evidence / f"{seal['lot']}-card.json", card)
     durable_report(evidence / 'commercial-review.json', checks)
-    (args.job / 'analysis-evidence.zip').write_bytes(evidence_archive(args.job))
+    (job / 'analysis-evidence.zip').write_bytes(evidence_archive(job))
 
 
 if __name__ == '__main__':

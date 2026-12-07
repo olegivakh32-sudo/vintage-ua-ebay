@@ -1,0 +1,34 @@
+name: LOTNEXO P109 real single approved analysis
+on:
+  push:
+    tags: [lotnexo-p109-real-v1]
+permissions: {}
+concurrency:
+  group: lotnexo-p109-lot004-real
+  cancel-in-progress: false
+jobs:
+  analyze:
+    if: github.repository_id == '1360288723' && github.ref == 'refs/tags/lotnexo-p109-real-v1' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: p094-vision-pilot
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lotnexo-count-venv"
+          "$RUNNER_TEMP/lotnexo-count-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt
+      - name: Analyze the exact owner-approved private package
+        env:
+          LOTNEXO_PROJECT: ckkhsyljhwxodpucbomn
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+          LOTNEXO_GRANT_PUBLIC_KEY: ${{ vars.LOTNEXO_GRANT_PUBLIC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/lotnexo-count-venv/bin/python" -B p109_real_worker.py worker "$RUNNER_TEMP/lotnexo-count"
