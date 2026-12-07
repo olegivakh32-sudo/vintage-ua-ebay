@@ -23,9 +23,12 @@ from s1_acceptance import COUNT_FIELDS, StopRun, durable_report, response_issue
 from terra_live_plan import API, TERRA, cost
 from visual_protocol import VISUAL_PROMPT, VISUAL_TEXT, machine_object, normalize_visual_analysis
 
-CAP = Decimal('0.10')
-TARGET = Decimal('0.04')
-INPUT_LIMIT = 12000
+CAP = TARGET = Decimal('0.05')
+INPUT_LIMIT = 36000
+COUNT_RUN = '47912802621'
+COUNT_REVISION = '548a00f987b94c997b8812f2e0199a0f9848a43e'
+COUNT_RECEIPT_SHA256 = 'bdffd2ce77c2c1ca7732a65f75d4d7c39993a5caebd23bad16aa9729a10a98ff'
+COUNT_PAYLOAD_SHA256 = '9d83659b025c62789fca2be9147fb1eb89009c7c9c7f1ce0d34a58e894bc61a4'
 OUTPUT_LIMIT = 2400
 MAXIMUM = cost(TERRA, INPUT_LIMIT, OUTPUT_LIMIT, 0)
 PRICING = 'https://openai.com/api/pricing/'
@@ -98,19 +101,40 @@ def provider(secret):
     return post
 
 
-def one_request(payload, post, reserve, record, approved, *, photo_count):
+def verified_prior_count(payload, seal, receipt_bytes):
+    if sha256(receipt_bytes).hexdigest() != COUNT_RECEIPT_SHA256:
+        raise StopRun('P109_COUNT_RECEIPT_DIGEST_MISMATCH')
+    receipt = json.loads(receipt_bytes)
+    wire = {key: payload[key] for key in COUNT_FIELDS if key in payload}
+    digest = sha256(json.dumps(wire, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    if (digest != COUNT_PAYLOAD_SHA256 or receipt['seal'] != seal
+            or receipt['status'] != 'COUNTED_WITHOUT_GENERATION'
+            or receipt['run_id'] != COUNT_RUN or receipt['revision'] != COUNT_REVISION
+            or receipt['model'] != TERRA or receipt['paid_requests'] != 0
+            or receipt['budget_reserved'] is not False
+            or type(receipt['input_tokens']) is not int or not 1 <= receipt['input_tokens'] <= INPUT_LIMIT):
+        raise StopRun('P109_PRIOR_COUNT_MISMATCH')
+    return receipt['input_tokens']
+
+
+def one_request(payload, post, reserve, record, approved, *, photo_count, prior_count=None):
     if (set(payload) != {'model', 'input', 'text', 'max_output_tokens', 'reasoning', 'store',
                          'truncation', 'service_tier'} or payload['model'] != TERRA
             or payload['max_output_tokens'] != OUTPUT_LIMIT or payload['service_tier'] != 'default'
             or not MAXIMUM <= approved <= CAP):
         raise StopRun('P109_PROFILE_OR_CAP_INVALID')
-    tokens = token_count(payload, post)
+    tokens = token_count(payload, post) if prior_count is None else prior_count
+    if type(tokens) is not int or not 1 <= tokens <= INPUT_LIMIT:
+        raise StopRun('P109_INPUT_LIMIT')
     amount = cost(TERRA, tokens, OUTPUT_LIMIT, 0)
     if amount > approved:
         raise StopRun('P109_PRICE_CAP')
     reserve(amount)
     row = {'step': 'photos', 'status': 'IN_FLIGHT', 'reserved_usd': str(amount), 'input_tokens_counted': tokens,
            'request_sha256': sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()}
+    if prior_count is not None:
+        row['count_run_id'] = COUNT_RUN
+        row['count_receipt_sha256'] = COUNT_RECEIPT_SHA256
     record(row)
     result = post('/responses', payload)
     usage = result.get('usage') or {}
@@ -161,6 +185,7 @@ def main():
     parser.add_argument('--job', type=Path)
     parser.add_argument('--grant', type=Path)
     parser.add_argument('--signature', type=Path)
+    parser.add_argument('--count-receipt', type=Path)
     parser.add_argument('--rate-check', type=Path)
     parser.add_argument('--count-only', action='store_true')
     parser.add_argument('--execute-approved', action='store_true')
@@ -186,7 +211,7 @@ def main():
         return
     if args.prepare_grant:
         grant = {'audience': AUDIENCE, 'id': str(uuid4()), 'lot': seal['lot'],
-                 'archive_sha256': seal['archive_sha256'], 'revision': revision, 'maximum_usd': str(MAXIMUM),
+                 'archive_sha256': seal['archive_sha256'], 'revision': revision, 'maximum_usd': str(CAP),
                  'expires_at': (now + timedelta(days=2)).isoformat(timespec='seconds')}
         with args.prepare_grant.open('x') as output:
             json.dump(grant, output, separators=(',', ':'))
@@ -196,8 +221,8 @@ def main():
         print(json.dumps({'seal': seal, 'revision': revision, 'profile_ceiling_usd': str(MAXIMUM),
                           'hard_cap_usd': str(CAP), 'paid_requests': 0}, indent=2))
         return
-    if not all((args.job, args.grant, args.signature, args.rate_check)):
-        parser.error('Execution requires a private job, signed grant, and fresh rate check.')
+    if not all((args.job, args.grant, args.signature, args.rate_check, args.count_receipt)):
+        parser.error('Execution requires a private job, signed grant, pinned count receipt, and fresh rate check.')
     require_rate_check(json.loads(args.rate_check.read_bytes()), now)
     if os.environ.get('RENDER'):
         raise StopRun('P109_PRIVATE_OPERATOR_REQUIRED')
@@ -220,9 +245,11 @@ def main():
         check, photos = verified_inputs(args.archive, Path(temporary))
         if check != seal:
             raise StopRun('P109_ARCHIVE_CHANGED')
-        result, row = one_request(payload_for(photos), provider(secret), reserve,
+        payload = payload_for(photos)
+        prior = verified_prior_count(payload, seal, args.count_receipt.read_bytes())
+        result, row = one_request(payload, provider(secret), reserve,
                                   lambda entry: durable_report(args.job / 'attempt.json', entry),
-                                  approved, photo_count=len(photos))
+                                  approved, photo_count=len(photos), prior_count=prior)
     # Use the existing P108 evidence format for import. Keep the P109 original
     # journal and provenance as well as the interoperable bundle.
     work = args.job / APPROVAL

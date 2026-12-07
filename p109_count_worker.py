@@ -14,7 +14,8 @@ import requests
 
 import lotnexo_managed_transport as transport
 from owner_photo_trial import verified_inputs
-from p109_economy import CAP, INPUT_LIMIT, MAXIMUM, OUTPUT_LIMIT, TERRA, cost, payload_for
+from p109_economy import OUTPUT_LIMIT, TERRA, cost, payload_for
+from decimal import Decimal
 from s1_acceptance import COUNT_FIELDS, StopRun
 
 TAG = 'lotnexo-p109-count-v1'
@@ -24,6 +25,9 @@ JOB = '303e5ea6-865d-40d6-bb8a-c8806a329ceb'
 ARCHIVE_HASH = 'd4f3a4fb7e88b77845ea0b943e2f016f1494db420e13fccffd6adb1e886007b7'
 BYTES = 24259733
 COUNT_URL = 'https://api.openai.com/v1/responses/input_tokens'
+INPUT_LIMIT = 12000
+CAP = Decimal('0.10')
+MAXIMUM = cost(TERRA, INPUT_LIMIT, OUTPUT_LIMIT, 0)
 
 
 def check_input(seal):

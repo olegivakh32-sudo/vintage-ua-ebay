@@ -106,3 +106,21 @@ class EconomyTests(TestCase):
                         rates | {'source': MODEL_PRICING + '?unchecked=1'}):
             with self.assertRaises(StopRun):
                 require_rate_check(changed, now)
+
+    def test_prior_count_uses_one_generation_and_does_not_repeat_the_count(self):
+        events = []
+        def post(route, _payload):
+            events.append(route)
+            return {'model': TERRA, 'service_tier': 'default', 'output': [],
+                    'usage': {'input_tokens': 33551, 'output_tokens': 2400}}
+        with patch('p109_economy.response_issue', return_value=None):
+            _, report = one_request(payload_for([]), post, lambda cost: events.append(cost),
+                                    lambda _: None, CAP, photo_count=0, prior_count=33551)
+        self.assertEqual(events, [Decimal('.045551'), '/responses'])
+        self.assertEqual(report['count_run_id'], '47912802621')
+        self.assertEqual(Decimal(report['metered_usd']), Decimal('.045551'))
+
+    def test_pinned_count_receipt_rejects_replacement(self):
+        from p109_economy import verified_prior_count
+        with self.assertRaisesRegex(StopRun, 'P109_COUNT_RECEIPT_DIGEST_MISMATCH'):
+            verified_prior_count({}, {}, b'{}')
