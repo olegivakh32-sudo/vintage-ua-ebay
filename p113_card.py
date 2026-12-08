@@ -93,6 +93,10 @@ def taxonomy(identity):
 
 
 def verify_prime_table():
+    return prime_diagnostics()['status']
+
+
+def prime_diagnostics():
     return _verify_prime_table(int(monotonic() // 3600))
 
 
@@ -104,14 +108,14 @@ def _verify_prime_table(_hour):
     try:
         with requests.get(PRIME_US_SOURCE, stream=True, timeout=(4, 6), allow_redirects=False) as response:
             if response.status_code != 200:
-                return 'SOURCE_UNAVAILABLE'
+                return {'status': 'SOURCE_UNAVAILABLE', 'reason': 'HTTP_STATUS', 'http': response.status_code}
             body = bytearray()
             for chunk in response.iter_content(32 * 1024):
                 body.extend(chunk)
                 if len(body) > 768 * 1024:
-                    return 'SOURCE_UNAVAILABLE'
-    except requests.RequestException:
-        return 'SOURCE_UNAVAILABLE'
+                    return {'status': 'SOURCE_UNAVAILABLE', 'reason': 'RESPONSE_LIMIT'}
+    except requests.RequestException as exc:
+        return {'status': 'SOURCE_UNAVAILABLE', 'reason': type(exc).__name__}
 
     matches = re.findall(rb'<table\b[^>]*>(.*?)</table>', body, re.I | re.S)
     bands = (b'100 g', b'250 g', b'500 g', b'750 g', b'1 kg', b'2 kg')
@@ -122,8 +126,10 @@ def _verify_prime_table(_hour):
         us = re.search(rb'<tr\b[^>]*>\s*<td[^>]*>US</td>(.*?)</tr>', table, re.I | re.S)
         if us:
             prices = tuple(int(value) for value in re.findall(rb'<td[^>]*>\s*(\d+)\s*</td>', us[1]))
-            return 'LIVE_TABLE_MATCH' if prices == tuple(value for _, value in PRIME_US_RATES) else 'RATE_REVIEW'
-    return 'RATE_REVIEW'
+            matched = prices == tuple(value for _, value in PRIME_US_RATES)
+            return {'status': 'LIVE_TABLE_MATCH' if matched else 'RATE_REVIEW',
+                    'reason': 'USA_RATE_ROW_MATCH' if matched else 'USA_RATE_ROW_CHANGED', 'http': 200}
+    return {'status': 'RATE_REVIEW', 'reason': 'USA_RATE_ROW_NOT_FOUND', 'http': 200}
 
 def estimate_commercial(card):
     commercial = card.setdefault('commercial', {})

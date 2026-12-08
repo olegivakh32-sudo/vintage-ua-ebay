@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 from shutil import which
+from time import monotonic
 import subprocess
 from zipfile import ZipFile
 
@@ -29,14 +30,14 @@ def image_signature(image):
     return result
 
 
-def ocr_candidates(image, executable):
+def ocr_candidates(image, executable, timeout=8):
     if not executable:
         return []
     with BytesIO() as data:
         image.save(data, 'PNG')
         try:
             output = subprocess.run([executable, 'stdin', 'stdout', '--psm', '11', 'tsv'],
-                                    input=data.getvalue(), capture_output=True, timeout=8, check=True).stdout
+                                    input=data.getvalue(), capture_output=True, timeout=timeout, check=True).stdout
         except (OSError, subprocess.SubprocessError):
             return []
     candidates = []
@@ -45,17 +46,22 @@ def ocr_candidates(image, executable):
         if len(parts) != 12 or parts[0] != '5':
             continue
         value = parts[11].strip()
+        try:
+            confidence = float(parts[10])
+        except ValueError:
+            continue
         if (re.fullmatch(r'[\w.-]{2,30}', value)
-                and float(parts[10]) >= 80
+                and confidence >= 80
                 and value.casefold() not in {text.casefold() for text in candidates}):
             candidates.append(value)
     return candidates[:20]
 
 
-def scan(archive, *, ocr=True):
+def scan(archive, *, ocr=True, ocr_budget=18):
     seal, _ = verified_inputs(archive, max_frames=INTAKE_LIMIT)
     executable = which('tesseract') if ocr else None
     frames, signatures = [], []
+    ocr_remaining = ocr_budget
     readings = defaultdict(list)
     with ZipFile(archive) as package:
         for index, name in enumerate(json.loads(package.read('lot.json'))['photos'], 1):
@@ -66,7 +72,11 @@ def scan(archive, *, ocr=True):
                     signature = image_signature(image)
                     codes = read_retail_codes(image)
                     instrument = measurement_hint(image, '')
-                    words = ocr_candidates(image, executable)
+                    words = []
+                    if executable and ocr_remaining > 0:
+                        started = monotonic()
+                        words = ocr_candidates(image, executable, min(8, ocr_remaining))
+                        ocr_remaining -= monotonic() - started
             prior = [slot for slot, previous in signatures if (signature ^ previous).bit_count() <= 5]
             signatures.append((index, signature))
             frames.append({'photo': index, 'visual_signature': f'{signature:016x}', 'instrument_hint': instrument, 'ocr_candidates': words,

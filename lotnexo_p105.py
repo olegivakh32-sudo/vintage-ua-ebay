@@ -121,11 +121,17 @@ progress{width:100%;height:1.15rem}
 </section><section><h2>Картка товару</h2>
 <form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">
 <button>Аналіз товару</button><small>Безкоштовний режим · ліміт $0</small></form>
+{% if result and (result.get('research') or {}).get('catalogue_photo_leads') %}
+<details><summary>Збіги маркувань у каталогах</summary>
+{% for lead in result.research.catalogue_photo_leads %}<p>{{ lead.reference.brand }} {{ lead.reference.model }} · потрібна перевірка · <a href="{{ lead.reference.source }}">Каталог виробника</a></p>{% endfor %}</details>
+{% endif %}
+{% if result and (result.get('research') or {}).get('marking_review') %}
+<details><summary>Маркування для перевірки</summary>
+{% for lead in result.research.marking_review %}<p>{{ lead.text }} · фото №{{ lead.photos|join(', ') }} · результат OCR</p>{% endfor %}
+</details>{% endif %}
 {% if result and result.get('p113_status') %}<p>{{ result.p113_status }}</p>{% endif %}
 {% if result and result.fields.get('item_count') %}<p>Предметів у комплекті: {{ result.fields.item_count }}{% if result.fields.get('item_numbers') %} · №{{ result.fields.item_numbers|join(', ') }}{% endif %}</p>{% endif %}
 {% if result and result.fields.get('inventory') %}<ul>{% for part in result.fields.inventory %}<li>{{ part.label }} × {{ part.quantity }}</li>{% endfor %}</ul>{% endif %}
-{% if result and result.get('estimates') %}<ul>{% for key, estimate in result.estimates.items() %}
-<li>{{ labels.get(key, key) }} · приблизно {{ estimate.value }} (оцінка){% if estimate.photos %} · фото №{{ estimate.photos|join(', ') }}{% endif %}</li>{% endfor %}</ul>{% endif %}
 <details><summary>Редагування та розрахунок</summary>
 <form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">
 <input type="hidden" name="manual" value="1">
@@ -136,7 +142,8 @@ progress{width:100%;height:1.15rem}
 {% for field, label in labels.items() %}<dt>{{ label }}</dt>
 {% set manual_value = result.get('owner_fields', {}).get(field) if result else none %}
 {% set value = (manual_value or result.fields.get(field)) if result else none %}
-<dd>{% if value is iterable and value is not string %}{{ value | join(' · ') }}{% else %}{{ value or 'Потребує підтвердження' }}{% endif %}
+{% set estimate = (result.get('estimates') or {}).get(field) if result else none %}
+<dd>{% if value is iterable and value is not string %}{{ value | join(' · ') }}{% else %}{% if value is not none %}{{ value }}{% elif estimate %}{{ estimate.value }} · {{ {'PHOTO_ESTIMATE': 'оцінка за фото', 'CATALOGUE_ESTIMATE': 'оцінка за каталогом', 'ANALOGUE_ESTIMATE': 'оцінка за аналогами'}.get(estimate.status,'оцінка') }}{% if estimate.photos %} · фото №{{ estimate.photos|join(', ') }}{% endif %}{% if estimate.source %} <a href="{{ estimate.source }}">Джерело</a>{% endif %}{% else %}Потребує підтвердження{% endif %}{% endif %}
 {% if result and result.field_assessment is defined %}
 {% set proof = result.field_assessment.get(field, {}) %}
 <small>{{ 'Внесено власником' if manual_value else {'DIRECT_EVIDENCE': 'Прямий доказ', 'DOCUMENTED_REFERENCE': 'Документальне джерело'}.get(proof.get('status'), 'Потрібна перевірка') }}</small>
@@ -409,12 +416,23 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         'conversion_uah': 'Конвертація, грн', 'returns_uah': 'Повернення, грн', 'other_uah': 'Інше, грн',
     }
 
+    @app.get('/diagnostics/prime-tariff')
+    def prime_tariff():
+        from p113_card import prime_diagnostics
+
+        if os.environ.get('LOTNEXO_FREE_RESEARCH') != '1':
+            return jsonify({'status': 'SOURCE_UNAVAILABLE', 'reason': 'FREE_RESEARCH_DISABLED'})
+        response = jsonify(prime_diagnostics())
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
     @app.post('/case/<case_id>/analyse-card')
     def analyse_card(case_id):
         from market_profit import amount
         from p110_photo_evidence import scan
         from p111_research import photo_audit_leads, regional_queries
-        from p113_card import estimate_commercial, structure, taxonomy, verify_prime_table
+        from p113_card import estimate_commercial, structure, taxonomy
+        from p114_recognition import catalogue_photo_leads, field_estimates, repeated_markings
 
         directory = get_case(case_id)
         case = read_case(directory)
@@ -441,7 +459,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             card['owner_inputs'] = values
         else:
             try:
-                photos = scan(directory / 'originals.zip', ocr=False)
+                photos = scan(directory / 'originals.zip')
                 if photos['seal']['archive_sha256'] != case['archive_sha256']:
                     raise ValueError
                 summary = photo_audit_leads(photos, case['photo_sha256'])
@@ -449,12 +467,19 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 return 'Цілісність фото не підтверджено.', 409
             research = card.setdefault('research', {})
             research['photo_audit'] = summary
+            research['catalogue_photo_leads'] = catalogue_photo_leads(photos)
+            research['marking_review'] = repeated_markings(photos)
             identity = (card.get('fields') or {}).get('type') or (card.get('owner_fields') or {}).get('type')
             research['regional_queries'] = regional_queries(identity)
-            if identity and os.environ.get('LOTNEXO_FREE_RESEARCH') == '1':
+            if (identity or summary['queries'] or research['catalogue_photo_leads']) and os.environ.get('LOTNEXO_FREE_RESEARCH') == '1':
                 from p112_visual_search import discover_olx_listings, listing_thumbnails, visual_candidates
 
-                leads = discover_olx_listings(identity)
+                queries = [*summary['queries'], *research['catalogue_photo_leads']]
+                phrase = queries[0].get('value') if queries else None
+                if not phrase and queries:
+                    ref = queries[0]['reference']
+                    phrase = f"{ref['brand']} {ref['model']}"
+                leads = discover_olx_listings(phrase or identity)
                 research['visual_listing_leads'] = leads
                 research['visual_candidates'] = visual_candidates(photos, listing_thumbnails(leads))
             category = (card.get('commercial') or {}).get('category') or {}
@@ -464,11 +489,15 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                     card.setdefault('commercial', {})['category'] = suggestion
             card['p113_status'] = ('Безкоштовну перевірку завершено.' if identity else
                                    'Фото перевірено. Для ідентифікації потрібні підтверджені дані.')
-        estimate_commercial(structure(card))
+        estimate_commercial(field_estimates(structure(card)))
         if request.form.get('manual') != '1' and os.environ.get('LOTNEXO_FREE_RESEARCH') == '1':
             shipping = card['commercial'].get('shipping') or {}
             if shipping.get('tariff_source'):
-                shipping['source_verification'] = verify_prime_table()
+                from p113_card import prime_diagnostics
+
+                check = prime_diagnostics()
+                shipping['source_verification'] = check['status']
+                shipping['source_diagnostics'] = check
                 if shipping['source_verification'] == 'RATE_REVIEW':
                     estimate_commercial(card)
         save_state(directory, 'commercial.json', card)
@@ -491,7 +520,9 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if result:
             from p113_card import estimate_commercial, structure
 
-            estimate_commercial(structure(result))
+            from p114_recognition import field_estimates
+
+            estimate_commercial(field_estimates(structure(result)))
         return render_template_string(PAGE, case=case, status_label=status_label, ebay_order=ebay_order,
                                       result=result, manual_labels=manual_labels,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
