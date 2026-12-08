@@ -51,6 +51,28 @@ def query_plan(identity, markings=(), brand='', model=''):
     return [{'kind': kind, 'url': endpoints[kind] + ('?' + urlencode(query) if query else ''), 'status': 'DISCOVERY_ONLY'} for kind, query in params.items()]
 
 
+def photo_search_leads(evidence):
+    """Use literal card numbers and visible descriptors only as search leads."""
+    numbers = []
+    descriptors = []
+    for row in evidence.get('feature', []):
+        if row.get('status') != 'PHOTO_OBSERVATION' or not row.get('photos'):
+            continue
+        value = str(row.get('value', '')).strip()
+        if re.fullmatch(r'(?:Numbered faces|Card numbers): [0-9 ,and]+', value, re.I):
+            numbers.extend(re.findall(r'\b[0-9]{1,4}\b', value))
+        elif re.fullmatch(r"[A-Za-z][A-Za-z0-9 ,'-]{5,90}", value):
+            descriptors.append(value)
+    codes = list(dict.fromkeys(numbers))[:8]
+    if len(codes) < 2:
+        return []
+    # Search terms remain hypotheses until an exact independent comparison.
+    phrase = ' '.join([*descriptors[:1], *codes])[:160]
+    return [{'kind': 'photo_marks', 'status': 'DISCOVERY_ONLY',
+             'frame_numbers': codes, 'url': 'https://www.ebay.com/sch/i.html?' +
+             urlencode({'_nkw': phrase, 'LH_Sold': 1, 'LH_Complete': 1})}]
+
+
 def urls_from_card(card):
     marker = 'WEB_TOOL_SOURCES_JSON '
     for line in str(card.get('market') or '').splitlines():
@@ -246,7 +268,7 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
                if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
     sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
     return {
-        'lot': card['lot'], 'source_plan': plan, 'archived_source_leads': sources,
+        'lot': card['lot'], 'source_plan': plan + photo_search_leads(evidence), 'archived_source_leads': sources,
         'manufacturer_reference': manufacturer_reference(confirmed.get('brand'), confirmed.get('model')),
         'cached_source_leads': cached, 'archive_search': archive, 'catalogue_fallback': fallback, 'source_decisions': review.get('sources', []),
         'attributes': {key: {'confirmed': confirmed.get(key), 'evidence': evidence.get(key, [])} for key in fields},

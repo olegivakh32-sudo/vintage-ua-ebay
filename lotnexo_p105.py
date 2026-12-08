@@ -118,7 +118,8 @@ progress{width:100%;height:1.15rem}
 {% endif %}
 </section><section><h2>Картка товару</h2><dl>
 {% for field, label in labels.items() %}<dt>{{ label }}</dt>
-<dd>{{ (result.fields.get(field) if result else none) or 'Потребує підтвердження' }}
+{% set value = result.fields.get(field) if result else none %}
+<dd>{% if value is iterable and value is not string %}{{ value | join(' · ') }}{% else %}{{ value or 'Потребує підтвердження' }}{% endif %}
 {% if result and result.field_assessment is defined %}
 {% set proof = result.field_assessment.get(field, {}) %}
 <small>{{ {'DIRECT_EVIDENCE': 'Прямий доказ', 'DOCUMENTED_REFERENCE': 'Документальне джерело'}.get(proof.get('status'), 'Потрібна перевірка') }}</small>
@@ -503,7 +504,7 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
     supplied = research_inputs or {}
     report = audit(raw, review, ledger, supplied, ResearchCache(directory / 'research.db'),
                    today=date.today(), online=online)
-    from p108_assessment import field_assessment, manufacturer, measurement_references, profit
+    from p108_assessment import field_assessment, manufacturer, measurement_references, profit, visible_defects
 
     evidence = (raw.get('review_card') or {}).get('evidence') or {}
 
@@ -514,7 +515,8 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
 
     fields = {key: row['confirmed'] for key, row in report['attributes'].items()}
     fields['manufacturer'] = manufacturer(evidence)
-    for field in ('condition', 'defect', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'):
+    fields['defect'] = visible_defects(evidence)
+    for field in ('condition', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'):
         statuses = {'SELLER_VERIFIED', 'PHOTO_MEASUREMENT'} if field.endswith(('_cm', '_kg')) else {
             'SELLER_VERIFIED', 'PHOTO_OBSERVATION'}
         fields[field] = evidence_value(evidence, field, statuses)

@@ -12,8 +12,9 @@ def field_assessment(values, evidence):
     assessment = {}
     for field, value in values.items():
         rows = evidence.get(field, [])
-        supporting = [row for row in rows if value is not None
-                      and normalized_claim(str(row.get('value'))) == normalized_claim(str(value))
+        values = value if isinstance(value, list) else [value]
+        normalized_values = {normalized_claim(str(candidate)) for candidate in values if candidate is not None}
+        supporting = [row for row in rows if normalized_claim(str(row.get('value'))) in normalized_values
                       and row.get('status') in DIRECT | DOCUMENTED]
         kinds = {row['status'] for row in supporting}
         sources = sorted({source['url'] for row in supporting for source in row.get('references', [])
@@ -89,3 +90,15 @@ def measurement_references(reference, measured, evidence, card):
         if photos:
             output['photo_evidence'][key] = photos
     return output
+
+
+def visible_defects(evidence):
+    """Distinct visible defects can coexist. Disputed observations need review."""
+    rows = evidence.get('defect', [])
+    disputed = {normalized_claim(str(row['value'])) for row in rows if row['status'] == 'CONTESTED'}
+    confirmed = {}
+    for row in rows:
+        key = normalized_claim(str(row['value']))
+        if key and key not in disputed and row['status'] in {'PHOTO_OBSERVATION', 'SELLER_VERIFIED'}:
+            confirmed.setdefault(key, row['value'])
+    return list(confirmed.values()) or None
