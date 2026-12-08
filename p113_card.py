@@ -1,5 +1,7 @@
 """Owner-reviewed inputs and zero-cost card enrichment."""
 
+from functools import lru_cache
+from time import monotonic
 import os
 import re
 
@@ -89,12 +91,50 @@ def taxonomy(identity):
         return {'status': 'REVIEW'}
 
 
+
+def verify_prime_table():
+    return _verify_prime_table(int(monotonic() // 3600))
+
+
+@lru_cache(maxsize=1)
+def _verify_prime_table(_hour):
+    """Check the live USA row against the packaged tariff before labelling it current."""
+    from app import PRIME_US_RATES, PRIME_US_SOURCE
+
+    try:
+        with requests.get(PRIME_US_SOURCE, stream=True, timeout=(4, 6), allow_redirects=False) as response:
+            if response.status_code != 200:
+                return 'SOURCE_UNAVAILABLE'
+            body = bytearray()
+            for chunk in response.iter_content(32 * 1024):
+                body.extend(chunk)
+                if len(body) > 768 * 1024:
+                    return 'SOURCE_UNAVAILABLE'
+    except requests.RequestException:
+        return 'SOURCE_UNAVAILABLE'
+
+    matches = re.findall(rb'<table\b[^>]*>(.*?)</table>', body, re.I | re.S)
+    bands = (b'100 g', b'250 g', b'500 g', b'750 g', b'1 kg', b'2 kg')
+    for table in matches:
+        headers = re.findall(rb'<th\b[^>]*>\s*up to ([^<]+)<', table, re.I)
+        if tuple(headers[:6]) != bands:
+            continue
+        us = re.search(rb'<tr\b[^>]*>\s*<td[^>]*>US</td>(.*?)</tr>', table, re.I | re.S)
+        if us:
+            prices = tuple(int(value) for value in re.findall(rb'<td[^>]*>\s*(\d+)\s*</td>', us[1]))
+            return 'LIVE_TABLE_MATCH' if prices == tuple(value for _, value in PRIME_US_RATES) else 'RATE_REVIEW'
+    return 'RATE_REVIEW'
+
 def estimate_commercial(card):
     commercial = card.setdefault('commercial', {})
     items = card.get('owner_inputs') or {}
     package = {name: {'value': items[name], 'status': 'SELLER_VERIFIED'} for name in MEASURES if name in items}
     if (package or not commercial.get('shipping')) and card.get('status') != 'BLOCK' and (commercial.get('shipping') or {}).get('status') not in {'BLOCK', 'CARRIER_REVIEW'} and not (commercial.get('shipping') or {}).get('trigger'):
-        commercial['shipping'] = provisional_shipping(shipping_review(package, {}), package)
+        previous = commercial.get('shipping') or {}
+        quote = provisional_shipping(shipping_review(package, {}), package)
+        if quote.get('tariff_revision') and quote['tariff_revision'] == previous.get('tariff_revision') and previous.get('source_verification'):
+            quote['source_verification'] = previous['source_verification']
+        commercial['shipping'] = quote
     shipping = commercial.get('shipping') or {}
     if shipping.get('status') == 'NEEDS_VERIFIED_PACKED_MEASUREMENTS' and card.get('status') != 'BLOCK':
         shipping = provisional_shipping(shipping, package)
@@ -102,7 +142,9 @@ def estimate_commercial(card):
     if items and 'us' in (commercial.get('profit') or {}).get('markets', {}) and card.get('owner_inputs'):
         commercial['profit']['markets'].pop('us')
         commercial['profit']['status'] = 'REVIEW'
-    if not items or shipping.get('status') != 'TARIFF_ESTIMATE' or not amount(items.get('fx_uah_per_usd')):
+    if (not items or shipping.get('status') != 'TARIFF_ESTIMATE'
+            or shipping.get('source_verification') == 'RATE_REVIEW'
+            or not amount(items.get('fx_uah_per_usd'))):
         return
     # No conversion of the provisional 500 g scenario to a confirmed cost.
     values = {f'us_{key}': value for key, value in items.items() if key in FINANCE}

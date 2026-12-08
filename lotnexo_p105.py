@@ -169,7 +169,9 @@ progress{width:100%;height:1.15rem}
 {% if key == 'shipping' and item.get('base_usd') is not none %} · тариф відправлення $ {{ item.base_usd }}{% endif %}
 {% if key == 'shipping' and item.get('conditional_postage_usd') is not none %} · орієнтир $ {{ item.conditional_postage_usd }} (за умови відповідності правилам перевізника){% endif %}
 {% if key == 'shipping' and item.get('tariff_source') %} <a href="{{ item.tariff_source }}">Тариф перевізника</a>{% endif %}
-{% if key == 'customs' %}{% for candidate in item.get('candidates', []) %} · {{ candidate.system }} {{ candidate.code }} (потребує перевірки) <a href="{{ candidate.url }}">Джерело</a>{% endfor %}{% endif %}
+{% if key == 'shipping' and item.get('source_verification') == 'LIVE_TABLE_MATCH' %} · базові ставки звірено з офіційною таблицею{% endif %}
+{% if key == 'shipping' and item.get('source_verification') in ('RATE_REVIEW', 'SOURCE_UNAVAILABLE') %} · актуальність тарифу потребує перевірки{% endif %}
+{% if key == 'customs' %} <a href="https://zakon.rada.gov.ua/laws/show/2697-20">Митний тариф України</a>{% for candidate in item.get('candidates', []) %} · {{ candidate.system }} {{ candidate.code }} (потребує перевірки) <a href="{{ candidate.url }}">Джерело</a>{% endfor %}{% endif %}
 {% if item.get('price') is not none and item.get('price') is defined %} · {{ item.price }} {{ item.get('currency', '') }}{% endif %}</p>{% endfor %}
 {% if result %}
 {% set market = result.commercial.get('market_comparison') or {} %}
@@ -412,7 +414,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         from market_profit import amount
         from p110_photo_evidence import scan
         from p111_research import photo_audit_leads, regional_queries
-        from p113_card import estimate_commercial, structure, taxonomy
+        from p113_card import estimate_commercial, structure, taxonomy, verify_prime_table
 
         directory = get_case(case_id)
         case = read_case(directory)
@@ -463,6 +465,12 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             card['p113_status'] = ('Безкоштовну перевірку завершено.' if identity else
                                    'Фото перевірено. Для ідентифікації потрібні підтверджені дані.')
         estimate_commercial(structure(card))
+        if request.form.get('manual') != '1' and os.environ.get('LOTNEXO_FREE_RESEARCH') == '1':
+            shipping = card['commercial'].get('shipping') or {}
+            if shipping.get('tariff_source'):
+                shipping['source_verification'] = verify_prime_table()
+                if shipping['source_verification'] == 'RATE_REVIEW':
+                    estimate_commercial(card)
         save_state(directory, 'commercial.json', card)
         return redirect(url_for('display', case_id=case_id), code=303)
 
