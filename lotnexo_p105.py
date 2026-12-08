@@ -118,13 +118,28 @@ progress{width:100%;height:1.15rem}
 <a href="{{ url_for('analysis_archive', case_id=case.id) }}">Завантажити пакет для захищеного аналізу</a>
 <p>Для запуску потрібен чинний підписаний дозвіл на цей пакет.</p>
 {% endif %}
-</section><section><h2>Картка товару</h2><dl>
+</section><section><h2>Картка товару</h2>
+<form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">
+<button>Аналіз товару</button><small>Безкоштовний режим · ліміт $0</small></form>
+{% if result and result.get('p113_status') %}<p>{{ result.p113_status }}</p>{% endif %}
+{% if result and result.fields.get('item_count') %}<p>Предметів у комплекті: {{ result.fields.item_count }}{% if result.fields.get('item_numbers') %} · №{{ result.fields.item_numbers|join(', ') }}{% endif %}</p>{% endif %}
+{% if result and result.fields.get('inventory') %}<ul>{% for part in result.fields.inventory %}<li>{{ part.label }} × {{ part.quantity }}</li>{% endfor %}</ul>{% endif %}
+{% if result and result.get('estimates') %}<ul>{% for key, estimate in result.estimates.items() %}
+<li>{{ labels.get(key, key) }} · приблизно {{ estimate.value }} (оцінка){% if estimate.photos %} · фото №{{ estimate.photos|join(', ') }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+<details><summary>Редагування та розрахунок</summary>
+<form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">
+<input type="hidden" name="manual" value="1">
+{% for key, label in manual_labels.items() %}
+<label>{{ label }} <input inputmode="{{ 'text' if key in labels else 'decimal' }}" name="{{ key }}" value="{{ (result.get('owner_inputs', {}).get(key, '') if key not in labels else result.get('owner_fields', {}).get(key, '')) if result else '' }}"></label>
+{% endfor %}<button>Зберегти та перерахувати</button></form>
+</details><dl>
 {% for field, label in labels.items() %}<dt>{{ label }}</dt>
-{% set value = result.fields.get(field) if result else none %}
+{% set manual_value = result.get('owner_fields', {}).get(field) if result else none %}
+{% set value = (manual_value or result.fields.get(field)) if result else none %}
 <dd>{% if value is iterable and value is not string %}{{ value | join(' · ') }}{% else %}{{ value or 'Потребує підтвердження' }}{% endif %}
 {% if result and result.field_assessment is defined %}
 {% set proof = result.field_assessment.get(field, {}) %}
-<small>{{ {'DIRECT_EVIDENCE': 'Прямий доказ', 'DOCUMENTED_REFERENCE': 'Документальне джерело'}.get(proof.get('status'), 'Потрібна перевірка') }}</small>
+<small>{{ 'Внесено власником' if manual_value else {'DIRECT_EVIDENCE': 'Прямий доказ', 'DOCUMENTED_REFERENCE': 'Документальне джерело'}.get(proof.get('status'), 'Потрібна перевірка') }}</small>
 {% for source in proof.get('sources', []) %}<a href="{{ source }}">Джерело {{ loop.index }}</a> {% endfor %}
 {% endif %}</dd>{% endfor %}
 </dl><p>SEO: {{ (result.seo or {}).get('title') if result and result.seo else 'Потребує підтвердження' }}</p>
@@ -149,6 +164,7 @@ progress{width:100%;height:1.15rem}
 <dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></details>{% endif %}
 {% for label, key in commercial %}{% set item = (result.commercial.get(key) or {}) if result else {} %}
 <p>{{ label }}: {{ status_label(item.get('status')) }}{% if item.get('category_id') %} · №{{ item.category_id }}{% endif %}
+{% if key == 'category' %}{% for candidate in item.get('candidates', []) %}{% if candidate.get('name') %}<br>{{ candidate.name }} · №{{ candidate.id }}{% endif %}{% endfor %}{% endif %}
 {% if key == 'shipping' and item.get('packed_weight_basis') == 'ASSUMED_500_G' %} · 500 г (розрахункова вага посилки){% endif %}
 {% if key == 'shipping' and item.get('base_usd') is not none %} · тариф відправлення $ {{ item.base_usd }}{% endif %}
 {% if key == 'shipping' and item.get('conditional_postage_usd') is not none %} · орієнтир $ {{ item.conditional_postage_usd }} (за умови відповідності правилам перевізника){% endif %}
@@ -166,7 +182,7 @@ progress{width:100%;height:1.15rem}
 {% for source in estimate.sources %}<a href="{{ source }}">Оголошення {{ loop.index }}</a> {% endfor %}
 {% endif %}{% endfor %}
 {% for region, projection in (result.commercial.get('profit') or {}).get('markets', {}).items() %}
-<p>{{ 'США' if region == 'us' else 'Україна' }} · чистий прибуток {{ projection.net }} грн</p>
+<p>{{ 'США' if region == 'us' else 'Україна' }} · чистий прибуток {{ projection.net }} грн{% if projection.fees is defined %} · комісії {{ projection.fees }} грн{% endif %}</p>
 {% endfor %}
 {% endif %}
 {% if result and result.manufacturer_reference.source %}<p><a href="{{ result.manufacturer_reference.source }}">Документація виробника</a></p>{% endif %}
@@ -380,6 +396,76 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         return send_file(BytesIO(raw), mimetype={'jpg': 'image/jpeg', 'png': 'image/png',
                                                 'webp': 'image/webp'}[name.rsplit('.', 1)[-1]])
 
+    manual_labels = {
+        'type': 'Тип предмета', 'brand': 'Бренд', 'model': 'Модель', 'material': 'Матеріал',
+        'condition': 'Стан', 'package_weight_kg': 'Вага посилки, кг',
+        'package_length_cm': 'Довжина посилки, см', 'package_width_cm': 'Ширина посилки, см',
+        'package_height_cm': 'Висота посилки, см', 'price_usd': 'Ціна, USD',
+        'buyer_shipping_usd': 'Оплата доставки покупцем, USD', 'fx_uah_per_usd': 'Курс, грн за USD',
+        'cost_uah': 'Собівартість, грн', 'fee_pct': 'Комісія, %', 'fixed_fee': 'Фіксована комісія, USD',
+        'packing_uah': 'Пакування, грн', 'ad_uah': 'Реклама, грн', 'tax_uah': 'Податки, грн',
+        'conversion_uah': 'Конвертація, грн', 'returns_uah': 'Повернення, грн', 'other_uah': 'Інше, грн',
+    }
+
+    @app.post('/case/<case_id>/analyse-card')
+    def analyse_card(case_id):
+        from market_profit import amount
+        from p110_photo_evidence import scan
+        from p111_research import photo_audit_leads, regional_queries
+        from p113_card import estimate_commercial, structure, taxonomy
+
+        directory = get_case(case_id)
+        case = read_case(directory)
+        path = directory / 'commercial.json'
+        card = load(path) if path.is_file() else {
+            'status': 'REVIEW', 'fields': {}, 'seo': {}, 'manufacturer_reference': {}, 'commercial': {},
+            'cost_usd': '0', 'publication_enabled': False, 'hold_archive_sha256': case['archive_sha256'],
+        }
+        if request.form.get('manual') == '1':
+            values = {}
+            card['owner_fields'] = {}
+            for key in manual_labels:
+                value = request.form.get(key, '').strip()
+                if not value:
+                    continue
+                if key in FIELD_LABELS:
+                    if len(value) > 120:
+                        return 'Скоротіть значення характеристики до 120 символів.', 400
+                    card['owner_fields'][key] = value
+                elif amount(value) is None or (key == 'fee_pct' and amount(value) > 100):
+                    return 'Перевірте числові значення та ставку комісії.', 400
+                else:
+                    values[key.removeprefix('package_')] = str(amount(value))
+            card['owner_inputs'] = values
+        else:
+            try:
+                photos = scan(directory / 'originals.zip', ocr=False)
+                if photos['seal']['archive_sha256'] != case['archive_sha256']:
+                    raise ValueError
+                summary = photo_audit_leads(photos, case['photo_sha256'])
+            except (OSError, ValueError, BadZipFile):
+                return 'Цілісність фото не підтверджено.', 409
+            research = card.setdefault('research', {})
+            research['photo_audit'] = summary
+            identity = (card.get('fields') or {}).get('type') or (card.get('owner_fields') or {}).get('type')
+            research['regional_queries'] = regional_queries(identity)
+            if identity and os.environ.get('LOTNEXO_FREE_RESEARCH') == '1':
+                from p112_visual_search import discover_olx_listings, listing_thumbnails, visual_candidates
+
+                leads = discover_olx_listings(identity)
+                research['visual_listing_leads'] = leads
+                research['visual_candidates'] = visual_candidates(photos, listing_thumbnails(leads))
+            category = (card.get('commercial') or {}).get('category') or {}
+            if category.get('status') != 'TAXONOMY_MATCH':
+                suggestion = taxonomy(identity)
+                if suggestion:
+                    card.setdefault('commercial', {})['category'] = suggestion
+            card['p113_status'] = ('Безкоштовну перевірку завершено.' if identity else
+                                   'Фото перевірено. Для ідентифікації потрібні підтверджені дані.')
+        estimate_commercial(structure(card))
+        save_state(directory, 'commercial.json', card)
+        return redirect(url_for('display', case_id=case_id), code=303)
+
     @app.get('/case/<case_id>')
     def display(case_id):
         directory = get_case(case_id)
@@ -393,8 +479,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             ebay_order = ebay_photo_order(analysis, case)
         else:
             ebay_order = []
+        result = load(card) if card.is_file() else None
+        if result:
+            from p113_card import estimate_commercial, structure
+
+            estimate_commercial(structure(result))
         return render_template_string(PAGE, case=case, status_label=status_label, ebay_order=ebay_order,
-                                      result=load(card) if card.is_file() else None,
+                                      result=result, manual_labels=manual_labels,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
                                       uploads=uploads is not None, analysis=analysis,
@@ -584,7 +675,11 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         pricing = review.get('pricing') or {}
         if pricing.get('status') == 'MEDIAN_COMPLETED_SALES' and pricing.get('price') is not None:
             commercial['valuation'] = {key: pricing[key] for key in ('status', 'price', 'currency') if key in pricing}
-    persist('commercial.json', {
+    from p113_card import estimate_commercial, photo_inventory, structure
+
+    previous_path = directory / 'commercial.json'
+    previous = load(previous_path) if previous_path.is_file() else {}
+    result = {
         'status': ((report.get('compliance') or {}).get('status')
                    if (report.get('compliance') or {}).get('status') in {'BLOCK', 'CLEAR'} else 'REVIEW'),
         'fields': fields, 'field_assessment': field_assessment(fields, evidence),
@@ -604,7 +699,22 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         **({'analysis_profile': 'P109_ECONOMY', 'hold_photo_mapping': photo_map} if economy else {}),
         'analysis_archive_sha256': seal['archive_sha256'], 'hold_archive_sha256': case['archive_sha256'],
         'unresolved': review.get('unresolved'), 'publication_enabled': False,
-    })
+    }
+    for key in ('owner_fields', 'owner_inputs'):
+        if key in previous:
+            result[key] = previous[key]
+    if ('p112_visual_comparison' in (previous.get('research') or {})
+            and previous.get('hold_archive_sha256') == case['archive_sha256']):
+        result['research']['p112_visual_comparison'] = previous['research']['p112_visual_comparison']
+    inventory = photo_inventory(report.get('sale_scope'), len(seal['photo_sha256']), photo_map)
+    if inventory:
+        products = [part for part in inventory if part['role'] == 'PRODUCT']
+        result['fields']['item_count'] = sum(part['quantity'] for part in products)
+        result['fields']['inventory'] = inventory
+        result['field_assessment']['item_count'] = {'status': 'DIRECT_EVIDENCE',
+                                                    'photos': sorted({i for row in products for i in row['photos']})}
+    estimate_commercial(structure(result))
+    persist('commercial.json', result)
 
 
 def follow(case, command, *, timeout=300, interval=5):

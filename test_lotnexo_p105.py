@@ -68,6 +68,24 @@ class MobileIsolationTests(TestCase):
         self.assertEqual(self.client.post(a + '/selection', headers=self.headers | {'Origin': 'https://example.org'}).status_code, 403)
         self.assertEqual(self.upload('LOT-009', 25).status_code, 400)
 
+    def test_p113_zero_cost_action_and_manual_values_preserve_hold(self):
+        url = self.upload('LOT-010', 1).location
+        path = self.root / url.rsplit('/', 1)[-1] / 'originals.zip'
+        before = path.read_bytes()
+        self.assertEqual(self.client.post(url + '/analyse-card').status_code, 401)
+        self.assertEqual(self.client.post(url + '/analyse-card', headers=self.headers).status_code, 303)
+        self.assertEqual(self.client.post(url + '/analyse-card', data={
+            'manual': '1', 'type': 'Camera', 'package_length_cm': '12',
+        }, headers=self.headers).status_code, 303)
+        result = self.client.get(url + '/card.json', headers=self.headers).json['commercial']
+        self.assertEqual(result['owner_fields'], {'type': 'Camera'})
+        self.assertEqual(result['commercial']['shipping']['packed_weight_kg'], 0.5)
+        self.assertEqual(result['cost_usd'], '0')
+        page = self.client.get(url, headers=self.headers).get_data(as_text=True)
+        self.assertIn('500 г (розрахункова вага посилки)', page)
+        self.assertIn('Внесено власником', page)
+        self.assertEqual(path.read_bytes(), before)
+
     def test_follow_collects_existing_run_without_dispatch(self):
         from unittest.mock import patch
         from lotnexo_p105 import REVISION, follow
