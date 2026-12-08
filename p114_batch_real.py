@@ -112,10 +112,14 @@ def execute(plan, args, revision, rates):
         if identifier != grant_id(row) or maximum != Decimal(row['maximum_usd']):
             raise StopRun('P114_PAID_GRANT_MISMATCH')
         ready.append((row, case, candidate, lineage, scope, grant, signature, maximum))
+    run_ready(ready, args.work, revision, secret, rates)
+
+
+def run_ready(ready, workspace, revision, secret, rates):
     # Claim all three immutable, deterministic grants before any provider call.
     for row, case, candidate, lineage, scope, grant, signature, maximum in ready:
         reserve_grant(grant, signature, public, **scope, maximum_plan_usd=maximum)
-        durable_report(args.work / f'{row["lot"]}.reservation.json',
+        durable_report(workspace / f'{row["lot"]}.reservation.json',
                        row['seal'] | {'revision': revision, 'grant_id': grant_id(row),
                                       'maximum_reserve_usd': str(maximum)})
     post = provider(secret)
@@ -124,7 +128,7 @@ def execute(plan, args, revision, rates):
 
         require_rate_check(rates, datetime.now(timezone.utc))
         lot = row['lot']
-        work = args.work / lot
+        work = workspace / lot
         work.mkdir(mode=0o700)
         with TemporaryDirectory(dir=work) as temp:
             payload = payload_checked(candidate, Path(temp), row)
@@ -142,14 +146,15 @@ def execute(plan, args, revision, rates):
         evidence = base / 'evidence'
         evidence.mkdir(parents=True)
         durable_report(base / 'lineage.json', lineage)
-        durable_report(base / 'reservation.json', json.loads((args.work / f'{lot}.reservation.json').read_bytes()))
+        durable_report(base / 'reservation.json', json.loads((workspace / f'{lot}.reservation.json').read_bytes()))
         durable_report(evidence / 'run.json', ledger)
         durable_report(evidence / f'{lot}-card.json', product)
         durable_report(evidence / 'commercial-review.json', review)
         (work / 'analysis-evidence.zip').write_bytes(evidence_archive(work))
         from lotnexo_p105 import ingest
 
-        ingest(case, work / 'analysis-evidence.zip', economy=True)
+        if case is not None:
+            ingest(case, work / 'analysis-evidence.zip', economy=True)
 
 
 def main():
@@ -173,7 +178,7 @@ def main():
     plan = approved_plan(args.receipt, rates)
     if args.prepare:
         prepare(plan, revision, args.prepare)
-    elif all((args.packages, args.cases, args.signed, args.work)):
+    elif all((args.packages, args.cases, args.signed, workspace)):
         execute(plan, args, revision, rates)
     else:
         parser.error('Execution needs private packages, cases, signatures and work directories.')
