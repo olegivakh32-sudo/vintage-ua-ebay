@@ -128,7 +128,20 @@ def visual_search_plan(identity, evidence):
             candidates.append({'phrase': f'{identity} {value}'.strip()[:160],
                                'kind': 'MODEL_NUMBER' if field == 'marking' else 'VISIBLE_FEATURE',
                                'photos': row['photos']})
-    return list({row['phrase'].casefold(): row for row in candidates}.values())[:6]
+    # Distinct printed numbers distinguish variants only with a shared visual cue.
+    features = [row for row in candidates if row['kind'] == 'VISIBLE_FEATURE']
+    numbered = [row for row in features if re.search(r'\b(?:numbered|numbers|numbering)\b', row['phrase'], re.I)]
+    motif = next((row for row in features if row not in numbered), None)
+    focused = []
+    if motif and numbered:
+        for number in dict.fromkeys(re.findall(r'(?<![\w-])\d{1,3}(?![\w-])',
+                                               numbered[0]['phrase'].removeprefix(identity.strip()))):
+            focused.append({'phrase': f'"{number}" {motif["phrase"]}'[:160],
+                            'kind': 'NUMBER_AND_VISUAL_FEATURE',
+                            'photos': sorted(set(motif['photos']) | set(numbered[0]['photos']))})
+            if len(focused) == 4:
+                break
+    return list({row['phrase'].casefold(): row for row in candidates[:6] + focused}.values())
 
 
 def photo_audit_leads(audit, photo_hashes):
