@@ -178,7 +178,7 @@ def main():
     plan = approved_plan(args.receipt, rates)
     if args.prepare:
         prepare(plan, revision, args.prepare)
-    elif all((args.packages, args.cases, args.signed, workspace)):
+    elif all((args.packages, args.cases, args.signed, args.work)):
         execute(plan, args, revision, rates)
     else:
         parser.error('Execution needs private packages, cases, signatures and work directories.')
