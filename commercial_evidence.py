@@ -19,6 +19,7 @@ from market_profit import amount
 from official_product_sources import manufacturer_reference
 from p111_research import compare_verified_analogues, evidence_phrase, met_discovery, photo_audit_leads, regional_queries, visual_search_plan
 from p112_commercial import provisional_shipping
+from p112_visual_search import discover_olx_listings, listing_thumbnails, visual_candidates
 from s1_acceptance import durable_report
 
 
@@ -277,18 +278,37 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     cache.exchange(search_plan, discovered, now=time())
     cache.exchange(plan, [*sources, *discovered], now=time())
     subject = {'identity': identity, 'condition': card.get('condition'), 'completeness': card.get('completeness')}
-    from lotnexo_markets import compare_markets
+    from lotnexo_markets import active_asking_estimate, compare_markets
 
     markets = (compare_markets(supplied.get('sales', []), supplied.get('ua_sales', []), subject,
                                as_of=today, rate=supplied.get('nbu_rate'))
                if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
+    if supplied.get('sale_scope_verified') is True:
+        subject['quantity'] = supplied.get('sale_quantity')
+        markets['active_asking'] = {
+            region: active_asking_estimate(supplied.get('active_offers') or [], subject, region=region, as_of=today)
+            for region in ('US', 'UA') if (markets.get(region) or {}).get('price') is None
+        }
     sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
     package = supplied.get('packed_measurements') or {}
     shipping = provisional_shipping(shipping_review(package, card.get('draft') or {}), package)
+    photo_audit = supplied.get('photo_audit')
+    photo_summary = photo_audit_leads(photo_audit, supplied.get('bound_photo_sha256', []))
+    visual_matches = []
+    listing_leads = []
+    if online and photo_audit:
+        candidate_images = supplied.get('candidate_images') or listing_thumbnails([*sources, *cached])
+        if not candidate_images:
+            visual_phrase = next((row['phrase'] for row in visual_plan if row['kind'] == 'VISIBLE_FEATURE'), identity)
+            listing_leads = discover_olx_listings(visual_phrase)
+            if not listing_leads and visual_phrase != identity:
+                listing_leads = discover_olx_listings(identity)
+            candidate_images = listing_thumbnails(listing_leads)
+        visual_matches = visual_candidates(photo_audit, candidate_images)
     return {
         'lot': card['lot'], 'source_plan': plan + photo_search_leads(evidence),
         'regional_queries': regional, 'visual_search_plan': visual_plan, 'alternative_catalogue': alternative,
-        'photo_audit': photo_audit_leads(supplied.get('photo_audit'), supplied.get('bound_photo_sha256', [])),
+        'photo_audit': photo_summary, 'visual_candidates': visual_matches, 'visual_listing_leads': listing_leads,
         'verified_analogues': compare_verified_analogues(supplied.get('analogues', []), confirmed,
                                                        supplied.get('bound_photo_sha256', [])), 'archived_source_leads': sources,
         'manufacturer_reference': manufacturer_reference(confirmed.get('brand'), confirmed.get('model')),

@@ -69,7 +69,7 @@ def scan(archive, *, ocr=True):
                     words = ocr_candidates(image, executable)
             prior = [slot for slot, previous in signatures if (signature ^ previous).bit_count() <= 5]
             signatures.append((index, signature))
-            frames.append({'photo': index, 'instrument_hint': instrument, 'ocr_candidates': words,
+            frames.append({'photo': index, 'visual_signature': f'{signature:016x}', 'instrument_hint': instrument, 'ocr_candidates': words,
                            'barcode_candidates': codes, 'similar_view_candidates': prior})
             if not instrument:
                 for code in codes:

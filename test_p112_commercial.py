@@ -29,3 +29,22 @@ class CommercialIntelligenceTests(TestCase):
         })
         self.assertEqual({row['kind'] for row in plan}, {'MODEL_NUMBER', 'VISIBLE_FEATURE'})
         self.assertNotIn('17634', str(plan))
+
+
+    def test_active_asking_requires_independent_comparable_offers(self):
+        from datetime import date
+        from lotnexo_markets import active_asking_estimate
+
+        today = date(2026, 12, 8)
+        subject = {'identity': 'manual camera', 'condition': 'used', 'completeness': 'body', 'quantity': 1}
+        offer = subject | {'status': 'ACTIVE', 'currency': 'UAH', 'verification': 'INDEPENDENT_REVIEW',
+                           'seller_id': 'first', 'item_price': '100', 'observed_on': today.isoformat(),
+                           'url': 'https://www.olx.ua/d/uk/obyavlenie/example-a.html'}
+        second = offer | {'seller_id': 'second', 'item_price': '140',
+                          'url': 'https://www.olx.ua/d/uk/obyavlenie/example-b.html'}
+        estimate = active_asking_estimate([offer, second, second | {'quantity': 2, 'item_price': 900}],
+                                          subject, region='UA', as_of=today)
+        self.assertEqual((estimate['status'], estimate['price'], estimate['confidence']),
+                         ('ACTIVE_ASKING_ESTIMATE', '120.00', 'LOW'))
+        duplicate = offer | {'seller_id': 'second', 'url': offer['url'] + '?duplicate'}
+        self.assertIsNone(active_asking_estimate([offer, duplicate], subject, region='UA', as_of=today)['price'])

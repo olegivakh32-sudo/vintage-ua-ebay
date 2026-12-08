@@ -62,3 +62,38 @@ def compare_markets(us_sales, ua_sales, subject, *, as_of, rate=None):
     output.update(status='COMPARABLE_GROSS_ITEM_PRICES', rate=rate,
                   ua_in_usd=str((Decimal(ua['price']) / value).quantize(Decimal('.01'))))
     return output
+
+
+def active_asking_estimate(records, subject, *, region, as_of):
+    """Only recent, independently reviewed, like-for-like active offers."""
+    currency, hosts = {
+        'US': ('USD', {'ebay.com', 'www.ebay.com'}),
+        'UA': ('UAH', {'olx.ua', 'www.olx.ua', 'violity.com', 'www.violity.com'}),
+    }[region]
+    fields = ('identity', 'condition', 'completeness', 'quantity')
+    key = tuple(normalized(subject.get(field) or '') for field in fields)
+    estimates = {}
+    if all(value and value not in {'unknown', 'unresolved', 'untested', 'not specified'} for value in key):
+        for row in records[:60]:
+            if (row.get('status') != 'ACTIVE' or row.get('currency') != currency
+                    or row.get('verification') != 'INDEPENDENT_REVIEW'
+                    or tuple(normalized(row.get(field) or '') for field in fields) != key):
+                continue
+            try:
+                url = urlsplit(row['url'])
+                age = (as_of - date.fromisoformat(row['observed_on'])).days
+                seller = normalized(row.get('seller_id') or '')
+                price = amount(row.get('item_price'))
+                if (url.scheme != 'https' or url.hostname not in hosts or url.username or url.password
+                        or url.port not in (None, 443) or not url.path.strip('/')
+                        or not 0 <= age <= 30 or not seller or not price):
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+            estimates.setdefault(seller, {'price': price, 'url': row['url']})
+    offers = list({row['url'].split('?')[0].split('#')[0]: row for row in estimates.values()}.values())
+    values = [row['price'] for row in offers]
+    return {'status': 'ACTIVE_ASKING_ESTIMATE' if len(values) >= 2 else 'INSUFFICIENT_ACTIVE_MATCHES',
+            'confidence': 'LOW' if len(values) >= 2 else None, 'currency': currency, 'count': len(values),
+            'price': str(median(values).quantize(Decimal('.01'))) if len(values) >= 2 else None,
+            'sources': [row['url'] for row in offers]}

@@ -32,6 +32,7 @@ def main():
         parser.error('--economy requires --ingest.')
     if sum(bool(action) for action in (args.ingest, args.collect, args.submit_zero)) > 1:
         parser.error('Use one operator action at a time.')
+    online = args.free_research or os.environ.get('LOTNEXO_FREE_RESEARCH') == '1'
     storage = UploadStorage.from_env()
     with TemporaryDirectory(prefix='lotnexo-p106-') as directory:
         root = Path(directory)
@@ -63,7 +64,7 @@ def main():
                 inputs = json.loads(args.verified_inputs.read_bytes()) if args.verified_inputs else None
                 if args.verified_inputs and (not isinstance(inputs, dict) or 'seal' not in inputs):
                     parser.error('Commercial evidence must be bound to the analysis package.')
-                ingest(directory, Path(bundle), storage=storage, online=args.free_research, economy=True,
+                ingest(directory, Path(bundle), storage=storage, online=online, economy=True,
                        research_inputs=inputs)
                 return
             with TemporaryFile() as package:
@@ -72,7 +73,7 @@ def main():
             if args.verified_inputs and (not isinstance(inputs, dict) or inputs.pop('seal', None) != seal):
                 parser.error('Commercial evidence is not bound to this analysis package.')
             ingest(directory, Path(bundle), storage=storage, analysis_seal=seal,
-                   online=args.free_research, research_inputs=inputs)
+                   online=online, research_inputs=inputs)
             return
         origin = os.environ['RENDER_EXTERNAL_URL']
         if not re.fullmatch(r'https://[a-z0-9-]+\.onrender\.com', origin):

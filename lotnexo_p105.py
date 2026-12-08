@@ -161,6 +161,10 @@ progress{width:100%;height:1.15rem}
 {% if market_row.get('price') is not none %}<p>{{ label }} · {{ market_row.price }} {{ market_row.get('currency', '') }}</p>
 {% for sale in market_row.get('sales', []) %}{% if sale.get('url') %}<a href="{{ sale.url }}">Продаж {{ loop.index }}</a> {% endif %}{% endfor %}
 {% endif %}{% endfor %}
+{% for region, estimate in market.get('active_asking', {}).items() %}
+{% if estimate.get('price') is not none %}<p>{{ 'США' if region == 'US' else 'Україна' }} · попередня оцінка за {{ estimate.count }} активними оголошеннями: {{ estimate.price }} {{ estimate.currency }} · низька достовірність.</p>
+{% for source in estimate.sources %}<a href="{{ source }}">Оголошення {{ loop.index }}</a> {% endfor %}
+{% endif %}{% endfor %}
 {% for region, projection in (result.commercial.get('profit') or {}).get('markets', {}).items() %}
 <p>{{ 'США' if region == 'us' else 'Україна' }} · чистий прибуток {{ projection.net }} грн</p>
 {% endfor %}
@@ -537,6 +541,10 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
     if economy and supplied and supplied.pop('seal', None) != seal:
         raise ValueError('P111: джерела не прив’язано до пакета аналізу.')
     supplied['bound_photo_sha256'] = case['photo_sha256']
+    if online and not supplied.get('photo_audit'):
+        from p110_photo_evidence import scan
+
+        supplied['photo_audit'] = scan(directory / 'originals.zip')
     report = audit(raw, review, ledger, supplied, ResearchCache(directory / 'research.db'),
                    today=date.today(), online=online)
     from p108_assessment import field_assessment, manufacturer, measurement_references, profit, visible_defects
@@ -585,7 +593,7 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
             report['manufacturer_reference'], fields, evidence, raw),
 
         'research': {key: report[key] for key in ('source_plan', 'archive_search', 'catalogue_fallback', 'regional_queries', 'visual_search_plan',
-                                                  'alternative_catalogue', 'verified_analogues', 'photo_audit')},
+                                                  'alternative_catalogue', 'verified_analogues', 'photo_audit', 'visual_candidates', 'visual_listing_leads')},
         'independent_quality': independent_score(fields, supplied.get('reference')),
         'field_coverage': {'answered': sum(value not in (None, '', []) for value in fields.values()),
                            'total': len(fields)},
