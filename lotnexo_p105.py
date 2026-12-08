@@ -136,6 +136,11 @@ progress{width:100%;height:1.15rem}
 {% for field, row in references.analogs.items() %}
 <p>{{ labels[field] }}: {{ row.low }}–{{ row.high }} · аналоги, потрібна перевірка</p>
 {% endfor %}</details>{% endif %}{% endif %}
+{% if result and result.research is defined and result.research.get('verified_analogues', {}).get('measurements') %}
+<details><summary>Підтверджені аналоги · довідкові виміри</summary>
+{% for field, row in result.research.verified_analogues.measurements.items() %}
+<p>{{ labels[field] }}: {{ row.low }}–{{ row.high }}</p>
+{% endfor %}</details>{% endif %}
 {% if result and result.seo and result.seo.get('item_specifics') %}
 <details><summary>Item Specifics eBay</summary><dl>{% for name, value in result.seo.item_specifics.items() %}
 <dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></details>{% endif %}
@@ -501,7 +506,10 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         if (raw.get('lot') != case['lot'] or review.get('lot') != case['lot']
                 or ledger.get('blind_sha256') != seal['archive_sha256']):
             raise ValueError('Поля результату не відповідають лоту.')
-    supplied = research_inputs or {}
+    supplied = dict(research_inputs or {})
+    if economy and supplied and supplied.pop('seal', None) != seal:
+        raise ValueError('P111: джерела не прив’язано до пакета аналізу.')
+    supplied['bound_photo_sha256'] = case['photo_sha256']
     report = audit(raw, review, ledger, supplied, ResearchCache(directory / 'research.db'),
                    today=date.today(), online=online)
     from p108_assessment import field_assessment, manufacturer, measurement_references, profit, visible_defects
@@ -538,10 +546,11 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         'measurement_references': measurement_references(
             report['manufacturer_reference'], fields, evidence, raw),
 
-        'research': {key: report[key] for key in ('source_plan', 'archive_search', 'catalogue_fallback')},
+        'research': {key: report[key] for key in ('source_plan', 'archive_search', 'catalogue_fallback', 'regional_queries',
+                                                  'alternative_catalogue', 'verified_analogues', 'photo_audit')},
         'independent_quality': report['quality'],
         'leads': [url for url in dict.fromkeys(report['archived_source_leads'] + report['archive_search']['urls'] +
-                                        report['catalogue_fallback']['urls']) if urlsplit(url).scheme == 'https'
+                                        report['catalogue_fallback']['urls'] + report['alternative_catalogue']['urls']) if urlsplit(url).scheme == 'https'
                   and urlsplit(url).hostname],
         'cost_usd': str(sum((Decimal(row['metered_usd']) for row in ledger['attempts']), Decimal(0))), 'manufacturer_reference': report['manufacturer_reference'],
         **({'analysis_profile': 'P109_ECONOMY', 'hold_photo_mapping': photo_map} if economy else {}),

@@ -17,6 +17,7 @@ from catalog_policy import category_purpose_supported, compatible_category_leaf
 from customs_evidence import tariff_candidates
 from market_profit import amount
 from official_product_sources import manufacturer_reference
+from p111_research import compare_verified_analogues, evidence_phrase, met_discovery, photo_audit_leads, regional_queries
 from s1_acceptance import durable_report
 
 
@@ -129,7 +130,8 @@ class ResearchCache:
 def independent_score(predictions, reference):
     """Use independent adjudication for accuracy. Keep missing fields in coverage."""
     if not reference:
-        return {'status': 'REFERENCE_REQUIRED', 'accuracy_percent': None, 'verified_coverage_percent': None}
+        return {'status': 'REFERENCE_REQUIRED', 'accuracy_percent': None, 'verified_coverage_percent': None,
+                'answer_coverage_percent': None, 'reference_count': 0, 'evaluated_answers': 0}
     fields = {}
     for key, expected in reference.items():
         if not expected.get('source') or expected.get('provenance') != 'INDEPENDENT_REVIEW':
@@ -142,6 +144,9 @@ def independent_score(predictions, reference):
     return {'status': 'SCORED' if reviewed else 'NO_PREDICTIONS',
             'accuracy_percent': round(100 * counts['MATCH'] / reviewed, 2) if reviewed else None,
             'verified_coverage_percent': round(100 * counts['MATCH'] / len(fields), 2),
+            'answer_coverage_percent': round(100 * reviewed / len(fields), 2),
+            'reference_count': len(fields), 'evaluated_answers': reviewed,
+            'matches': counts['MATCH'], 'mismatches': counts['MISMATCH'], 'missing': counts['MISSING'],
             'fields': fields}
 
 
@@ -247,9 +252,11 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
             confirmed.pop(field, None)
     markings = tuple(line for line in str(card.get('ocr') or '').splitlines() if line)
     plan = query_plan(identity, markings, confirmed.get('brand', ''), confirmed.get('model', ''))
+    regional_phrase = evidence_phrase(' '.join(filter(None, (identity, confirmed.get('brand'), confirmed.get('model')))), evidence)
     sources = public_urls(urls_from_card(card))
+    regional = regional_queries(regional_phrase)
     cached = cache.exchange(plan, (), now=time())
-    search_plan = [{'kind': 'provider_discovery_v2'}, *plan] if plan else []
+    search_plan = [{'kind': 'provider_discovery_v3', 'phrase': regional_phrase}, *plan] if plan else []
     provider_cached = cache.exchange(search_plan, (), now=time())
     if online and not provider_cached:
         archive = archive_search(plan)
@@ -257,7 +264,9 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     else:
         archive = {'status': 'CACHE_HIT' if online else 'OFFLINE', 'urls': []}
         fallback = {'status': archive['status'], 'urls': []}
-    discovered = [*archive['urls'], *fallback['urls']]
+    alternative = (met_discovery(regional_phrase) if online and not provider_cached
+                   and not archive['urls'] and not fallback['urls'] else {'status': 'NOT_NEEDED', 'urls': []})
+    discovered = [*archive['urls'], *fallback['urls'], *alternative['urls']]
     cache.exchange(search_plan, discovered, now=time())
     cache.exchange(plan, [*sources, *discovered], now=time())
     subject = {'identity': identity, 'condition': card.get('condition'), 'completeness': card.get('completeness')}
@@ -268,7 +277,11 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
                if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
     sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
     return {
-        'lot': card['lot'], 'source_plan': plan + photo_search_leads(evidence), 'archived_source_leads': sources,
+        'lot': card['lot'], 'source_plan': plan + photo_search_leads(evidence),
+        'regional_queries': regional, 'alternative_catalogue': alternative,
+        'photo_audit': photo_audit_leads(supplied.get('photo_audit'), supplied.get('bound_photo_sha256', [])),
+        'verified_analogues': compare_verified_analogues(supplied.get('analogues', []), confirmed,
+                                                       supplied.get('bound_photo_sha256', [])), 'archived_source_leads': sources,
         'manufacturer_reference': manufacturer_reference(confirmed.get('brand'), confirmed.get('model')),
         'cached_source_leads': cached, 'archive_search': archive, 'catalogue_fallback': fallback, 'source_decisions': review.get('sources', []),
         'attributes': {key: {'confirmed': confirmed.get(key), 'evidence': evidence.get(key, [])} for key in fields},

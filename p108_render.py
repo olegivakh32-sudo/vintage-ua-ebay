@@ -60,9 +60,11 @@ def main():
             case, bundle = args.ingest
             directory = case_directory(root, case)
             if args.economy:
-                if args.verified_inputs:
-                    parser.error('Use the P109 evidence bundle for this import.')
-                ingest(directory, Path(bundle), storage=storage, online=args.free_research, economy=True)
+                inputs = json.loads(args.verified_inputs.read_bytes()) if args.verified_inputs else None
+                if args.verified_inputs and (not isinstance(inputs, dict) or 'seal' not in inputs):
+                    parser.error('Commercial evidence must be bound to the analysis package.')
+                ingest(directory, Path(bundle), storage=storage, online=args.free_research, economy=True,
+                       research_inputs=inputs)
                 return
             with TemporaryFile() as package:
                 seal = analysis.export(directory, package)
