@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 from flask import Flask, abort, jsonify, redirect, render_template_string, request, send_file, url_for
 from PIL import Image
 
-from commercial_evidence import ResearchCache, audit
+from commercial_evidence import ResearchCache, audit, independent_score
 from hold_package import FILE_LIMIT
 from listing_review import evidence_value
 from lotnexo_managed_transport import REPO
@@ -107,7 +107,9 @@ progress{width:100%;height:1.15rem}
 <progress id="analysis-progress" max="3" value="{{ 3 if result else (2 if receipt else 1) }}"></progress>
 <p>{{ 'Звіт збережено' if result else ('Цілісність пакета перевірено · очікує комерційного аналізу' if receipt
      else 'Пакет підготовлено · очікує підписаного дозволу') }}</p>
-<p>Фото для eBay: {{ analysis.listing|join(', ') or 'потрібен ручний відбір' }}</p>
+{% if ebay_order %}<p>Фото для eBay: {{ ebay_order|join(', ') }}</p>
+<a href="{{ url_for('ebay_photos', case_id=case.id) }}">Завантажити фото для eBay</a>
+{% else %}<p>Виберіть головне фото без технічних деталей і дублікатів.</p>{% endif %}
 <p>Кадри для процесора: {{ analysis.worker|join(', ') }}</p>
 {% if analysis.omitted_from_worker %}<details><summary>Поза цим пакетом аналізу</summary>{{ analysis.omitted_from_worker|join(', ') }}</details>{% endif %}
 {% if analysis.technical %}<p>Технічні кадри: {{ analysis.technical|join(', ') }}</p>{% endif %}
@@ -141,12 +143,28 @@ progress{width:100%;height:1.15rem}
 {% for field, row in result.research.verified_analogues.measurements.items() %}
 <p>{{ labels[field] }}: {{ row.low }}–{{ row.high }}</p>
 {% endfor %}</details>{% endif %}
+{% if result and result.seo and result.seo.get('description') %}<p>{{ result.seo.description }}</p>{% endif %}
 {% if result and result.seo and result.seo.get('item_specifics') %}
 <details><summary>Item Specifics eBay</summary><dl>{% for name, value in result.seo.item_specifics.items() %}
 <dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></details>{% endif %}
 {% for label, key in commercial %}{% set item = (result.commercial.get(key) or {}) if result else {} %}
-<p>{{ label }}: {{ item.get('status', 'REVIEW') }}{% if item.get('category_id') %} · №{{ item.category_id }}{% endif %}
+<p>{{ label }}: {{ status_label(item.get('status')) }}{% if item.get('category_id') %} · №{{ item.category_id }}{% endif %}
+{% if key == 'shipping' and item.get('packed_weight_basis') == 'ASSUMED_500_G' %} · 500 г (розрахункова вага посилки){% endif %}
+{% if key == 'shipping' and item.get('base_usd') is not none %} · тариф відправлення $ {{ item.base_usd }}{% endif %}
+{% if key == 'shipping' and item.get('conditional_postage_usd') is not none %} · орієнтир $ {{ item.conditional_postage_usd }} (за умови відповідності правилам перевізника){% endif %}
+{% if key == 'shipping' and item.get('tariff_source') %} <a href="{{ item.tariff_source }}">Тариф перевізника</a>{% endif %}
+{% if key == 'customs' %}{% for candidate in item.get('candidates', []) %} · {{ candidate.system }} {{ candidate.code }} (потребує перевірки) <a href="{{ candidate.url }}">Джерело</a>{% endfor %}{% endif %}
 {% if item.get('price') is not none and item.get('price') is defined %} · {{ item.price }} {{ item.get('currency', '') }}{% endif %}</p>{% endfor %}
+{% if result %}
+{% set market = result.commercial.get('market_comparison') or {} %}
+{% for region, label in [('US', 'США'), ('UA', 'Україна')] %}{% set market_row = market.get(region) or {} %}
+{% if market_row.get('price') is not none %}<p>{{ label }} · {{ market_row.price }} {{ market_row.get('currency', '') }}</p>
+{% for sale in market_row.get('sales', []) %}{% if sale.get('url') %}<a href="{{ sale.url }}">Продаж {{ loop.index }}</a> {% endif %}{% endfor %}
+{% endif %}{% endfor %}
+{% for region, projection in (result.commercial.get('profit') or {}).get('markets', {}).items() %}
+<p>{{ 'США' if region == 'us' else 'Україна' }} · чистий прибуток {{ projection.net }} грн</p>
+{% endfor %}
+{% endif %}
 {% if result and result.manufacturer_reference.source %}<p><a href="{{ result.manufacturer_reference.source }}">Документація виробника</a></p>{% endif %}
 {% if result and result.leads %}<h3>Джерела для подальшої перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
 </section>{% endif %}</html>"""
@@ -362,17 +380,26 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     def display(case_id):
         directory = get_case(case_id)
         card = directory / 'commercial.json'
-        return render_template_string(PAGE, case=read_case(directory),
+        case = read_case(directory)
+        analysis = photo_analysis(directory) if photo_analysis else None
+        from p112_commercial import status_label
+
+        if analysis:
+            from p108_analysis import ebay_photo_order
+            ebay_order = ebay_photo_order(analysis, case)
+        else:
+            ebay_order = []
+        return render_template_string(PAGE, case=case, status_label=status_label, ebay_order=ebay_order,
                                       result=load(card) if card.is_file() else None,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
-                                      uploads=uploads is not None, analysis=photo_analysis(directory) if photo_analysis else None,
+                                      uploads=uploads is not None, analysis=analysis,
                                       commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
                                                   ('Митниця', 'customs'), ('США та Україна', 'market_comparison'), ('Прибуток', 'profit'), ('Правила продажу', 'compliance')))
 
     if photo_analysis:
         from p108_analysis import register_analysis
-        register_analysis(app, photo_analysis, get_case)
+        register_analysis(app, photo_analysis, get_case, read_case)
 
     def read_card(directory):
         card = directory / 'commercial.json'
@@ -520,6 +547,8 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         for entries in evidence.values():
             for entry in entries:
                 entry['photos'] = [photo_map[index] for index in entry.get('photos', []) if index in photo_map]
+        for lead in report['visual_search_plan']:
+            lead['photos'] = [photo_map[index] for index in lead['photos'] if index in photo_map]
 
     fields = {key: row['confirmed'] for key, row in report['attributes'].items()}
     fields['manufacturer'] = manufacturer(evidence)
@@ -530,7 +559,16 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         fields[field] = evidence_value(evidence, field, statuses)
     commercial = {key: report[key] for key in
                   ('category', 'valuation', 'shipping', 'customs', 'compliance', 'market_comparison')}
-    commercial['profit'] = profit(supplied.get('profit_inputs', {}))
+    metered = sum((Decimal(row['metered_usd']) for row in ledger['attempts']), Decimal(0))
+    profit_inputs = {'ai_cost_usd': str(metered)}
+    market_comparison = commercial['market_comparison']
+    for region, currency in (('US', 'usd'), ('UA', 'uah')):
+        market = market_comparison.get(region) or {}
+        if market.get('status') == 'MEDIAN_COMPLETED_SALES':
+            profit_inputs[f'{region.lower()}_price_{currency}'] = market.get('price')
+    if market_comparison.get('rate'):
+        profit_inputs['fx_uah_per_usd'] = market_comparison['rate']['value']
+    commercial['profit'] = profit(profit_inputs | (supplied.get('profit_inputs') or {}))
     if analysis_seal:
         category = review.get('category') or {}
         if review.get('checks', {}).get('category') is True and str(category.get('verified_id', '')).isdigit():
@@ -546,13 +584,15 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         'measurement_references': measurement_references(
             report['manufacturer_reference'], fields, evidence, raw),
 
-        'research': {key: report[key] for key in ('source_plan', 'archive_search', 'catalogue_fallback', 'regional_queries',
+        'research': {key: report[key] for key in ('source_plan', 'archive_search', 'catalogue_fallback', 'regional_queries', 'visual_search_plan',
                                                   'alternative_catalogue', 'verified_analogues', 'photo_audit')},
-        'independent_quality': report['quality'],
+        'independent_quality': independent_score(fields, supplied.get('reference')),
+        'field_coverage': {'answered': sum(value not in (None, '', []) for value in fields.values()),
+                           'total': len(fields)},
         'leads': [url for url in dict.fromkeys(report['archived_source_leads'] + report['archive_search']['urls'] +
                                         report['catalogue_fallback']['urls'] + report['alternative_catalogue']['urls']) if urlsplit(url).scheme == 'https'
                   and urlsplit(url).hostname],
-        'cost_usd': str(sum((Decimal(row['metered_usd']) for row in ledger['attempts']), Decimal(0))), 'manufacturer_reference': report['manufacturer_reference'],
+        'cost_usd': str(metered), 'manufacturer_reference': report['manufacturer_reference'],
         **({'analysis_profile': 'P109_ECONOMY', 'hold_photo_mapping': photo_map} if economy else {}),
         'analysis_archive_sha256': seal['archive_sha256'], 'hold_archive_sha256': case['archive_sha256'],
         'unresolved': review.get('unresolved'), 'publication_enabled': False,

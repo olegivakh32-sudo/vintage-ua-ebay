@@ -6,7 +6,7 @@ from io import BytesIO
 from tempfile import TemporaryFile
 import json
 from pathlib import Path
-from zipfile import ZIP_STORED, ZipFile, ZipInfo
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 from flask import send_file
 from PIL import Image, ImageOps
@@ -58,7 +58,8 @@ class PhotoAnalysis:
                 overview = visual['kind'] in {'GENERAL_VIEW', 'GROUP_VIEW'} and sharpness >= .065
                 rows.append({'index': index, 'role': role, 'overview': overview, 'score': visual['score']})
         ranked = sorted(rows, key=lambda row: (-row['score'], row['index']))
-        listed = [row['index'] for row in ranked if row['overview'] and not row['role']][:MAX_FRAMES]
+        eligible = [row['index'] for row in ranked if row['overview'] and not row['role']]
+        listed = eligible[:MAX_FRAMES]
         technical = [row['index'] for row in rows if row['role']]
         unknown = [row['index'] for row in rows if not row['role'] and not row['overview']]
         main = duplicate.get(case['main_photo'], case['main_photo'])
@@ -73,7 +74,7 @@ class PhotoAnalysis:
         chosen.extend(index for index in listed[:8] if index not in chosen)
         chosen.extend(index for index in technical if index not in chosen)
         chosen.extend(row['index'] for row in ranked if row['index'] not in chosen)
-        return {'hold_archive_sha256': digest, 'listing': listed, 'technical': technical, 'review': unknown,
+        return {'hold_archive_sha256': digest, 'listing': listed, 'listing_eligible': eligible, 'technical': technical, 'review': unknown,
                 'duplicates': list(duplicate), 'worker': chosen[:MAX_FRAMES],
                 'omitted_from_worker': sorted(set(range(1, len(names) + 1)) - set(chosen[:MAX_FRAMES])),
                 'roles': {row['index']: row['role'] for row in rows if row['role']}}
@@ -105,7 +106,51 @@ class PhotoAnalysis:
                 'photo_sha256': [row['sha256'] for row in originals]}
 
 
-def register_analysis(app, analysis, get_case):
+def ebay_photo_order(plan, case):
+    main = case['main_photo']
+    blocked = set(plan['technical']) | set(plan['duplicates'])
+    if main in blocked:
+        return []
+    eligible = set(plan['listing_eligible'])
+    # An explicit cover can resolve a composition review, never a technical role.
+    return [main, *(index for index in case['photo_order']
+                    if index in eligible and index != main)][:MAX_FRAMES]
+
+
+def write_ebay_photos(directory, case, ordered, target):
+    with ZipFile(directory / 'originals.zip') as source, ZipFile(target, 'w', compression=ZIP_STORED) as result:
+        names = json.loads(source.read('lot.json'))['photos']
+        photos = []
+        for slot, index in enumerate(ordered, 1):
+            name = names[index - 1]
+            raw = source.read(name)
+            digest = sha256(raw).hexdigest()
+            if digest != case['photo_sha256'][index - 1]:
+                raise ValueError('Контрольна сума оригіналу не збігається.')
+            output = f'photos/{slot:02d}.{name.rsplit(".", 1)[1]}'
+            result.writestr(output, raw)
+            photos.append({'file': output, 'original_photo': index, 'sha256': digest})
+        result.writestr('manifest.json', json.dumps({'lot': case['lot'], 'main_photo': ordered[0], 'photos': photos}))
+    target.seek(0)
+
+
+def register_analysis(app, analysis, get_case, read_case):
+    @app.get('/case/<case_id>/ebay-photos.zip')
+    def ebay_photos(case_id):
+        directory = get_case(case_id)
+        case = read_case(directory)
+        ordered = ebay_photo_order(analysis(directory), case)
+        if not ordered:
+            return 'Виберіть головне фото без технічних деталей і дублікатів.', 409
+        output = TemporaryFile()
+        try:
+            write_ebay_photos(directory, case, ordered, output)
+            return send_file(output, mimetype='application/zip', as_attachment=True,
+                             download_name=case['lot'] + '-ebay-photos.zip')
+        except (OSError, ValueError, KeyError, IndexError, BadZipFile):
+            output.close()
+            return 'Не вдалося перевірити цілісність фотографій.', 409
+
     @app.get('/case/<case_id>/analysis.zip')
     def analysis_archive(case_id):
         directory = get_case(case_id)

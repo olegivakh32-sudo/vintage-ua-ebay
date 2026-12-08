@@ -34,7 +34,8 @@ def tariff_candidates(proposal, cited_urls):
         if target.scheme != 'https' or target.netloc not in AUTHORITIES[system]:
             continue
         matches.setdefault(system, {}).setdefault(code, {'system': system, 'code': code,
-                                                        'url': url, 'basis': reason.strip()})
+                                                        'url': url, 'basis': reason.strip(),
+                                                        'confidence': 'REQUIRES_CLASSIFICATION_REVIEW'})
     candidates = [next(iter(codes.values())) for codes in matches.values() if len(codes) == 1]
     conflicts = [system for system, codes in matches.items() if len(codes) > 1]
     return {'status': 'SOURCE_REVIEW' if candidates or conflicts else 'UNVERIFIED',

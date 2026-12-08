@@ -57,6 +57,20 @@ class PhotoAnalysisTests(TestCase):
             self.assertEqual(client.get(route + '/analysis.zip', base_url=fake.origin).status_code, 401)
             with client.get(route + '/analysis.zip', base_url=fake.origin, headers=fake.headers) as response:
                 self.assertEqual(response.get_data(), (root / 'analysis.zip').read_bytes())
+            export_route = route + '/ebay-photos.zip'
+            self.assertEqual(client.get(export_route, base_url=fake.origin).status_code, 401)
+            self.assertEqual(fake.post(client, route + '/selection', data={
+                'order': ','.join(map(str, range(48, 0, -1))), 'main_photo': '25',
+            }).status_code, 303)
+            with client.get(export_route, base_url=fake.origin, headers=fake.headers) as response:
+                self.assertEqual(response.status_code, 200)
+                with ZipFile(BytesIO(response.get_data())) as exported:
+                    entries = json.loads(exported.read('manifest.json'))['photos']
+                    order = [row['original_photo'] for row in entries]
+                    self.assertEqual(order, [25, *range(47, 25, -1), 24])
+                    self.assertEqual([row['sha256'] for row in entries],
+                                     [original['photo_sha256'][number - 1] for number in order])
+            self.assertEqual(load(case / 'case.json'), original)
             self.assertEqual(fake.post(client, route + '/validate-local').status_code, 303)
             result = root / 'receipt.zip'
             with ZipFile(result, 'w') as output:

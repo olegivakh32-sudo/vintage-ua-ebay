@@ -17,7 +17,8 @@ from catalog_policy import category_purpose_supported, compatible_category_leaf
 from customs_evidence import tariff_candidates
 from market_profit import amount
 from official_product_sources import manufacturer_reference
-from p111_research import compare_verified_analogues, evidence_phrase, met_discovery, photo_audit_leads, regional_queries
+from p111_research import compare_verified_analogues, evidence_phrase, met_discovery, photo_audit_leads, regional_queries, visual_search_plan
+from p112_commercial import provisional_shipping
 from s1_acceptance import durable_report
 
 
@@ -254,9 +255,11 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     plan = query_plan(identity, markings, confirmed.get('brand', ''), confirmed.get('model', ''))
     regional_phrase = evidence_phrase(' '.join(filter(None, (identity, confirmed.get('brand'), confirmed.get('model')))), evidence)
     sources = public_urls(urls_from_card(card))
-    regional = regional_queries(regional_phrase)
+    visual_plan = visual_search_plan(identity, evidence)
+    regional = list({row['url']: row for phrase in [regional_phrase, *(row['phrase'] for row in visual_plan)]
+                     for row in regional_queries(phrase)}.values())
     cached = cache.exchange(plan, (), now=time())
-    search_plan = [{'kind': 'provider_discovery_v3', 'phrase': regional_phrase}, *plan] if plan else []
+    search_plan = [{'kind': 'provider_discovery_v4', 'phrase': regional_phrase}, *visual_plan, *plan] if plan else []
     provider_cached = cache.exchange(search_plan, (), now=time())
     if online and not provider_cached:
         archive = archive_search(plan)
@@ -266,6 +269,10 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
         fallback = {'status': archive['status'], 'urls': []}
     alternative = (met_discovery(regional_phrase) if online and not provider_cached
                    and not archive['urls'] and not fallback['urls'] else {'status': 'NOT_NEEDED', 'urls': []})
+    if online and not provider_cached and alternative['status'] == 'DISCOVERY_ONLY' and not alternative['urls']:
+        focused = next((row['phrase'] for row in visual_plan if row['phrase'] != regional_phrase), None)
+        if focused:
+            alternative = met_discovery(focused)
     discovered = [*archive['urls'], *fallback['urls'], *alternative['urls']]
     cache.exchange(search_plan, discovered, now=time())
     cache.exchange(plan, [*sources, *discovered], now=time())
@@ -276,9 +283,11 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
                                as_of=today, rate=supplied.get('nbu_rate'))
                if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
     sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
+    package = supplied.get('packed_measurements') or {}
+    shipping = provisional_shipping(shipping_review(package, card.get('draft') or {}), package)
     return {
         'lot': card['lot'], 'source_plan': plan + photo_search_leads(evidence),
-        'regional_queries': regional, 'alternative_catalogue': alternative,
+        'regional_queries': regional, 'visual_search_plan': visual_plan, 'alternative_catalogue': alternative,
         'photo_audit': photo_audit_leads(supplied.get('photo_audit'), supplied.get('bound_photo_sha256', [])),
         'verified_analogues': compare_verified_analogues(supplied.get('analogues', []), confirmed,
                                                        supplied.get('bound_photo_sha256', [])), 'archived_source_leads': sources,
@@ -288,7 +297,7 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
         'seo': review.get('seo'), 'recognition': review.get('recognition'),
         'category': category_review(identity, supplied.get('taxonomy', []), verified_period=confirmed.get('period')),
         'prior_category': review.get('category'), 'sale_scope': card.get('sellable_scope'),
-        'valuation': sales, 'market_comparison': markets, 'shipping': shipping_review(supplied.get('packed_measurements', {}), card.get('draft') or {}),
+        'valuation': sales, 'market_comparison': markets, 'shipping': shipping,
         'prior_measurements': (review.get('shipping') or {}).get('measurements'),
         'customs': tariff_candidates(supplied.get('customs', {}), public_urls(supplied.get('customs_sources', []))),
         'compliance': review.get('compliance'),

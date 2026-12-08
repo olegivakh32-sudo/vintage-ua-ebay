@@ -25,6 +25,8 @@ def regional_queries(phrase):
          'https://www.europeana.eu/en/search?' + urlencode({'query': query})},
         {'region': 'UA', 'provider': 'OLX asking prices', 'url':
          'https://www.olx.ua/uk/list/q-' + quote(query, safe='') + '/'},
+        {'region': 'UA', 'provider': 'Violity auction search', 'url':
+         'https://violity.com/ua/search/result?' + urlencode({'q': query})},
     ]
 
 
@@ -110,6 +112,23 @@ def evidence_phrase(identity, evidence):
                     and re.fullmatch(r"[\w .,'&:/-]{3,90}", value, re.UNICODE)):
                 tokens.append(value)
     return ' '.join(dict.fromkeys([identity, *tokens[:3]])).strip()[:160]
+
+
+def visual_search_plan(identity, evidence):
+    """Search observed motifs, model markings, and visible numbered sequences separately."""
+    candidates = []
+    for field in ('marking', 'feature'):
+        for row in evidence.get(field, []):
+            value = str(row.get('value', '')).strip()
+            if (row.get('status') != 'PHOTO_OBSERVATION' or not row.get('photos')
+                    or not re.fullmatch(r"[\w .,'&:/-]{3,90}", value)):
+                continue
+            if field == 'marking' and row.get('marking_kind') != 'MODEL_NUMBER':
+                continue
+            candidates.append({'phrase': f'{identity} {value}'.strip()[:160],
+                               'kind': 'MODEL_NUMBER' if field == 'marking' else 'VISIBLE_FEATURE',
+                               'photos': row['photos']})
+    return list({row['phrase'].casefold(): row for row in candidates}.values())[:6]
 
 
 def photo_audit_leads(audit, photo_hashes):
