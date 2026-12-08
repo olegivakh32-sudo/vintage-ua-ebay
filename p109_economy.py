@@ -118,7 +118,7 @@ def verified_prior_count(payload, seal, receipt_bytes):
 
 
 def one_request(payload, post, reserve, record, approved, *, photo_count, prior_count=None,
-                input_ceiling=INPUT_LIMIT):
+                input_ceiling=INPUT_LIMIT, count_provenance=None):
     if (set(payload) != {'model', 'input', 'text', 'max_output_tokens', 'reasoning', 'store',
                          'truncation', 'service_tier'} or payload['model'] != TERRA
             or payload['max_output_tokens'] != OUTPUT_LIMIT or payload['service_tier'] != 'default'
@@ -135,8 +135,7 @@ def one_request(payload, post, reserve, record, approved, *, photo_count, prior_
     row = {'step': 'photos', 'status': 'IN_FLIGHT', 'reserved_usd': str(amount), 'input_tokens_counted': tokens,
            'request_sha256': sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()}
     if prior_count is not None:
-        row['count_run_id'] = COUNT_RUN
-        row['count_receipt_sha256'] = COUNT_RECEIPT_SHA256
+        row.update(count_provenance or {'count_run_id': COUNT_RUN, 'count_receipt_sha256': COUNT_RECEIPT_SHA256})
     record(row)
     result = post('/responses', payload)
     usage = result.get('usage') or {}
