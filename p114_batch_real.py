@@ -112,10 +112,10 @@ def execute(plan, args, revision, rates):
         if identifier != grant_id(row) or maximum != Decimal(row['maximum_usd']):
             raise StopRun('P114_PAID_GRANT_MISMATCH')
         ready.append((row, case, candidate, lineage, scope, grant, signature, maximum))
-    run_ready(ready, args.work, revision, secret, rates)
+    run_ready(ready, args.work, revision, public, secret, rates)
 
 
-def run_ready(ready, workspace, revision, secret, rates):
+def run_ready(ready, workspace, revision, public, secret, rates):
     # Claim all three immutable, deterministic grants before any provider call.
     for row, case, candidate, lineage, scope, grant, signature, maximum in ready:
         reserve_grant(grant, signature, public, **scope, maximum_plan_usd=maximum)

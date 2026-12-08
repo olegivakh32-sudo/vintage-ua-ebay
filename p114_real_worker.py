@@ -95,7 +95,7 @@ def run_stage(directory, envelope, revision, public, secret, plan, spec, key, ru
                     with TemporaryDirectory(dir=scratch) as photos:
                         payload_checked(candidate, Path(photos), row)
                     checked.append((row, case, candidate, lineage, scope, grant, signature, maximum))
-            run_ready(checked, directory, revision, secret, envelope['rates'])
+            run_ready(checked, directory, revision, public, secret, envelope['rates'])
     except Exception as error:
         t.durable_report(directory/'stop.json', {'reason': str(error) if isinstance(error, StopRun) else type(error).__name__})
         raise
