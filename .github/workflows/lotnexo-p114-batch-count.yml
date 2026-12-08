@@ -1,0 +1,32 @@
+name: LOTNEXO P114 batch count only
+on:
+  push:
+    tags: [lotnexo-p114-batch-count-v1]
+permissions: {}
+concurrency:
+  group: lotnexo-p114-batch-count-v1
+  cancel-in-progress: false
+jobs:
+  count:
+    if: github.repository_id == '1360288723' && github.ref == 'refs/tags/lotnexo-p114-batch-count-v1' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lotnexo-count-venv"
+          "$RUNNER_TEMP/lotnexo-count-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt
+      - name: Count the three sealed requests
+        env:
+          LOTNEXO_PROJECT: ckkhsyljhwxodpucbomn
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/lotnexo-count-venv/bin/python" -B p114_batch_count_worker.py worker "$RUNNER_TEMP/lotnexo-p114-count"
