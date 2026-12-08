@@ -129,6 +129,8 @@ progress{width:100%;height:1.15rem}
 <details><summary>Маркування для перевірки</summary>
 {% for lead in result.research.marking_review %}<p>{{ lead.text }} · фото №{{ lead.photos|join(', ') }} · результат OCR</p>{% endfor %}
 </details>{% endif %}
+{% if result and (result.get('research') or {}).get('economy_fallback') %}
+<p>Для повнішого розпізнавання потрібен підрахунок токенів і окреме погодження економного аналізу до $0,04.</p>{% endif %}
 {% if result and result.get('p113_status') %}<p>{{ result.p113_status }}</p>{% endif %}
 {% if result and result.fields.get('item_count') %}<p>Предметів у комплекті: {{ result.fields.item_count }}{% if result.fields.get('item_numbers') %} · №{{ result.fields.item_numbers|join(', ') }}{% endif %}</p>{% endif %}
 {% if result and result.fields.get('inventory') %}<ul>{% for part in result.fields.inventory %}<li>{{ part.label }} × {{ part.quantity }}</li>{% endfor %}</ul>{% endif %}
@@ -469,6 +471,11 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             research['photo_audit'] = summary
             research['catalogue_photo_leads'] = catalogue_photo_leads(photos)
             research['marking_review'] = repeated_markings(photos)
+            if not card.get('fields', {}).get('type') and not summary['queries'] and not research['catalogue_photo_leads']:
+                research['economy_fallback'] = {'status': 'COUNT_AND_OWNER_APPROVAL_REQUIRED',
+                                                'target_usd': '0.04', 'paid_requests': 0}
+            else:
+                research.pop('economy_fallback', None)
             identity = (card.get('fields') or {}).get('type') or (card.get('owner_fields') or {}).get('type')
             research['regional_queries'] = regional_queries(identity)
             if (identity or summary['queries'] or research['catalogue_photo_leads']) and os.environ.get('LOTNEXO_FREE_RESEARCH') == '1':

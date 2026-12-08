@@ -117,14 +117,16 @@ def verified_prior_count(payload, seal, receipt_bytes):
     return receipt['input_tokens']
 
 
-def one_request(payload, post, reserve, record, approved, *, photo_count, prior_count=None):
+def one_request(payload, post, reserve, record, approved, *, photo_count, prior_count=None,
+                input_ceiling=INPUT_LIMIT):
     if (set(payload) != {'model', 'input', 'text', 'max_output_tokens', 'reasoning', 'store',
                          'truncation', 'service_tier'} or payload['model'] != TERRA
             or payload['max_output_tokens'] != OUTPUT_LIMIT or payload['service_tier'] != 'default'
-            or not MAXIMUM <= approved <= CAP):
+            or type(input_ceiling) is not int or not 1 <= input_ceiling <= INPUT_LIMIT
+            or not cost(TERRA, input_ceiling, OUTPUT_LIMIT, 0) <= approved <= CAP):
         raise StopRun('P109_PROFILE_OR_CAP_INVALID')
     tokens = token_count(payload, post) if prior_count is None else prior_count
-    if type(tokens) is not int or not 1 <= tokens <= INPUT_LIMIT:
+    if type(tokens) is not int or not 1 <= tokens <= input_ceiling:
         raise StopRun('P109_INPUT_LIMIT')
     amount = cost(TERRA, tokens, OUTPUT_LIMIT, 0)
     if amount > approved:

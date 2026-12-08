@@ -124,3 +124,18 @@ class EconomyTests(TestCase):
         from p109_economy import verified_prior_count
         with self.assertRaisesRegex(StopRun, 'P109_COUNT_RECEIPT_DIGEST_MISMATCH'):
             verified_prior_count({}, {}, b'{}')
+
+
+class P114BudgetTests(TestCase):
+    def test_over_budget_count_cannot_reserve_or_generate(self):
+        events = []
+
+        def provider(path, payload):
+            events.append(path)
+            return {'input_tokens': 28_001}
+
+        with self.assertRaisesRegex(StopRun, 'P109_INPUT_LIMIT'):
+            one_request(payload_for([]), provider, lambda cost: events.append('reserve'),
+                        lambda row: events.append('journal'), Decimal('0.04'),
+                        photo_count=0, input_ceiling=28_000)
+        self.assertEqual(events, ['/responses/input_tokens'])

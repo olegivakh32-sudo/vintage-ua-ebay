@@ -12,6 +12,7 @@ import subprocess
 from zipfile import ZipFile
 
 from PIL import Image, ImageOps
+from PIL.ImageFilter import MaxFilter
 
 from mobile_photos import measurement_hint
 from owner_photo_trial import verified_inputs
@@ -29,6 +30,27 @@ def image_signature(image):
             result = (result << 1) | (data[i] > data[i + 1])
     return result
 
+
+
+def illuminated_display(image):
+    """Find a broad, solid green LCD region as an evidence-frame hint."""
+    sample = image.convert('RGB')
+    sample.thumbnail((256, 256))
+    width, height = sample.size
+    mask = Image.new('L', sample.size)
+    channels = iter(sample.tobytes())
+    mask.putdata([255 if green >= 75 and green >= red * 1.8 and green >= blue * 1.8 else 0
+                  for red, green, blue in zip(channels, channels, channels)])
+    bounds = mask.filter(MaxFilter(3)).getbbox()
+    if not bounds:
+        return False
+    left, top, right, bottom = bounds
+    span_x, span_y = right - left, bottom - top
+    if not (width * .15 <= span_x <= width * .85 and 2.2 <= span_x / span_y <= 6.5
+            and span_y >= height * .035):
+        return False
+    coverage = mask.crop(bounds).histogram()[255] / (span_x * span_y)
+    return coverage >= .68
 
 def ocr_candidates(image, executable, timeout=8):
     if not executable:
@@ -71,7 +93,7 @@ def scan(archive, *, ocr=True, ocr_budget=18):
                 with ImageOps.exif_transpose(original) as image:
                     signature = image_signature(image)
                     codes = read_retail_codes(image)
-                    instrument = measurement_hint(image, '')
+                    instrument = 'display' if illuminated_display(image) else measurement_hint(image, '')
                     words = []
                     if executable and ocr_remaining > 0:
                         started = monotonic()
