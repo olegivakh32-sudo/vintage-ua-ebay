@@ -81,7 +81,21 @@ def main():
         password = os.environ['LOTNEXO_TEST_PASSWORD']
         if len(password) < 24:
             raise ValueError('A dedicated owner password of at least 24 characters is required.')
-        app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads, photo_analysis=analysis)
+        queue = None
+        if queue_path := os.environ.get('LOTNEXO_ANALYSIS_DB'):
+            from threading import Thread
+            from p115_queue import AnalysisQueue
+            from p115_worker import serve_worker
+
+            queue = AnalysisQueue(queue_path)
+            adapter = None
+            if os.environ.get('LOTNEXO_PERMANENT_PAID') == '1':
+                from p115_economy import Economy
+
+                adapter = Economy(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'])
+            Thread(target=serve_worker, args=(queue, root, adapter), daemon=True).start()
+        app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
+                         photo_analysis=analysis, analysis_queue=queue)
         serve(app, host='0.0.0.0', port=int(os.environ['PORT']), threads=1,
               max_request_body_size=ARCHIVE_LIMIT + 1024 * 1024, url_scheme='https')
 

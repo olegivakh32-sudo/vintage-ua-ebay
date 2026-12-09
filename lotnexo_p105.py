@@ -120,7 +120,18 @@ progress{width:100%;height:1.15rem}
 {% endif %}
 </section><section><h2>Картка товару</h2>
 <form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">
-<button>Аналіз товару</button><small>Безкоштовний режим · ліміт $0</small></form>
+<button>Аналіз товару</button><small>{{ 'Межі платного аналізу задає власник' if permanent_paid else 'Безкоштовний режим · ліміт $0' }}</small></form>
+{% if permanent_paid %}
+<details><summary>Дозвіл на платний аналіз</summary>
+<form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">
+<label>На лот, USD <input name="lot" inputmode="decimal" required></label>
+<label>На день, USD <input name="day" inputmode="decimal" required></label>
+<label>На місяць, USD <input name="month" inputmode="decimal" required></label>
+<button name="action" value="authorize">Погодити ці ліміти</button></form>
+<form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">
+<button name="action" value="revoke">Відкликати дозвіл</button></form></details>
+{% endif %}
+{% if queue_status %}<p>{{ {'QUEUED':'У черзі','PREPARING':'Фото перевіряються','RESULT_READY':'Результат готовий','IMPORTED':'Результат збережено','IN_FLIGHT':'Аналіз триває','RECONCILE':'Потрібна звірка виконання'}.get(queue_status.status, 'Потрібна перевірка') }}</p>{% endif %}
 {% if result and (result.get('research') or {}).get('catalogue_photo_leads') %}
 <details><summary>Збіги маркувань у каталогах</summary>
 {% for lead in result.research.catalogue_photo_leads %}<p>{{ lead.reference.brand }} {{ lead.reference.model }} · потрібна перевірка · <a href="{{ lead.reference.source }}">Каталог виробника</a></p>{% endfor %}</details>
@@ -254,7 +265,7 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None):
+def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None, analysis_queue=None):
     if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
         raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
     if not preview_origin and len(password) < 12:
@@ -428,6 +439,30 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         response.headers['Cache-Control'] = 'no-store'
         return response
 
+    @app.post('/case/<case_id>/analysis-authorization')
+    def analysis_authorization(case_id):
+        get_case(case_id)
+        if analysis_queue is None or os.environ.get('LOTNEXO_PERMANENT_PAID') != '1':
+            abort(404)
+        if request.form.get('action') == 'revoke':
+            analysis_queue.revoke('owner')
+        elif request.form.get('action') == 'authorize':
+            from market_profit import amount
+
+            amounts = {}
+            for key in ('lot', 'day', 'month'):
+                value = amount(request.form.get(key))
+                if value is None or value * 1_000_000 != int(value * 1_000_000):
+                    return 'Вкажіть коректні межі бюджету в доларах США.', 400
+                amounts[key] = int(value * 1_000_000)
+            try:
+                analysis_queue.authorize('owner', **amounts)
+            except ValueError:
+                return 'Перевірте межі бюджету на лот, день і місяць.', 400
+        else:
+            abort(400)
+        return redirect(url_for('display', case_id=case_id), code=303)
+
     @app.post('/case/<case_id>/analyse-card')
     def analyse_card(case_id):
         from market_profit import amount
@@ -443,6 +478,9 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             'status': 'REVIEW', 'fields': {}, 'seo': {}, 'manufacturer_reference': {}, 'commercial': {},
             'cost_usd': '0', 'publication_enabled': False, 'hold_archive_sha256': case['archive_sha256'],
         }
+        if analysis_queue is not None and request.form.get('manual') != '1':
+            analysis_queue.enqueue('owner', case_id, case['archive_sha256'])
+            return redirect(url_for('display', case_id=case_id), code=303)
         if request.form.get('manual') == '1':
             values = {}
             card['owner_fields'] = {}
@@ -513,6 +551,10 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     @app.get('/case/<case_id>')
     def display(case_id):
         directory = get_case(case_id)
+        if analysis_queue is not None:
+            from p115_worker import import_results
+
+            import_results(analysis_queue, root, save_state, 'owner', case_id)
         card = directory / 'commercial.json'
         case = read_case(directory)
         analysis = photo_analysis(directory) if photo_analysis else None
@@ -530,7 +572,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             from p114_recognition import field_estimates
 
             estimate_commercial(field_estimates(structure(result)))
-        return render_template_string(PAGE, case=case, status_label=status_label, ebay_order=ebay_order,
+        return render_template_string(PAGE, case=case, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
                                       result=result, manual_labels=manual_labels,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
