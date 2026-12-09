@@ -44,14 +44,19 @@ def process(queue, root, paid_adapter=None):
         return True
     if paid_adapter is not None and queue.enabled(job['owner']):
         from p115_queue import QueueBlocked
+        from s1_acceptance import StopRun
 
         with TemporaryDirectory() as work:
-            proposal = paid_adapter.prepare(job, root, Path(work), result)
+            try:
+                proposal = paid_adapter.prepare(job, root, Path(work), result)
+            except (StopRun, OSError, ValueError):
+                proposal = None
+                result['paid_status'] = 'PRECHECK_REVIEW'
             if proposal:
                 try:
                     queue.begin_paid(job, proposal.ceiling)
                 except QueueBlocked as exc:
-                    if str(exc) == 'LEASE_LOST':
+                    if str(exc) in {'LEASE_LOST', 'RESERVATION_UNVERIFIED'}:
                         raise
                     result['paid_status'] = str(exc)
                 else:

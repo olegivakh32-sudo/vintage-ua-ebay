@@ -53,3 +53,17 @@ class PermanentQueueTests(TestCase):
             self.assertNotEqual(first['lease'], second['lease'])
             with self.assertRaisesRegex(QueueBlocked, 'LEASE_LOST'):
                 self.queue.finish(first, {})
+
+
+class CloudReservationTests(TestCase):
+    def test_cloud_worker_requires_matching_reservation_acknowledgement(self):
+        from p115_cloud_queue import CloudQueue
+
+        queue = CloudQueue('a'*20, 'test-binding')
+        job = {'id': 'job-id', 'lease': 'lease-id', 'owner': 'owner'}
+        with patch.object(queue, 'command', return_value=None):
+            with self.assertRaisesRegex(QueueBlocked, 'RESERVATION_UNVERIFIED'):
+                queue.begin_paid(job, 28000)
+        with patch.object(queue, 'command', return_value={'reservation':'job-id','ceiling':28000}) as call:
+            queue.begin_paid(job, 28000)
+            call.assert_called_once_with('begin_paid', id='job-id', lease='lease-id', ceiling=28000)

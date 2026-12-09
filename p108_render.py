@@ -82,12 +82,23 @@ def main():
         if len(password) < 24:
             raise ValueError('A dedicated owner password of at least 24 characters is required.')
         queue = None
-        if queue_path := os.environ.get('LOTNEXO_ANALYSIS_DB'):
-            from threading import Thread
+        project = os.environ.get('LOTNEXO_ANALYSIS_PROJECT')
+        queue_path = os.environ.get('LOTNEXO_ANALYSIS_DB')
+        if project and queue_path:
+            raise ValueError('Select one analysis queue backend.')
+        if project:
+            from p115_cloud_queue import CloudQueue
+
+            queue = CloudQueue(project, os.environ['LOTNEXO_SUPABASE_KEY'])
+            queue.enabled('owner')
+        elif queue_path:
             from p115_queue import AnalysisQueue
-            from p115_worker import serve_worker
 
             queue = AnalysisQueue(queue_path)
+        if queue:
+            from threading import Thread
+            from p115_worker import serve_worker
+
             adapter = None
             if os.environ.get('LOTNEXO_PERMANENT_PAID') == '1':
                 from p115_economy import Economy
