@@ -79,6 +79,17 @@ BEGIN
     PERFORM lotnexo_analysis.queue_command('imported',tenant,next_job);
     data := lotnexo_analysis.queue_command('enqueue',tenant,next_job||'{"refresh_revision":3}');
     IF data->>'status' IS DISTINCT FROM 'IMPORTED' THEN RAISE EXCEPTION 'revision 3 repeated'; END IF;
+    data := lotnexo_analysis.queue_command('enqueue',tenant,next_job||'{"refresh_revision":4}');
+    IF data->>'status' IS DISTINCT FROM 'QUEUED' OR data->>'id' IS DISTINCT FROM next_job->>'id' THEN
+        RAISE EXCEPTION 'revision 4 did not preserve the old job';
+    END IF;
+    next_job := lotnexo_analysis.queue_command('claim',tenant,'{}');
+    data := lotnexo_analysis.queue_command('begin_paid',tenant,next_job||'{"ceiling":10000}');
+    IF data->>'blocked' IS DISTINCT FROM 'NOT_AUTHORIZED' THEN RAISE EXCEPTION 'revision 4 can bill'; END IF;
+    PERFORM lotnexo_analysis.queue_command('finish',tenant,next_job||jsonb_build_object('result','{"recognition_revision":4}'));
+    PERFORM lotnexo_analysis.queue_command('imported',tenant,next_job);
+    data := lotnexo_analysis.queue_command('enqueue',tenant,next_job||'{"refresh_revision":4}');
+    IF data->>'status' IS DISTINCT FROM 'IMPORTED' THEN RAISE EXCEPTION 'revision 4 repeated'; END IF;
 END;
 $$;
 ROLLBACK;

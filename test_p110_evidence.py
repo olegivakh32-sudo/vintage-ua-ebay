@@ -56,10 +56,32 @@ class P110EvidenceTests(TestCase):
             root = Path(tmp)
             photos = P107UploadTests.pictures(3)
             case_id = save_case(root, 'LOT-907', list(map(BytesIO, photos)), 3)
-            with patch('p110_photo_evidence.which', return_value='tesseract'), patch(
+            with patch('p110_photo_evidence.OCR_MODELS', root / 'missing-models'), \
+                    patch('p110_photo_evidence.which', return_value='tesseract'), patch(
                 'p110_photo_evidence.ocr_candidates', side_effect=[['cover'], ['front'], ['back']],
             ):
                 result = scan(root / case_id / 'originals.zip', preferred_photo=3)
         self.assertEqual([row['photo'] for row in result['frames']], [1, 2, 3])
         self.assertEqual(result['frames'][2]['ocr_candidates'], ['cover'])
         self.assertEqual(result['ocr_attempts'], 3)
+
+    def test_ocr_diagnostics_distinguish_failure_modes_without_stderr(self):
+        from subprocess import CalledProcessError, TimeoutExpired
+        from unittest.mock import patch
+
+        from PIL import Image
+        from p110_photo_evidence import ocr_candidates
+
+        failures = [(TimeoutExpired('ocr', 2), 'OCR_TIMEOUT', None),
+                    (CalledProcessError(30, 'ocr', stderr=b'private'), 'OCR_INPUT_DECODE_FAILED', 30),
+                    (CalledProcessError(31, 'ocr'), 'OCR_MEMORY_ERROR', 31),
+                    (CalledProcessError(-9, 'ocr'), 'OCR_SIGKILL_CAUSE_UNVERIFIED', -9),
+                    (CalledProcessError(2, 'ocr'), 'OCR_PROCESS_EXIT', 2)]
+        with Image.new('RGB', (20, 20)) as image:
+            for error, reason, code in failures:
+                with self.subTest(reason=reason), patch('p110_photo_evidence.subprocess.run', side_effect=error):
+                    status = {}
+                    self.assertIsNone(ocr_candidates(image, 'bundled', 2, diagnostic=status))
+                    self.assertEqual((status['reason'], status['returncode']), (reason, code))
+                    self.assertGreaterEqual(status['duration_ms'], 0)
+                    self.assertNotIn('private', str(status))

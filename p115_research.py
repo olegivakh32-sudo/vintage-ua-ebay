@@ -45,7 +45,8 @@ def component_status(*, probe=False):
 def research(directory, case, album, current):
     identity = card_identity(current)
     summary = photo_audit_leads(album, case['photo_sha256'])
-    summary.update({key: album.get(key) for key in ('ocr_available', 'ocr_attempts', 'ocr_failures')})
+    summary.update({key: album.get(key) for key in ('ocr_available', 'ocr_attempts', 'ocr_failures',
+                                                   'frames_with_ocr', 'ocr_diagnostics')})
     catalogue = catalogue_photo_leads(album)
     reference = catalogue[0]['reference'] if len(catalogue) == 1 else {}
     candidate = {key: reference[value] for key, value in (

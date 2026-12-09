@@ -53,7 +53,7 @@ class PhotoAnalysis:
                     with ImageOps.exif_transpose(original) as image:
                         sharpness = image_sharpness(image)
                         visual = composition_and_tone(image, sharpness)
-                        measurement = 'display' if illuminated_display(image) else measurement_hint(image, '')
+                        measurement = 'display' if illuminated_display(image) else measurement_hint(image, '', fine_graduations=True)
                         role = role_hints.get(index) or measurement
                         if not role and read_retail_codes(image):
                             role = 'markings'

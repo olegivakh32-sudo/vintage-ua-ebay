@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent / '.p115-tessdata'
+OCR_MAX_SIDE = 1100
 MODELS = {
     'eng': '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2',
     'ukr': 'd59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b',
@@ -48,7 +49,15 @@ def main():
         image = Image.new('RGB', (640, 150), 'white')
         ImageDraw.Draw(image).text((16, 20), 'LOTNEXO 115', font=ImageFont.load_default(size=68), fill='black')
     else:
-        image = Image.open(BytesIO(sys.stdin.buffer.read()))
+        try:
+            with Image.open(BytesIO(sys.stdin.buffer.read(OCR_MAX_SIDE ** 2 + 4096))) as source:
+                if source.mode != 'L' or max(source.size) > OCR_MAX_SIDE:
+                    raise ValueError('Unexpected OCR input')
+                image = source.copy()
+        except (OSError, ValueError):
+            sys.exit(30)
+        except MemoryError:
+            sys.exit(31)
     with image, PyTessBaseAPI(path=str(ROOT), lang='eng+ukr', psm=PSM.SPARSE_TEXT) as api:
         api.SetImage(image)
         if check:
@@ -60,4 +69,12 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] == ['--check']:
+        main()
+    else:
+        try:
+            main()
+        except MemoryError:
+            sys.exit(31)
+        except (RuntimeError, OSError, ValueError):
+            sys.exit(32)

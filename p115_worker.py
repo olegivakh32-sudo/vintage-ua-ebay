@@ -11,7 +11,7 @@ from p110_photo_evidence import scan
 from p115_research import apply_research, research
 
 
-RECOGNITION_REVISION = 3
+RECOGNITION_REVISION = 4
 _card_locks = WeakValueDictionary()
 _locks_guard = RLock()
 
@@ -40,7 +40,8 @@ def free_result(root, job):
     path, case = checked_case(root, job)
     current = path / 'commercial.json'
     card = json.loads(current.read_bytes()) if current.is_file() else {}
-    album = scan(path / 'originals.zip', ocr_budget=30, preferred_photo=case['main_photo'])
+    album = scan(path / 'originals.zip', ocr_budget=150, preferred_photo=case['main_photo'],
+                 ocr_timeout=25, max_ocr_attempts=8)
     discovery = research(path, case, album, card)
     return {'hold_archive_sha256': case['archive_sha256'], 'recognition_revision': RECOGNITION_REVISION,
             'free_analysis': discovery.pop('research'), 'discovery': discovery}

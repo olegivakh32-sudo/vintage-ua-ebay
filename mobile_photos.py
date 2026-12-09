@@ -12,7 +12,7 @@ PHOTO_DECODE_LOCK = Lock()
 _DARK_EDGE = re.compile(rb"[\xac-\xff][\x00-\x92]")
 
 
-def measurement_hint(image, filename):
+def measurement_hint(image, filename, *, fine_graduations=False):
     words = re.sub(r"[_-]+", " ", str(filename or "")).casefold()
     if re.search(r"\b(?:ruler|caliper|measuring tape|лінійк\w*|рулетк\w*|штангенциркул\w*)\b", words):
         return "ruler"
@@ -27,6 +27,14 @@ def measurement_hint(image, filename):
     for angle in (0, 90, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75):
         view = mono if angle == 0 else mono.rotate(angle, Image.Resampling.NEAREST, expand=True, fillcolor=128)
         if _has_ruler_ticks(view):
+            return "ruler"
+    if fine_graduations and max(image.size) > 520:
+        # A graduated strip can be too narrow after the 420px, multi-angle pass.
+        # Check the original axes once at a higher resolution for fine ticks.
+        fine = image.convert('L')
+        fine.thumbnail((760, 760))
+        fine = ImageOps.autocontrast(fine, cutoff=(.15, 1))
+        if _has_ruler_ticks(fine) or _has_ruler_ticks(fine.transpose(Image.Transpose.ROTATE_90)):
             return "ruler"
     if _has_digit_cluster(mono) or _has_digit_cluster(ImageOps.invert(mono)):
         return "display"
