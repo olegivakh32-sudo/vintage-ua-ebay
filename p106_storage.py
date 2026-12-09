@@ -25,11 +25,14 @@ class StorageUnavailable(RuntimeError):
 
 
 class TestStorage:
-    def __init__(self, url, api_key, email, password, uid):
+    def __init__(self, url, api_key, email, password, uid, *, bucket=BUCKET):
         if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co', url):
             raise ValueError('Expected a Supabase project HTTPS URL.')
         if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', uid):
             raise ValueError('Expected the dedicated Supabase Auth user UUID.')
+        if bucket not in {BUCKET, 'lotnexo-p115-test'}:
+            raise ValueError('Unexpected private storage bucket.')
+        self.bucket = bucket
         self.url = url
         self.api_key = api_key
         self.email = email
@@ -39,9 +42,11 @@ class TestStorage:
         self.expires = 0
 
     @classmethod
-    def from_env(cls):
-        return cls(*(os.environ['P106_SUPABASE_' + name] for name in
-                     ('URL', 'PUBLIC_KEY', 'EMAIL', 'PASSWORD', 'UID')))
+    def from_env(cls, *, acceptance=False):
+        prefix = 'P115_SUPABASE_' if acceptance else 'P106_SUPABASE_'
+        return cls(*(os.environ[prefix + name] for name in
+                     ('URL', 'PUBLIC_KEY', 'EMAIL', 'PASSWORD', 'UID')),
+                   bucket='lotnexo-p115-test' if acceptance else BUCKET)
 
     def _request(self, method, path, **options):
         try:
@@ -69,7 +74,7 @@ class TestStorage:
             raise StorageUnavailable('P106_STORAGE_REQUEST_FAILED') from None
 
     def names(self):
-        with self._request('POST', 'object/list/' + BUCKET,
+        with self._request('POST', 'object/list/' + self.bucket,
                            json={'prefix': '', 'limit': CASE_LIMIT * (1 + len(STATE_FILES)) + 1}) as response:
             rows = response.json()
         allowed = {'originals.zip', *STATE_FILES}
@@ -90,7 +95,7 @@ class TestStorage:
             raise ValueError('Invalid P106 object name.')
         if not 0 < len(data) <= (ARCHIVE_LIMIT if archive else STATE_LIMIT):
             raise ValueError('Перевищено ліміт збереження P106.')
-        with self._request('POST', f'object/{BUCKET}/{case_id}-{member}', data=data,
+        with self._request('POST', f'object/{self.bucket}/{case_id}-{member}', data=data,
                            headers={'Content-Type': 'application/zip' if archive else 'application/json',
                                     'x-upsert': 'false' if archive else 'true'}):
             pass
@@ -98,7 +103,7 @@ class TestStorage:
     def get(self, name, limit):
         data = bytearray()
         try:
-            with self._request('GET', f'object/authenticated/{BUCKET}/{name}', stream=True) as response:
+            with self._request('GET', f'object/authenticated/{self.bucket}/{name}', stream=True) as response:
                 for chunk in response.iter_content(chunk_size=65536):
                     data.extend(chunk)
                     if len(data) > limit:

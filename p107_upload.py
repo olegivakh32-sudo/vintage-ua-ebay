@@ -14,7 +14,7 @@ from PIL import Image
 from lotnexo_p105 import load, save_case
 from owner_photo_trial import FILE_LIMIT, MAX_FRAMES
 from s1_acceptance import durable_report
-from p106_storage import BUCKET, CASE_ID, CASE_LIMIT, STATE_FILES, STATE_LIMIT, StorageUnavailable, TestStorage
+from p106_storage import CASE_ID, CASE_LIMIT, STATE_FILES, STATE_LIMIT, StorageUnavailable, TestStorage
 
 PART = 2 * 1024 * 1024
 TOTAL = 256 * 1024 * 1024
@@ -26,7 +26,7 @@ class UploadStorage(TestStorage):
     def objects(self):
         names = set()
         for offset in (0, 500, 1000):
-            with self._request('POST', 'object/list/' + BUCKET,
+            with self._request('POST', 'object/list/' + self.bucket,
                                json={'prefix': '', 'limit': 500, 'offset': offset,
                                      'sortBy': {'column': 'name', 'order': 'asc'}}) as response:
                 rows = response.json()
@@ -45,7 +45,7 @@ class UploadStorage(TestStorage):
         if not MEMBER.fullmatch(name) or not 0 < len(data) <= (PART if name.endswith('.part') else STATE_LIMIT):
             raise ValueError('Некоректна частина завантаження.')
         try:
-            with self._request('POST', f'object/{BUCKET}/{name}', data=data,
+            with self._request('POST', f'object/{self.bucket}/{name}', data=data,
                                headers={'Content-Type': 'application/octet-stream' if name.endswith('.part')
                                         else 'application/json', 'x-upsert': 'false'}):
                 pass
@@ -55,7 +55,7 @@ class UploadStorage(TestStorage):
                 raise StorageUnavailable('P107_OBJECT_MISMATCH') from None
 
     def discard(self, names):
-        with self._request('DELETE', 'object/' + BUCKET, json={'prefixes': sorted(names)}):
+        with self._request('DELETE', 'object/' + self.bucket, json={'prefixes': sorted(names)}):
             pass
 
 

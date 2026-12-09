@@ -274,6 +274,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError('Потрібен приватний каталог тестових карток.')
     app = Flask(__name__)
+    acceptance_boot = uuid4().hex
     app.config['MAX_CONTENT_LENGTH'] = MAX_FRAMES * FILE_LIMIT + 1024 * 1024
 
     if storage:
@@ -438,6 +439,16 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         response = jsonify(prime_diagnostics())
         response.headers['Cache-Control'] = 'no-store'
         return response
+
+    @app.get('/diagnostics/p115-acceptance')
+    def p115_acceptance():
+        if analysis_queue is None or os.environ.get('LOTNEXO_P115_ACCEPTANCE') != '1':
+            abort(404)
+        revision = os.environ.get('RENDER_GIT_COMMIT', '')
+        return jsonify(profile='P115_FREE_ACCEPTANCE',
+                       revision=revision if re.fullmatch('[0-9a-f]{40}', revision) else None,
+                       paid=False, authorization_enabled=analysis_queue.enabled('owner'),
+                       instance=acceptance_boot)
 
     @app.post('/case/<case_id>/analysis-authorization')
     def analysis_authorization(case_id):

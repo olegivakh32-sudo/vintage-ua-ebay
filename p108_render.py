@@ -33,7 +33,16 @@ def main():
     if sum(bool(action) for action in (args.ingest, args.collect, args.submit_zero)) > 1:
         parser.error('Use one operator action at a time.')
     online = args.free_research or os.environ.get('LOTNEXO_FREE_RESEARCH') == '1'
-    storage = UploadStorage.from_env()
+    acceptance = os.environ.get('LOTNEXO_P115_ACCEPTANCE') == '1'
+    if acceptance:
+        project = os.environ.get('LOTNEXO_ANALYSIS_PROJECT')
+        if (not project or os.environ.get('P115_SUPABASE_URL') != f'https://{project}.supabase.co'
+                or os.environ.get('LOTNEXO_ANALYSIS_DB') or os.environ.get('LOTNEXO_PERMANENT_PAID')
+                or os.environ.get('P094_PILOT_OPENAI_API_KEY')):
+            parser.error('P115 acceptance requires an isolated cloud queue and no paid provider binding.')
+        if os.environ.get('RENDER_SERVICE_NAME') != 'lotnexo-p115-acceptance':
+            parser.error('P115 acceptance requires its dedicated Render service.')
+    storage = UploadStorage.from_env(acceptance=acceptance)
     with TemporaryDirectory(prefix='lotnexo-p106-') as directory:
         root = Path(directory)
         uploads = Uploads(root, storage, max_frames=INTAKE_LIMIT)
