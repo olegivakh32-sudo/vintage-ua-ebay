@@ -64,11 +64,11 @@ def count_batch(archive, secret):
     return {'status': 'COUNTED_WITHOUT_GENERATION', 'lots': rows, 'paid_requests': 0, 'budget_reserved': False}
 
 
-def quote(result, revision, run_id, rates):
+def quote(result, revision, run_id, rates, *, as_of=None):
     from datetime import datetime, timezone
     from p109_economy import require_rate_check
 
-    require_rate_check(rates, datetime.now(timezone.utc))
+    require_rate_check(rates, as_of or datetime.now(timezone.utc))
     rows = result['lots']
     if (result['status'] != 'COUNTED_WITHOUT_GENERATION' or result['revision'] != revision
             or result['run_id'] != run_id or result['paid_requests'] != 0 or result['budget_reserved'] is not False

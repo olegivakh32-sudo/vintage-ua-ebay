@@ -20,11 +20,11 @@ from p114_batch_count_worker import ARCHIVE_HASH, BYTES, INPUTS
 from p114_batch_real import approved_plan, grant_id, payload_checked, run_ready, scope_for
 from s1_acceptance import StopRun
 
-TAG = 'lotnexo-p114-batch-real-v1'
+TAG = 'lotnexo-p114-batch-real-v2'
 REF = 'refs/tags/' + TAG
 WORKFLOW = '.github/workflows/lotnexo-p114-batch-real.yml'
-JOB = '2dece5b3-37c9-486c-aad2-2bcdb2eba9b7'
-PROFILE = 'P114_BATCH_REAL_V1'
+JOB = 'ffdd5b6b-8f39-4856-8158-af7ee4f07567'
+PROFILE = 'P114_BATCH_REAL_V2'
 
 
 def authorization(envelope, revision, receipt, public):
@@ -61,7 +61,7 @@ def worker(project, directory):
     public = bytes.fromhex(os.environ['LOTNEXO_GRANT_PUBLIC_KEY'])
     if not secret or len(public) != 32:
         raise StopRun('P114_CREDENTIALS_UNAVAILABLE')
-    endpoint = f'https://{project}.supabase.co/functions/v1/lotnexo-p114-batch-real'
+    endpoint = f'https://{project}.supabase.co/functions/v1/lotnexo-p114-batch-real-v2'
     data = t.read_json('POST', endpoint, headers={'Authorization': 'Bearer '+t.oidc_token(), 'X-LOTNEXO-Job': JOB})
     if data.get('sha256') != ARCHIVE_HASH or data.get('bytes') != BYTES:
         raise StopRun('P114_BATCH_MISMATCH')

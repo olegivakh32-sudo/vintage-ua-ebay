@@ -31,7 +31,7 @@ BATCH_CAP = Decimal('.09')
 PROVENANCE = {'count_run_id': COUNT_RUN, 'count_receipt_sha256': RECEIPT_SHA256}
 
 
-def approved_plan(bundle, rates):
+def approved_plan(bundle, rates, *, as_of=None):
     raw = bundle.read_bytes()
     if sha256(raw).hexdigest() != BUNDLE_SHA256:
         raise StopRun('P114_COUNT_BUNDLE_CHANGED')
@@ -39,7 +39,7 @@ def approved_plan(bundle, rates):
         receipt = archive.read('count.json')
     if sha256(receipt).hexdigest() != RECEIPT_SHA256:
         raise StopRun('P114_COUNT_RECEIPT_CHANGED')
-    plan = quote(json.loads(receipt), COUNT_REVISION, COUNT_RUN, rates)
+    plan = quote(json.loads(receipt), COUNT_REVISION, COUNT_RUN, rates, as_of=as_of)
     if (not plan['exact_batch_maximum_usd'] or Decimal(plan['exact_batch_maximum_usd']) > BATCH_CAP
             or any(Decimal(row['maximum_usd']) > PER_LOT for row in plan['lots'])):
         raise StopRun('P114_PAID_BUDGET_EXCEEDED')
