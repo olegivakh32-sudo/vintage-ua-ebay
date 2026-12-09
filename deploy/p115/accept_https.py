@@ -43,8 +43,18 @@ def main():
         return reply
 
     call('GET','/',401)
-    session.auth = ('owner', os.environ.get('LOTNEXO_TEST_PASSWORD') or getpass('Пароль тестового власника: '))
+    login = call('GET', '/login')
+    nonce = re.search(r'name="login_token" value="([A-Za-z0-9_-]{43})"', login.text)
+    require(nonce, 'Login CSRF token missing')
     session.headers['Origin'] = args.origin
+    call('POST', '/login', 303, data={
+        'login_token': nonce[1],
+        'password': os.environ.get('LOTNEXO_TEST_PASSWORD') or getpass('Пароль тестового власника: '),
+    })
+    home = call('GET', '/')
+    csrf = re.search(r'name="csrf-token" content="([A-Za-z0-9_-]{43})"', home.text)
+    require(csrf, 'Owner CSRF token missing')
+    session.headers['X-CSRF-Token'] = csrf[1]
     info = call('GET','/diagnostics/p115-acceptance').json()
     require(info['revision']==args.revision and info['profile']=='P115_FREE_ACCEPTANCE'
             and info['paid'] is False and info['authorization_enabled'] is False, 'Acceptance isolation mismatch')

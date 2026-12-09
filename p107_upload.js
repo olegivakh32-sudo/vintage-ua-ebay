@@ -36,7 +36,10 @@ async function smallThumbnail(image, file, generation) {
 }
 
 async function api(path, options) {
-    const response = await fetch(path, {credentials: 'same-origin', ...options});
+    const headers = new Headers(options?.headers);
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+    if (csrf && options?.method === 'POST') headers.set('X-CSRF-Token', csrf);
+    const response = await fetch(path, {...options, headers, credentials: 'same-origin', redirect: 'error'});
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
         throw new Error(result.error || (response.status === 401

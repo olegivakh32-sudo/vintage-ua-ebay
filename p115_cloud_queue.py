@@ -8,11 +8,13 @@ from p115_queue import QueueBlocked
 
 
 class CloudQueue:
+    rpc = 'queue_command'
+
     def __init__(self, project, key, *, owner='owner'):
         if not re.fullmatch('[a-z0-9]{20}', project) or not key:
             raise ValueError('Missing queue project or service binding.')
         self.owner = owner
-        self.url = f'https://{project}.supabase.co/rest/v1/rpc/queue_command'
+        self.url = f'https://{project}.supabase.co/rest/v1/rpc/{self.rpc}'
         self.headers = {'apikey': key, 'Authorization': 'Bearer ' + key,
                         'Content-Profile': 'lotnexo_analysis'}
 

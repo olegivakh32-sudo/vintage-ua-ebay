@@ -56,6 +56,10 @@ progress{width:100%;height:1.15rem}
 .photos form.cover{padding:0;margin:0}.photos img{width:5.5rem;height:5.5rem}
 @media(max-width:420px){body{padding:.65rem}section,form{padding:.8rem}}
 </style>
+{% if owner_session %}
+<meta name="csrf-token" content="{{ csrf_token }}">
+<form method="post" action="{{ url_for('owner_logout') }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}<button>Вийти</button></form>
+{% endif %}
 <h1>LOTNEXO</h1>
 {% if not case %}{% if uploads %}
 <section><h2>Новий лот</h2>
@@ -69,7 +73,7 @@ progress{width:100%;height:1.15rem}
 <button id="p107-cancel" type="button" hidden>Скасувати незавершене завантаження</button>
 <noscript>Для поетапного завантаження ввімкніть JavaScript у браузері.</noscript>
 </section><script defer src="{{ url_for('p107_script') }}"></script>
-{% else %}<form method="post" enctype="multipart/form-data">
+{% else %}<form method="post" enctype="multipart/form-data">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <label>Лот <input name="lot" required placeholder="LOT-004" pattern="LOT-[0-9]{3,8}"></label>
 <label>Оригінали фото <input required type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label>
 <label>Номер головного фото <input type="number" name="main_photo" min="1" max="24" value="1" required></label>
@@ -82,20 +86,20 @@ progress{width:100%;height:1.15rem}
 <a href="{{ url_for('card_json', case_id=case.id) }}">Картка JSON</a></p>
 <section><h2>{{ case.lot }}</h2>
 <p>{{ 'HOLD · цілісність підтверджено' if local_validation else 'HOLD · оригінали збережено' }}</p>
-<form method="post" action="{{ url_for('validate_local', case_id=case.id) }}">
+<form method="post" action="{{ url_for('validate_local', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button>Перевірити HOLD безкоштовно</button></form>
 <p>Аналіз {{ '· результат захищеного процесора' if result else '· очікує підтвердженого результату' }}</p>
 <p>Витрати цього тесту $0{% if result and result.cost_usd is defined %} · історичні витрати ${{ result.cost_usd }}{% endif %}</p>
 <p class="status">{{ result.status if result else 'REVIEW · очікує доказів' }}</p>
 <p>{{ case.photo_order|length }} фото · Головне фото №{{ case.main_photo }} · Порядок {{ case.photo_order|join(', ') }}</p>
 <div class="photos">{% for index in case.photo_order %}{% if uploads %}
-<form class="cover" method="post" action="{{ url_for('selection', case_id=case.id) }}">
+<form class="cover" method="post" action="{{ url_for('selection', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <input type="hidden" name="order" value="{{ case.photo_order|join(',') }}">
 <button name="main_photo" value="{{ index }}" aria-pressed="{{ 'true' if index == case.main_photo else 'false' }}">
 <img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index, thumbnail=1) }}" alt="">
 <span>№{{ index }}{% if index == case.main_photo %} · головне{% endif %}</span></button></form>
 {% else %}<figure><img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endif %}{% endfor %}</div>
-<form method="post" action="{{ url_for('selection', case_id=case.id) }}">
+<form method="post" action="{{ url_for('selection', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <label>Порядок фото <input name="order" value="{{ case.photo_order|join(',') }}" required></label>
 <label>Головне фото <input type="number" name="main_photo" min="1" max="{{ case.photo_order|length }}" value="{{ case.main_photo }}" required></label>
 <button>Зберегти порядок</button></form>
@@ -119,16 +123,16 @@ progress{width:100%;height:1.15rem}
 <p>Для запуску потрібен чинний підписаний дозвіл на цей пакет.</p>
 {% endif %}
 </section><section><h2>Картка товару</h2>
-<form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">
+<form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button>Аналіз товару</button><small>{{ 'Межі платного аналізу задає власник' if permanent_paid else 'Безкоштовний режим · ліміт $0' }}</small></form>
 {% if permanent_paid %}
 <details><summary>Дозвіл на платний аналіз</summary>
-<form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">
+<form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <label>На лот, USD <input name="lot" inputmode="decimal" required></label>
 <label>На день, USD <input name="day" inputmode="decimal" required></label>
 <label>На місяць, USD <input name="month" inputmode="decimal" required></label>
 <button name="action" value="authorize">Погодити ці ліміти</button></form>
-<form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">
+<form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button name="action" value="revoke">Відкликати дозвіл</button></form></details>
 {% endif %}
 {% if queue_status %}<p>{{ {'QUEUED':'У черзі','PREPARING':'Фото перевіряються','RESULT_READY':'Результат готовий','IMPORTED':'Результат збережено','IN_FLIGHT':'Аналіз триває','RECONCILE':'Потрібна звірка виконання'}.get(queue_status.status, 'Потрібна перевірка') }}</p>{% endif %}
@@ -146,7 +150,7 @@ progress{width:100%;height:1.15rem}
 {% if result and result.fields.get('item_count') %}<p>Предметів у комплекті: {{ result.fields.item_count }}{% if result.fields.get('item_numbers') %} · №{{ result.fields.item_numbers|join(', ') }}{% endif %}</p>{% endif %}
 {% if result and result.fields.get('inventory') %}<ul>{% for part in result.fields.inventory %}<li>{{ part.label }} × {{ part.quantity }}</li>{% endfor %}</ul>{% endif %}
 <details><summary>Редагування та розрахунок</summary>
-<form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">
+<form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <input type="hidden" name="manual" value="1">
 {% for key, label in manual_labels.items() %}
 <label>{{ label }} <input inputmode="{{ 'text' if key in labels else 'decimal' }}" name="{{ key }}" value="{{ (result.get('owner_inputs', {}).get(key, '') if key not in labels else result.get('owner_fields', {}).get(key, '')) if result else '' }}"></label>
@@ -265,7 +269,7 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None, analysis_queue=None):
+def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None, analysis_queue=None, owner_sessions=None):
     if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
         raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
     if not preview_origin and len(password) < 12:
@@ -297,6 +301,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 raise StorageUnavailable('P106_LOCAL_CACHE_WRITE_FAILED') from None
             raise
 
+    session_check = None
+    if owner_sessions is not None:
+        if preview_origin or not render_origin or urlsplit(render_origin).scheme != 'https':
+            raise ValueError('Owner sessions require a dedicated HTTPS origin.')
+        from p115_sessions import install_sessions
+
+        session_check = install_sessions(app, owner_sessions, render_origin, password)
+
     @app.before_request
     def owner_only():
         if preview_origin:
@@ -307,6 +319,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             return
         if render_origin and request.host != urlsplit(render_origin).netloc:
             abort(403)
+        if session_check:
+            result = session_check()
+            if result is not None or request.endpoint in ('owner_login', 'owner_logout'):
+                return result
+            if storage_failed:
+                abort(503)
+            return
         auth = request.authorization
         if not auth or auth.type != 'basic' or auth.username != 'owner' or not hmac.compare_digest(
                 (auth.password or '').encode(), password.encode()):
