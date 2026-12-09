@@ -96,3 +96,23 @@ class P115SessionTests(TestCase):
         self.assertEqual(self.post('/logout', data={'csrf_token': csrf['X-CSRF-Token']}).location, '/login')
         self.web.set_cookie(COOKIE, session, domain='lotnexo-p115-acceptance.onrender.com')
         self.assertEqual(self.get('/uploads/active').status_code, 401)
+
+    def test_login_proof_survives_favicon_and_another_form(self):
+        first = self.get('/login')
+        first_proof, = re.findall(r'name="login_token" value="([^"]+)"', first.text)
+        favicon = self.get('/favicon.ico')
+        self.assertEqual(favicon.status_code, 204)
+        self.assertNotIn('Set-Cookie', favicon.headers)
+        second = self.get('/login')
+        self.assertNotIn('Set-Cookie', second.headers)
+        self.assertNotIn(first_proof, second.text)
+        data = {'login_token': first_proof, 'password': self.password}
+        blocked = self.post('/login', headers={'Origin': 'null'}, data=data)
+        self.assertEqual(blocked.headers['X-LOTNEXO-Auth-Reason'], 'ORIGIN_MISMATCH')
+        with self.assertLogs('lotnexo_p105', level='WARNING') as captured:
+            rejected = self.post('/login', data=data | {'login_token': first_proof + 'secret-marker'})
+        self.assertEqual(rejected.headers['X-LOTNEXO-Auth-Reason'], 'LOGIN_PROOF_MISMATCH')
+        self.assertNotIn('secret-marker', str(captured.output))
+        self.assertNotIn(self.password, str(captured.output))
+        self.assertFalse(self.sessions.sessions)
+        self.assertEqual(self.post('/login', data=data).status_code, 303)

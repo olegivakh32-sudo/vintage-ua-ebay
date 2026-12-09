@@ -317,11 +317,11 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             if request.method == 'POST' and request.headers.get('Origin') != preview_origin:
                 abort(403)
             return
-        if render_origin and request.host != urlsplit(render_origin).netloc:
+        if render_origin and not session_check and request.host != urlsplit(render_origin).netloc:
             abort(403)
         if session_check:
             result = session_check()
-            if result is not None or request.endpoint in ('owner_login', 'owner_logout'):
+            if result is not None or request.endpoint in ('owner_login', 'owner_logout', 'p115_favicon'):
                 return result
             if storage_failed:
                 abort(503)

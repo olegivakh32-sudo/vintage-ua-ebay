@@ -44,7 +44,7 @@ def main():
 
     call('GET','/',401)
     login = call('GET', '/login')
-    nonce = re.search(r'name="login_token" value="([A-Za-z0-9_-]{43})"', login.text)
+    nonce = re.search(r'name="login_token" value="([A-Za-z0-9_-]{43}\.[a-f0-9]{64})"', login.text)
     require(nonce, 'Login CSRF token missing')
     session.headers['Origin'] = args.origin
     call('POST', '/login', 303, data={
