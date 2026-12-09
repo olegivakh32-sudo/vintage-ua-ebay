@@ -67,13 +67,20 @@ def main():
                         {'name': f'{i}.png', 'mimeType': 'image/png', 'buffer': data}
                         for i, data in enumerate(originals, 1)
                     ])
+                    previews = page.locator('#p107-photos img[src^="blob:"]')
+                    previews.nth(1).wait_for()
+                    assert previews.evaluate_all('(images) => Promise.all(images.map(image => image.decode()))') == [None, None]
                     page.locator('#p107-photos button').nth(1).click()
                     page.get_by_role('button', name='Завантажити фото').click()
                     page.wait_for_url('**/case/*')
                     card_url = page.url
                     page.get_by_role('button', name='Аналіз товару').click()
-                    assert process(queue, uploads.root), 'No queued job'
-                    page.reload()
+                    page.get_by_text('У черзі', exact=True).wait_for()
+                    page.evaluate("window.analysisAcceptanceMarker = true")
+                    assert process(queue, uploads.root, save=app.extensions['p115_save_state']), 'No queued job'
+                    assert not queue.ready_cases('owner'), 'Card was not imported by worker'
+                    page.get_by_text('Результат збережено', exact=True).wait_for()
+                    assert page.evaluate('window.analysisAcceptanceMarker === true'), 'Unexpected browser reload'
                     report = context.request.get(card_url + '/card.json').json()
                     assert report['commercial']['p115_analysis']['status'] == 'FREE_COMPLETE'
                     assert report['commercial']['cost_usd'] == '0'

@@ -36,7 +36,7 @@ def catalogue_photo_leads(audit):
             if reference.get('status') == 'DOCUMENTED_MODEL_REFERENCE':
                 phrase = f"{entry['brand']} {entry['model']}"
                 leads.append({'status': 'REVIEW_PHOTO_MARKING', 'photos': views,
-                              'reference': reference, 'regional_queries': regional_queries(phrase)})
+                              'reference': reference | {'object_type': entry['object_type']}, 'regional_queries': regional_queries(phrase)})
     return leads[:4]
 
 
@@ -61,9 +61,12 @@ def field_estimates(card):
     estimates = dict(card.get('estimates') or {})
     measurements = card.get('measurement_references') or {}
     for field in ('length_cm', 'width_cm', 'height_cm', 'weight_kg'):
-        for key, status in (('catalogue', 'CATALOGUE_ESTIMATE'), ('analogs', 'ANALOGUE_ESTIMATE')):
+        for key, status in (('analogs', 'ANALOGUE_ESTIMATE'), ('catalogue', 'CATALOGUE_ESTIMATE')):
             row = (measurements.get(key) or {}).get(field) or {}
-            if field not in estimates and (row.get('value') or (row.get('low') and row.get('high'))):
+            prior = estimates.get(field, {}).get('status')
+            if (prior in (None, 'PHOTO_ESTIMATE') or
+                    (prior == 'CATALOGUE_ESTIMATE' and status == 'ANALOGUE_ESTIMATE')) and (
+                    row.get('value') or (row.get('low') and row.get('high'))):
                 value = row.get('value') or f"{row['low']}–{row['high']}"
                 estimates[field] = {'value': value, 'status': status, 'source': row.get('source')}
     if estimates:

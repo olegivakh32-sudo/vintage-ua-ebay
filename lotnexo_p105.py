@@ -104,13 +104,13 @@ progress{width:100%;height:1.15rem}
 <label>Головне фото <input type="number" name="main_photo" min="1" max="{{ case.photo_order|length }}" value="{{ case.main_photo }}" required></label>
 <button>Зберегти порядок</button></form>
 {% if receipt %}<p>P095 підтвердив цілісність оригіналів у нульовому режимі.</p>{% endif %}
-{% if not result %}<p>Фото збережено. Комерційні поля очікують підтвердженого аналізу.</p>{% endif %}
+{% if not permanent_queue and not result %}<p>Фото збережено. Комерційні поля очікують підтвердженого аналізу.</p>{% endif %}
 {% if analysis %}
 <h3>Відбір фото та аналіз</h3>
-<label for="analysis-progress">Етап {{ 3 if result else (2 if receipt else 1) }} з 3</label>
+{% if not permanent_queue %}<label for="analysis-progress">Етап {{ 3 if result else (2 if receipt else 1) }} з 3</label>
 <progress id="analysis-progress" max="3" value="{{ 3 if result else (2 if receipt else 1) }}"></progress>
 <p>{{ 'Звіт збережено' if result else ('Цілісність пакета перевірено · очікує комерційного аналізу' if receipt
-     else 'Пакет підготовлено · очікує підписаного дозволу') }}</p>
+     else 'Пакет підготовлено · очікує підписаного дозволу') }}</p>{% endif %}
 {% if ebay_order %}<p>Фото для eBay: {{ ebay_order|join(', ') }}</p>
 <a href="{{ url_for('ebay_photos', case_id=case.id) }}">Завантажити фото для eBay</a>
 {% else %}<p>Виберіть головне фото без технічних деталей і дублікатів.</p>{% endif %}
@@ -120,10 +120,10 @@ progress{width:100%;height:1.15rem}
 {% if analysis.duplicates %}<p>Точні дублікати: {{ analysis.duplicates|join(', ') }}</p>{% endif %}
 {% if analysis.review %}<p>Потребують перевірки: {{ analysis.review|join(', ') }}</p>{% endif %}
 <a href="{{ url_for('analysis_archive', case_id=case.id) }}">Завантажити пакет для захищеного аналізу</a>
-<p>Для запуску потрібен чинний підписаний дозвіл на цей пакет.</p>
+{% if not permanent_queue %}<p>Для запуску потрібен чинний підписаний дозвіл на цей пакет.</p>{% endif %}
 {% endif %}
-</section><section><h2>Картка товару</h2>
-<form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+</section><section id="commercial-card"{% if permanent_queue %} data-status-url="{{ url_for('analysis_status', case_id=case.id) }}"{% endif %}><h2>Картка товару</h2>
+<form {% if permanent_queue %}id="analysis-submit" {% endif %}method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button>Аналіз товару</button><small>{{ 'Межі платного аналізу задає власник' if permanent_paid else 'Безкоштовний режим · ліміт $0' }}</small></form>
 {% if permanent_paid %}
 <details><summary>Дозвіл на платний аналіз</summary>
@@ -135,7 +135,18 @@ progress{width:100%;height:1.15rem}
 <form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button name="action" value="revoke">Відкликати дозвіл</button></form></details>
 {% endif %}
-{% if queue_status %}<p>{{ {'QUEUED':'У черзі','PREPARING':'Фото перевіряються','RESULT_READY':'Результат готовий','IMPORTED':'Результат збережено','IN_FLIGHT':'Аналіз триває','RECONCILE':'Потрібна звірка виконання'}.get(queue_status.status, 'Потрібна перевірка') }}</p>{% endif %}
+{% if permanent_queue %}
+<p id="queue-status" role="status" data-status="{{ queue_status.status if queue_status else '' }}">{{ queue_labels.get(queue_status.status, 'Потрібна перевірка') if queue_status else 'Готово до аналізу' }}</p>
+<progress id="queue-progress" aria-label="Прогрес аналізу" max="3" {% if not queue_status or queue_status.status not in ('PREPARING', 'IN_FLIGHT') %}value="{{ 3 if queue_status and queue_status.status == 'IMPORTED' else (1 if queue_status and queue_status.status == 'QUEUED' else 0) }}"{% endif %}></progress>
+<script defer src="{{ url_for('analysis_script') }}"></script>
+{% endif %}
+<div data-analysis-result>
+{% if permanent_queue and result %}
+{% set photo_audit = (result.get('research') or {}).get('photo_audit') or {} %}
+{% if photo_audit.get('ocr_available') is sameas false %}
+<p>Розпізнавання написів недоступне на сервері. Штрихкоди та інші докази перевіряються окремо.</p>
+{% endif %}
+{% endif %}
 {% if result and (result.get('research') or {}).get('catalogue_photo_leads') %}
 <details><summary>Збіги маркувань у каталогах</summary>
 {% for lead in result.research.catalogue_photo_leads %}<p>{{ lead.reference.brand }} {{ lead.reference.model }} · потрібна перевірка · <a href="{{ lead.reference.source }}">Каталог виробника</a></p>{% endfor %}</details>
@@ -144,18 +155,19 @@ progress{width:100%;height:1.15rem}
 <details><summary>Маркування для перевірки</summary>
 {% for lead in result.research.marking_review %}<p>{{ lead.text }} · фото №{{ lead.photos|join(', ') }} · результат OCR</p>{% endfor %}
 </details>{% endif %}
-{% if result and (result.get('research') or {}).get('economy_fallback') %}
+{% if not permanent_queue and result and (result.get('research') or {}).get('economy_fallback') %}
 <p>Для повнішого розпізнавання потрібен підрахунок токенів і окреме погодження економного аналізу до $0,04.</p>{% endif %}
 {% if result and result.get('p113_status') %}<p>{{ result.p113_status }}</p>{% endif %}
 {% if result and result.fields.get('item_count') %}<p>Предметів у комплекті: {{ result.fields.item_count }}{% if result.fields.get('item_numbers') %} · №{{ result.fields.item_numbers|join(', ') }}{% endif %}</p>{% endif %}
 {% if result and result.fields.get('inventory') %}<ul>{% for part in result.fields.inventory %}<li>{{ part.label }} × {{ part.quantity }}</li>{% endfor %}</ul>{% endif %}
+</div>
 <details><summary>Редагування та розрахунок</summary>
 <form method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <input type="hidden" name="manual" value="1">
 {% for key, label in manual_labels.items() %}
 <label>{{ label }} <input inputmode="{{ 'text' if key in labels else 'decimal' }}" name="{{ key }}" value="{{ (result.get('owner_inputs', {}).get(key, '') if key not in labels else result.get('owner_fields', {}).get(key, '')) if result else '' }}"></label>
 {% endfor %}<button>Зберегти та перерахувати</button></form>
-</details><dl>
+</details><div data-analysis-result><dl>
 {% for field, label in labels.items() %}<dt>{{ label }}</dt>
 {% set manual_value = result.get('owner_fields', {}).get(field) if result else none %}
 {% set value = (manual_value or result.fields.get(field)) if result else none %}
@@ -213,7 +225,7 @@ progress{width:100%;height:1.15rem}
 {% endif %}
 {% if result and result.manufacturer_reference.source %}<p><a href="{{ result.manufacturer_reference.source }}">Документація виробника</a></p>{% endif %}
 {% if result and result.leads %}<h3>Джерела для подальшої перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
-</section>{% endif %}</html>"""
+</div></section>{% endif %}</html>"""
 
 
 def load(path):
@@ -301,6 +313,12 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 raise StorageUnavailable('P106_LOCAL_CACHE_WRITE_FAILED') from None
             raise
 
+    if analysis_queue is not None:
+        from threading import Event
+
+        app.extensions['p115_save_state'] = save_state
+        app.extensions['p115_queue_wakeup'] = Event()
+
     session_check = None
     if owner_sessions is not None:
         if preview_origin or not render_origin or urlsplit(render_origin).scheme != 'https':
@@ -335,10 +353,18 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if request.method == 'POST' and request.headers.get('Origin') != (render_origin or request.host_url.rstrip('/')):
             abort(403)
 
+    queue_labels = {'QUEUED': 'У черзі', 'PREPARING': 'Перевіряємо фото й джерела',
+                    'RESULT_READY': 'Зберігаємо картку', 'IMPORTED': 'Результат збережено',
+                    'IN_FLIGHT': 'Аналіз триває', 'RECONCILE': 'Потрібна звірка виконання',
+                    'REVIEW': 'Потрібна перевірка'}
+
     @app.after_request
     def private(response):
-        script_policy = " script-src 'self'; connect-src 'self';" if uploads else ''
-        response.headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        script_policy = " script-src 'self'; connect-src 'self';" if uploads or analysis_queue else ''
+        if not (request.endpoint == 'photo' and request.args.get('thumbnail') == '1'
+                and response.status_code in (200, 304) and 'ETag' in response.headers):
+            response.headers['Cache-Control'] = 'no-store'
+        response.headers.update({'X-Content-Type-Options': 'nosniff',
                                  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' blob:; form-action 'self'; frame-ancestors 'none';" + script_policy})
         if render_origin:
             response.headers['Strict-Transport-Security'] = 'max-age=31536000'
@@ -419,22 +445,16 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     @app.get('/case/<case_id>/photo/<int:index>')
     def photo(case_id, index):
         directory = get_case(case_id)
+        if uploads and request.args.get('thumbnail') == '1':
+            from p107_upload import thumbnail_response
+
+            return thumbnail_response(directory, index)
         with ZipFile(directory / 'originals.zip') as archive:
             names = json.loads(archive.read('lot.json'))['photos']
             if not 1 <= index <= len(names):
                 abort(404)
             name = names[index - 1]
             raw = archive.read(name)
-        if uploads and request.args.get('thumbnail') == '1':
-            from PIL import ImageOps
-            with Image.open(BytesIO(raw)) as image:
-                image.draft('RGB', (480, 480))
-                image = ImageOps.exif_transpose(image)
-                image.thumbnail((360, 360))
-                output = BytesIO()
-                image.convert('RGB').save(output, 'JPEG', quality=82)
-                output.seek(0)
-            return send_file(output, mimetype='image/jpeg')
         return send_file(BytesIO(raw), mimetype={'jpg': 'image/jpeg', 'png': 'image/png',
                                                 'webp': 'image/webp'}[name.rsplit('.', 1)[-1]])
 
@@ -495,6 +515,15 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.post('/case/<case_id>/analyse-card')
     def analyse_card(case_id):
+        if analysis_queue is not None and request.form.get('manual') == '1':
+            from p115_worker import card_lock
+
+            get_case(case_id)
+            with card_lock(case_id):
+                return apply_card_analysis(case_id)
+        return apply_card_analysis(case_id)
+
+    def apply_card_analysis(case_id):
         from market_profit import amount
         from p110_photo_evidence import scan
         from p111_research import photo_audit_leads, regional_queries
@@ -509,7 +538,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             'cost_usd': '0', 'publication_enabled': False, 'hold_archive_sha256': case['archive_sha256'],
         }
         if analysis_queue is not None and request.form.get('manual') != '1':
-            analysis_queue.enqueue('owner', case_id, case['archive_sha256'])
+            from p115_worker import RECOGNITION_REVISION
+
+            state = analysis_queue.enqueue('owner', case_id, case['archive_sha256'],
+                                           refresh_revision=RECOGNITION_REVISION)['status']
+            if state == 'QUEUED':
+                app.extensions['p115_queue_wakeup'].set()
+            if request.accept_mimetypes.best == 'application/json':
+                return jsonify(status=state, label=queue_labels.get(state)), 202
             return redirect(url_for('display', case_id=case_id), code=303)
         if request.form.get('manual') == '1':
             values = {}
@@ -578,6 +614,27 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         save_state(directory, 'commercial.json', card)
         return redirect(url_for('display', case_id=case_id), code=303)
 
+    @app.get('/assets/p115-analysis.js')
+    def analysis_script():
+        if analysis_queue is None:
+            abort(404)
+        return send_file(Path(__file__).with_name('p115_analysis.js'), mimetype='text/javascript')
+
+    @app.get('/case/<case_id>/analysis-status')
+    def analysis_status(case_id):
+        if analysis_queue is None:
+            abort(404)
+        directory = get_case(case_id)
+        case = read_case(directory)
+        current = analysis_queue.lookup('owner', case_id, case['archive_sha256'])
+        if current and current['status'] == 'RESULT_READY':
+            from p115_worker import import_results
+
+            import_results(analysis_queue, root, save_state, 'owner', case_id)
+            current = analysis_queue.lookup('owner', case_id, case['archive_sha256'])
+        status = current['status'] if current else ''
+        return jsonify(status=status, label=queue_labels.get(status, 'Готово до аналізу'))
+
     @app.get('/case/<case_id>')
     def display(case_id):
         directory = get_case(case_id)
@@ -602,7 +659,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             from p114_recognition import field_estimates
 
             estimate_commercial(field_estimates(structure(result)))
-        return render_template_string(PAGE, case=case, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
+        return render_template_string(PAGE, case=case, permanent_queue=analysis_queue is not None, queue_labels=queue_labels, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
                                       result=result, manual_labels=manual_labels,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),

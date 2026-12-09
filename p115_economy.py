@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -24,9 +25,16 @@ class Proposal:
 
 
 class Economy:
-    def __init__(self, secret, rates_path):
+    def __init__(self, secret, rates_path, allowed_holds):
         if not secret:
             raise ValueError('P094 binding unavailable.')
+        scope = json.loads(allowed_holds)
+        if not isinstance(scope, dict) or not scope or any(
+            not re.fullmatch(r'[a-f0-9]{32}', case_id) or not isinstance(seal, str)
+            or not re.fullmatch(r'[a-f0-9]{64}', seal) for case_id, seal in scope.items()
+        ):
+            raise ValueError('Paid analysis needs explicit case and HOLD scope.')
+        self.allowed_holds = scope
         self.post = provider(secret)
         self.rates_path = Path(rates_path)
 
@@ -34,6 +42,8 @@ class Economy:
         require_rate_check(json.loads(self.rates_path.read_bytes()), datetime.now(timezone.utc))
 
     def prepare(self, job, root, work, free):
+        if not job.get('seal') or self.allowed_holds.get(job.get('case_id')) != job['seal'] or job.get('result') is not None:
+            return None
         self.check_rates()
         case, data = checked_case(root, job)
         source = case / 'originals.zip'

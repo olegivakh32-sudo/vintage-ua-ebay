@@ -30,8 +30,11 @@ def structure(card):
                 assessment.setdefault(key, {'status': 'DIRECT_EVIDENCE', 'photos': [20, 21]})
         dims = review.get('dimensions') or {}
         if dims.get('status') == 'PHOTO_ESTIMATE':
-            card['estimates'] = {key: {'value': dims[key], 'photos': dims.get('photos', []), 'status': 'PHOTO_ESTIMATE'}
-                                 for key in ('length_cm', 'width_cm') if amount(dims.get(key))}
+            estimates = card.setdefault('estimates', {})
+            for key in ('length_cm', 'width_cm'):
+                if amount(dims.get(key)):
+                    estimates.setdefault(key, {'value': dims[key], 'photos': dims.get('photos', []),
+                                               'status': 'PHOTO_ESTIMATE'})
         description = (card.get('seo') or {}).get('description', '')
         motif = re.search(r'numbered illustrations \([\d, and]+\) featuring ([\w -]{3,60}) on a', description)
         if motif and fields.get('item_numbers') and fields.get('item_count'):

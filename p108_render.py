@@ -111,6 +111,8 @@ def main():
             owner_sessions = CloudSessions(project, os.environ['LOTNEXO_SUPABASE_KEY'])
             if owner_sessions.command('ready') is not True:
                 raise RuntimeError('P115 session storage is unavailable.')
+        app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
+                         photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions)
         if queue:
             from threading import Thread
             from p115_worker import serve_worker
@@ -119,10 +121,11 @@ def main():
             if os.environ.get('LOTNEXO_PERMANENT_PAID') == '1':
                 from p115_economy import Economy
 
-                adapter = Economy(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'])
-            Thread(target=serve_worker, args=(queue, root, adapter), daemon=True).start()
-        app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
-                         photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions)
+                adapter = Economy(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'],
+                                  os.environ['LOTNEXO_PAID_HOLD_ALLOWLIST'])
+            Thread(target=serve_worker, args=(queue, root, adapter),
+                   kwargs={'save': app.extensions['p115_save_state'],
+                           'wakeup': app.extensions['p115_queue_wakeup']}, daemon=True).start()
         serve(app, host='0.0.0.0', port=int(os.environ['PORT']), threads=1,
               max_request_body_size=ARCHIVE_LIMIT + 1024 * 1024, url_scheme='https')
 

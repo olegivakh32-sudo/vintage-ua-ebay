@@ -72,22 +72,30 @@ def ocr_candidates(image, executable, timeout=8):
             confidence = float(parts[10])
         except ValueError:
             continue
-        if (re.fullmatch(r'[\w.-]{2,30}', value)
-                and confidence >= 80
+        # Short model suffixes such as "2 W" matter for identifying exact variants.
+        if (re.fullmatch(r'[\w.-]{1,30}', value)
+                and confidence >= (90 if len(value) == 1 else 80)
                 and value.casefold() not in {text.casefold() for text in candidates}):
             candidates.append(value)
     return candidates[:20]
 
 
-def scan(archive, *, ocr=True, ocr_budget=18):
+def scan(archive, *, ocr=True, ocr_budget=18, preferred_photo=None):
     seal, _ = verified_inputs(archive, max_frames=INTAKE_LIMIT)
     executable = which('tesseract') if ocr else None
     frames, signatures = [], []
     ocr_remaining = ocr_budget
     readings = defaultdict(list)
+    ocr_attempts = 0
     with ZipFile(archive) as package:
-        for index, name in enumerate(json.loads(package.read('lot.json'))['photos'], 1):
-            with Image.open(BytesIO(package.read(name))) as original:
+        photos = json.loads(package.read('lot.json'))['photos']
+        order = list(range(1, len(photos) + 1))
+        if preferred_photo in order:
+            # Cover the album before exhausting the OCR allowance on consecutive views.
+            stride = max(1, len(photos) // 6)
+            order = list(dict.fromkeys([preferred_photo, *order[::stride], *order]))
+        for index in order:
+            with Image.open(BytesIO(package.read(photos[index - 1]))) as original:
                 original.draft('RGB', (1800, 1800))
                 original.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
                 with ImageOps.exif_transpose(original) as image:
@@ -96,19 +104,23 @@ def scan(archive, *, ocr=True, ocr_budget=18):
                     instrument = 'display' if illuminated_display(image) else measurement_hint(image, '')
                     words = []
                     if executable and ocr_remaining > 0:
+                        ocr_attempts += 1
                         started = monotonic()
                         words = ocr_candidates(image, executable, min(8, ocr_remaining))
                         ocr_remaining -= monotonic() - started
-            prior = [slot for slot, previous in signatures if (signature ^ previous).bit_count() <= 5]
             signatures.append((index, signature))
-            frames.append({'photo': index, 'visual_signature': f'{signature:016x}', 'instrument_hint': instrument, 'ocr_candidates': words,
-                           'barcode_candidates': codes, 'similar_view_candidates': prior})
+            frames.append({'photo': index, 'visual_signature': f'{signature:016x}', 'instrument_hint': instrument,
+                           'ocr_candidates': words, 'barcode_candidates': codes})
             if not instrument:
                 for code in codes:
                     readings[code].append(index)
+    for frame, (slot, signature) in zip(frames, signatures):
+        frame['similar_view_candidates'] = sorted(
+            prior for prior, other in signatures if prior < slot and (signature ^ other).bit_count() <= 5)
+    frames.sort(key=lambda row: row['photo'])
     return {'status': 'DISCOVERY_ONLY', 'seal': seal, 'frames': frames,
-            'barcode_queries': [{'code': code, 'photos': slots} for code, slots in readings.items()],
-            'ocr_available': executable is not None}
+            'ocr_available': bool(executable), 'ocr_attempts': ocr_attempts,
+            'barcode_queries': [{'code': code, 'photos': sorted(slots)} for code, slots in readings.items()]}
 
 
 if __name__ == '__main__':

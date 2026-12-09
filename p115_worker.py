@@ -1,13 +1,27 @@
 """Permanent worker for verified HOLD files. Paid calls require an explicit admission."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import RLock
+from weakref import WeakValueDictionary
 import json
 
 from owner_photo_trial import verified_inputs
 from p108_analysis import INTAKE_LIMIT
 from p110_photo_evidence import scan
-from p111_research import photo_audit_leads
-from p114_recognition import catalogue_photo_leads, repeated_markings
+from p115_research import apply_research, research
+
+
+RECOGNITION_REVISION = 2
+_card_locks = WeakValueDictionary()
+_locks_guard = RLock()
+
+
+def card_lock(case_id):
+    with _locks_guard:
+        lock = _card_locks.get(case_id)
+        if lock is None:
+            lock = _card_locks[case_id] = RLock()
+        return lock
 
 
 def checked_case(root, job):
@@ -24,15 +38,15 @@ def checked_case(root, job):
 
 def free_result(root, job):
     path, case = checked_case(root, job)
-    audit = scan(path / 'originals.zip')
-    return {'hold_archive_sha256': case['archive_sha256'], 'free_analysis': {
-        'photo_audit': photo_audit_leads(audit, case['photo_sha256']),
-        'catalogue_photo_leads': catalogue_photo_leads(audit),
-        'marking_review': repeated_markings(audit),
-    }}
+    current = path / 'commercial.json'
+    card = json.loads(current.read_bytes()) if current.is_file() else {}
+    album = scan(path / 'originals.zip', ocr_budget=30, preferred_photo=case['main_photo'])
+    discovery = research(path, case, album, card)
+    return {'hold_archive_sha256': case['archive_sha256'], 'recognition_revision': RECOGNITION_REVISION,
+            'free_analysis': discovery.pop('research'), 'discovery': discovery}
 
 
-def process(queue, root, paid_adapter=None):
+def process(queue, root, paid_adapter=None, *, save=None):
     """The adapter prepares a quote before receiving admission to send one request."""
     job = queue.claim()
     if not job:
@@ -42,7 +56,7 @@ def process(queue, root, paid_adapter=None):
     except (ValueError, OSError):
         queue.reject(job)
         return True
-    if paid_adapter is not None and queue.enabled(job['owner']):
+    if paid_adapter is not None and job.get('result') is None and queue.enabled(job['owner']):
         from p115_queue import QueueBlocked
         from s1_acceptance import StopRun
 
@@ -64,12 +78,21 @@ def process(queue, root, paid_adapter=None):
                     # No other worker may claim it for another provider call.
                     paid, spent = paid_adapter.send_once(proposal)
                     queue.finish(job, result | {'paid_analysis': paid}, spent)
+                    if save:
+                        import_results(queue, root, save, job['owner'], job['case_id'])
                     return True
     queue.finish(job, result)
+    if save:
+        import_results(queue, root, save, job['owner'], job['case_id'])
     return True
 
 
 def import_results(queue, root, save, owner, case_id):
+    with card_lock(case_id):
+        _import_results(queue, root, save, owner, case_id)
+
+
+def _import_results(queue, root, save, owner, case_id):
     from lotnexo_p105 import load
 
     for job in queue.results(owner, case_id):
@@ -85,7 +108,10 @@ def import_results(queue, root, save, owner, case_id):
         }
         if card.get('hold_archive_sha256', job['seal']) != job['seal']:
             raise ValueError('CARD_SCOPE_MISMATCH')
-        card.setdefault('research', {}).update(result['free_analysis'])
+        if 'discovery' in result:
+            apply_research(card, result['discovery'] | {'research': result['free_analysis']})
+        else:
+            card.setdefault('research', {}).update(result['free_analysis'])
         card['p115_analysis'] = {'job': job['id'], 'status': result.get('paid_status', 'FREE_COMPLETE')}
         if 'paid_analysis' in result:
             from zipfile import ZipFile
@@ -110,21 +136,42 @@ def import_results(queue, root, save, owner, case_id):
                 (tmp_case / 'commercial.json').write_text(json.dumps(card, ensure_ascii=False))
                 ingest(tmp_case, bundle, economy=True)
                 card = load(tmp_case / 'commercial.json')
-            card.setdefault('research', {}).update(result['free_analysis'])
+            if 'discovery' in result:
+                apply_research(card, result['discovery'] | {'research': result['free_analysis']})
+            else:
+                card.setdefault('research', {}).update(result['free_analysis'])
             card['p115_analysis'] = {'job':job['id'],'status':'PAID_COMPLETE','spent_usd_micros':job['spent']}
         save(directory, 'commercial.json', card)
         queue.imported(job)
 
 
-def serve_worker(queue, root, paid_adapter=None):
+def serve_worker(queue, root, paid_adapter=None, *, save=None, wakeup=None):
     """Run the worker. Without an adapter the process is always free."""
     import logging
-    from time import sleep
+    from threading import Event
+    from time import monotonic
 
+    wakeup = wakeup if wakeup is not None else Event()
+    next_recovery = 0
+    idle_wait = 2
+    logger = logging.getLogger(__name__)
     while True:
+        wakeup.clear()
+        if save and monotonic() >= next_recovery:
+            next_recovery = monotonic() + 30
+            try:
+                for case_id in queue.ready_cases('owner'):
+                    try:
+                        import_results(queue, root, save, 'owner', case_id)
+                    except Exception as error:
+                        logger.error('Card recovery error: %s', type(error).__name__)
+            except Exception as error:
+                logger.error('Recovery queue error: %s', type(error).__name__)
         try:
-            if process(queue, root, paid_adapter):
+            if process(queue, root, paid_adapter, save=save):
+                idle_wait = 2
                 continue
         except Exception as error:
-            logging.getLogger(__name__).error('Analysis worker error: %s', type(error).__name__)
-        sleep(2)
+            logger.error('Analysis worker error: %s', type(error).__name__)
+        wakeup.wait(idle_wait)
+        idle_wait = min(idle_wait * 2, 30)

@@ -67,6 +67,12 @@ BEGIN
     WHEN 'enqueue' THEN
         INSERT INTO lotnexo_analysis.jobs(owner,case_id,seal) VALUES (tenant,args->>'case_id',args->>'seal')
         ON CONFLICT (owner,case_id,seal) DO NOTHING;
+        IF args->>'refresh_revision' = '2' THEN
+            UPDATE lotnexo_analysis.jobs SET status='QUEUED',lease=NULL,lease_until=NULL
+                WHERE owner=tenant AND case_id=args->>'case_id' AND seal=args->>'seal'
+                AND status='IMPORTED' AND reserved=0 AND spent IS NULL AND charged_on IS NULL
+                AND result IS NOT NULL AND (result::jsonb->>'recognition_revision') IS NULL;
+        END IF;
         SELECT * INTO job FROM lotnexo_analysis.jobs WHERE owner=tenant
             AND case_id=args->>'case_id' AND seal=args->>'seal';
         RETURN to_jsonb(job);
@@ -85,6 +91,10 @@ BEGIN
         SELECT jsonb_build_object('id',id,'status',status) INTO output FROM lotnexo_analysis.jobs
             WHERE owner=tenant AND case_id=args->>'case_id' AND seal=args->>'seal';
         RETURN output;
+    WHEN 'ready_cases' THEN
+        RETURN COALESCE((SELECT jsonb_agg(case_id ORDER BY case_id) FROM
+            (SELECT DISTINCT case_id FROM lotnexo_analysis.jobs WHERE owner=tenant AND status='RESULT_READY') ready),
+            '[]'::jsonb);
     WHEN 'results' THEN
         RETURN COALESCE((SELECT jsonb_agg(to_jsonb(j) ORDER BY created,id)
             FROM lotnexo_analysis.jobs j WHERE owner=tenant AND case_id=args->>'case_id' AND status='RESULT_READY'), '[]'::jsonb);
@@ -101,7 +111,7 @@ BEGIN
             AND status='PREPARING' AND lease_until>moment FOR UPDATE;
         IF NOT FOUND THEN RETURN jsonb_build_object('blocked','LEASE_LOST'); END IF;
         SELECT * INTO grant_row FROM lotnexo_analysis.permissions WHERE owner=tenant;
-        IF NOT FOUND OR NOT grant_row.enabled OR cap IS NULL OR cap<=0 OR cap>grant_row.lot THEN
+        IF NOT FOUND OR job.result IS NOT NULL OR NOT grant_row.enabled OR cap IS NULL OR cap<=0 OR cap>grant_row.lot THEN
             RETURN jsonb_build_object('blocked','NOT_AUTHORIZED');
         END IF;
         SELECT COALESCE(sum(COALESCE(spent,reserved)) FILTER (WHERE charged_on=today),0),

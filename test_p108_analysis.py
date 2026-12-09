@@ -39,12 +39,12 @@ class PhotoAnalysisTests(TestCase):
                     patch('p108_analysis.measurement_hint', return_value=None), \
                     patch('p108_analysis.read_retail_codes', return_value=[]):
                 plan = analysis(case)
-            self.assertEqual(plan['technical'], [1, 2, 3, 4])
+            self.assertEqual(plan['technical'], [1, 2, 3, 4, 5])
             self.assertEqual(plan['duplicates'], [48])
             self.assertEqual(len(plan['worker']), 24)
             self.assertTrue(set(plan['technical']) <= set(plan['worker']))
             self.assertEqual(len(plan['listing']), 24)
-            self.assertTrue(set(plan['listing']).isdisjoint([1, 2, 3, 4, 48]))
+            self.assertTrue(set(plan['listing']).isdisjoint([1, 2, 3, 4, 5, 48]))
             with (root / 'analysis.zip').open('w+b') as bundle:
                 seal = analysis.export(case, bundle)
             self.assertEqual(verified_inputs(root / 'analysis.zip')[0], seal)
@@ -94,7 +94,7 @@ class PhotoAnalysisTests(TestCase):
             uploads.restore()
             info = fake.description(originals)['files']
             if duplicate:
-                for row, hint in zip(info, ('ruler', 'scale', 'markings', 'defect')):
+                for row, hint in zip(info, ('ruler', 'scale', 'markings', 'defect', 'service')):
                     row['hint'] = hint
             uploads.begin(identifier, info)
             for index, raw in enumerate(originals):

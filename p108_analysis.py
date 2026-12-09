@@ -18,7 +18,7 @@ from photo_assessment import composition_and_tone
 from product_codes import read_retail_codes
 
 INTAKE_LIMIT = 48
-TECHNICAL = ('ruler', 'scale', 'display', 'markings', 'defect')
+TECHNICAL = ('ruler', 'scale', 'display', 'markings', 'defect', 'service')
 
 
 class PhotoAnalysis:
@@ -31,6 +31,8 @@ class PhotoAnalysis:
         return self._review(directory, case['archive_sha256'])
 
     def _inspect(self, directory, digest):
+        from p110_photo_evidence import illuminated_display
+
         case = load(directory / 'case.json')
         draft = self.uploads.drafts.get(directory.name, {})
         hints = [row.get('hint') for row in draft.get('files', [])] or [None] * len(case['photo_sha256'])
@@ -51,7 +53,7 @@ class PhotoAnalysis:
                     with ImageOps.exif_transpose(original) as image:
                         sharpness = image_sharpness(image)
                         visual = composition_and_tone(image, sharpness)
-                        measurement = measurement_hint(image, '')
+                        measurement = 'display' if illuminated_display(image) else measurement_hint(image, '')
                         role = role_hints.get(index) or measurement
                         if not role and read_retail_codes(image):
                             role = 'markings'

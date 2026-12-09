@@ -24,3 +24,42 @@ class P110EvidenceTests(TestCase):
         self.assertEqual(lead['frame_numbers'], ['03', '17', '36', '47'])
         self.assertEqual(lead['status'], 'DISCOVERY_ONLY')
         self.assertIn('LH_Sold=1', lead['url'])
+
+    def test_high_confidence_short_model_suffixes_survive_ocr(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from PIL import Image
+        from p110_photo_evidence import ocr_candidates
+
+        # Tesseract TSV word rows retain single-character variant labels.
+        rows = [
+            f'5\t1\t1\t1\t1\t{i}\t0\t0\t10\t10\t{confidence}\t{word}'
+            for i, (word, confidence) in enumerate([('Zero', 95), ('2', 97), ('W', 93), ('1', 84)], 1)
+        ]
+        with Image.new('RGB', (20, 20)) as image, patch(
+            'p110_photo_evidence.subprocess.run', return_value=SimpleNamespace(stdout='\n'.join(rows).encode()),
+        ):
+            self.assertEqual(ocr_candidates(image, 'tesseract'), ['Zero', '2', 'W'])
+
+    def test_worker_prioritizes_cover_for_ocr_but_preserves_frame_numbering(self):
+        from io import BytesIO
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        from lotnexo_p105 import save_case
+        from p110_photo_evidence import scan
+        from test_p107_upload import P107UploadTests
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            photos = P107UploadTests.pictures(3)
+            case_id = save_case(root, 'LOT-907', list(map(BytesIO, photos)), 3)
+            with patch('p110_photo_evidence.which', return_value='tesseract'), patch(
+                'p110_photo_evidence.ocr_candidates', side_effect=[['cover'], ['front'], ['back']],
+            ):
+                result = scan(root / case_id / 'originals.zip', preferred_photo=3)
+        self.assertEqual([row['photo'] for row in result['frames']], [1, 2, 3])
+        self.assertEqual(result['frames'][2]['ocr_candidates'], ['cover'])
+        self.assertEqual(result['ocr_attempts'], 3)

@@ -2,6 +2,7 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from unittest import TestCase
+from unittest.mock import patch
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -87,6 +88,8 @@ class P107UploadTests(TestCase):
                 self.assertEqual(self.part(web, f'{path}/{index}/1', image[PART:]).status_code, 200)
             location = self.post(web, path + '/finish', json={'main_photo': 5}).json['location']
             self.assertEqual(self.post(web, path + '/finish', json={'main_photo': 5}).json['location'], location)
+            self.assertFalse((Path(directory) / '.p107-parts').exists())
+            self.assertEqual(len([key for key in store.objects() if key.endswith('.part')]), 22)
             self.assertEqual(self.post(web, location + '/validate-local').status_code, 303)
             self.assertEqual(self.post(web, path + '/cancel').status_code, 400)
         with TemporaryDirectory() as directory:
@@ -105,8 +108,6 @@ class P107UploadTests(TestCase):
             self.assertEqual(self.post(web, next_path + '/cancel').status_code, 200)
 
     def test_24_originals_and_quota(self):
-        from unittest.mock import patch
-
         store = Remote()
         originals = self.pictures(24)
         path = '/uploads/' + 'c' * 32
@@ -122,3 +123,50 @@ class P107UploadTests(TestCase):
             card = web.get(url + '/card.json', base_url=self.origin, headers=self.headers).json['case']
             self.assertEqual(len(card['photo_sha256']), 24)
             self.assertEqual(card['main_photo'], 24)
+
+    def test_thumbnails_revalidate_without_regeneration_and_require_authentication(self):
+        store = Remote()
+        original, = self.pictures(1)
+        case = 'd' * 32
+        path = '/uploads/' + case
+        with TemporaryDirectory() as directory:
+            web = self.client(directory, store)
+            self.assertEqual(self.post(web, path + '/begin', json=self.description([original])).status_code, 200)
+            self.assertEqual(self.part(web, path + '/0/0', original).status_code, 200)
+            location = self.post(web, path + '/finish', json={'main_photo': 1}).json['location']
+            image = location + '/photo/1?thumbnail=1'
+            with web.get(image, base_url=self.origin, headers=self.headers) as initial:
+                self.assertEqual(initial.status_code, 200)
+                self.assertEqual(initial.mimetype, 'image/jpeg')
+                self.assertEqual(initial.headers['Cache-Control'], 'private, no-cache')
+                etag = initial.headers['ETag']
+            directory = Path(directory)
+            cache, = (directory / case / '.thumbnails').glob('*.jpg')
+            before = cache.stat().st_mtime_ns
+            authenticated = self.headers | {'If-None-Match': etag}
+            with web.get(image, base_url=self.origin, headers=authenticated) as reply:
+                self.assertEqual(reply.status_code, 304)
+                self.assertEqual(reply.headers['Cache-Control'], 'private, no-cache')
+            with web.head(image, base_url=self.origin, headers=authenticated) as reply:
+                self.assertEqual(reply.status_code, 304)
+            with web.get(image, base_url=self.origin, headers={'If-None-Match': etag}) as reply:
+                self.assertEqual(reply.status_code, 401)
+                self.assertEqual(reply.headers['Cache-Control'], 'no-store')
+            self.assertEqual(cache.stat().st_mtime_ns, before)
+
+    def test_authoritative_photo_survives_local_part_cache_error(self):
+        store = Remote()
+        original, = self.pictures(1)
+        case = 'e' * 32
+        path = '/uploads/' + case
+        with TemporaryDirectory() as directory:
+            web = self.client(directory, store)
+            self.assertEqual(self.post(web, path + '/begin', json=self.description([original])).status_code, 200)
+            with patch('p107_upload.NamedTemporaryFile', side_effect=OSError):
+                self.assertEqual(self.part(web, path + '/0/0', original).status_code, 200)
+            location = self.post(web, path + '/finish', json={'main_photo': 1}).json['location']
+            self.assertEqual(store.get(case + '-00-0.part', PART), original)
+            self.assertFalse((Path(directory) / '.p107-parts').exists())
+            with web.get(location + '/originals.zip', base_url=self.origin, headers=self.headers) as reply:
+                with ZipFile(BytesIO(reply.get_data())) as package:
+                    self.assertEqual(package.read('photos/01.png'), original)

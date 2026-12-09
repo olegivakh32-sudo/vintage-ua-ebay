@@ -27,6 +27,25 @@ class PermanentQueueTests(TestCase):
         self.queue.imported(result)
         self.assertIsNone(reopened.claim())
 
+    def test_free_upgrade_reuses_hold_and_job_and_cannot_bill(self):
+        earlier = self.add(1)
+        self.queue.finish(self.queue.claim(), {'free_analysis': {}})
+        self.assertEqual(self.queue.ready_cases('owner'), [earlier['case_id']])
+        self.queue.imported(earlier)
+        self.assertEqual(self.queue.ready_cases('owner'), [])
+        self.queue.authorize('owner', lot=30000, day=50000, month=90000)
+        args = ('owner', earlier['case_id'], earlier['seal'])
+        self.assertEqual(self.queue.enqueue(*args, refresh_revision=2)['id'], earlier['id'])
+        refreshed = self.queue.claim()
+        self.assertEqual(refreshed['id'], earlier['id'])
+        self.assertEqual(self.queue.enqueue(*args, refresh_revision=2)['status'], 'PREPARING')
+        with self.assertRaisesRegex(QueueBlocked, 'NOT_AUTHORIZED'):
+            self.queue.begin_paid(refreshed, 30000)
+        self.queue.finish(refreshed, {'recognition_revision': 2})
+        self.queue.imported(refreshed)
+        self.assertEqual(self.queue.enqueue(*args, refresh_revision=2)['status'], 'IMPORTED')
+        self.assertIsNone(self.queue.claim())
+
     def test_revoke_and_uncertain_paid_attempt_cannot_be_retried(self):
         self.queue.authorize('owner', lot=30000, day=50000, month=90000)
         self.add(1)
@@ -67,3 +86,14 @@ class CloudReservationTests(TestCase):
         with patch.object(queue, 'command', return_value={'reservation':'job-id','ceiling':28000}) as call:
             queue.begin_paid(job, 28000)
             call.assert_called_once_with('begin_paid', id='job-id', lease='lease-id', ceiling=28000)
+
+    def test_paid_adapter_rejects_wrong_or_previously_processed_hold_before_preflight(self):
+        from p115_economy import Economy
+
+        case_id, seal = 'a' * 32, 'b' * 64
+        with patch('p115_economy.provider'):
+            adapter = Economy('test-binding', '/unused', '{"' + case_id + '":"' + seal + '"}')
+        with patch.object(adapter, 'check_rates', side_effect=AssertionError('No preflight outside approved HOLD')):
+            self.assertIsNone(adapter.prepare({'case_id': case_id, 'seal': 'c' * 64}, None, None, {}))
+            self.assertIsNone(adapter.prepare({'case_id': 'd' * 32, 'seal': seal}, None, None, {}))
+            self.assertIsNone(adapter.prepare({'case_id': case_id, 'seal': seal, 'result': '{}'}, None, None, {}))

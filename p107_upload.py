@@ -1,15 +1,16 @@
 """Resumable owner-only photo intake for the P107 test server."""
 
-from contextlib import ExitStack
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import re
 from shutil import rmtree
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile
+from zipfile import ZipFile
 
-from flask import jsonify, request, send_file, url_for
-from PIL import Image
+from flask import abort, jsonify, request, send_file, url_for
+from PIL import Image, ImageOps
 
 from lotnexo_p105 import load, save_case
 from owner_photo_trial import FILE_LIMIT, MAX_FRAMES
@@ -69,7 +70,7 @@ def manifest(rows, max_frames=MAX_FRAMES):
     for row in rows:
         if (not isinstance(row, dict) or not {'size', 'sha256'} <= set(row)
                 or set(row) - ({'size', 'sha256', 'hint'} if max_frames > MAX_FRAMES else {'size', 'sha256'})
-                or row.get('hint') not in (None, 'ruler', 'scale', 'markings', 'defect')
+                or row.get('hint') not in (None, 'ruler', 'scale', 'markings', 'defect', 'service')
                 or type(row['size']) is not int or not 0 < row['size'] <= FILE_LIMIT
                 or not isinstance(row['sha256'], str) or not HASH.fullmatch(row['sha256'])):
             raise ValueError('Кожне фото має бути до 10 МіБ і мати контрольну суму.')
@@ -174,37 +175,46 @@ class Uploads:
         self.store.save_member(name, raw)
         self.names.add(name)
         cache = self.root / '.p107-parts'
-        cache.mkdir(exist_ok=True, mode=0o700)
-        (cache / name).write_bytes(raw)
+        try:
+            cache.mkdir(exist_ok=True, mode=0o700)
+            with NamedTemporaryFile(dir=cache, delete=False) as stream:
+                pending = Path(stream.name)
+                try:
+                    stream.write(raw)
+                    stream.close()
+                    pending.replace(cache / name)
+                finally:
+                    pending.unlink(missing_ok=True)
+        except OSError:
+            # The canonical part is already durable in Supabase.
+            pass
+
+    def read_photo(self, case, index, row):
+        digest = sha256()
+        output = bytearray()
+        for part in range((row['size'] + PART - 1) // PART):
+            name = self.key(case, index, part)
+            if name not in self.names:
+                raise ValueError('Деякі частини ще не завантажено.')
+            cached = self.root / '.p107-parts' / name
+            data = cached.read_bytes() if cached.is_file() else self.store.get(name, PART)
+            if len(data) != min(PART, row['size'] - part * PART):
+                raise ValueError('Розмір збереженої частини не збігається.')
+            digest.update(data)
+            output.extend(data)
+        if digest.hexdigest() != row['sha256']:
+            raise ValueError('Контрольна сума фото не збігається. Скасуйте й виберіть оригінали знову.')
+        return bytes(output)
 
     def assemble(self, case, main):
         draft = self.drafts[case]
-        with TemporaryDirectory(dir=self.root, prefix='.p107-') as scratch, ExitStack() as stack:
-            files = []
-            for index, row in enumerate(draft['files']):
-                target = Path(scratch) / str(index)
-                digest = sha256()
-                length = 0
-                with target.open('wb') as stream:
-                    for part in range((row['size'] + PART - 1) // PART):
-                        name = self.key(case, index, part)
-                        if name not in self.names:
-                            raise ValueError('Деякі частини ще не завантажено.')
-                        cached = self.root / '.p107-parts' / name
-                        data = cached.read_bytes() if cached.is_file() else self.store.get(name, PART)
-                        if len(data) != min(PART, row['size'] - part * PART):
-                            raise ValueError('Розмір збереженої частини не збігається.')
-                        stream.write(data)
-                        digest.update(data)
-                        length += len(data)
-                if length != row['size'] or digest.hexdigest() != row['sha256']:
-                    raise ValueError('Контрольна сума фото не збігається. Скасуйте й виберіть оригінали знову.')
-                files.append(stack.enter_context(target.open('rb')))
-            save_case(self.root, draft['lot'], files, main, case_id=case, preserve_order=True,
-                      max_frames=self.max_frames, allow_duplicates=self.max_frames > MAX_FRAMES)
+        files = [UploadPhoto(self, case, index, row) for index, row in enumerate(draft['files'])]
+        save_case(self.root, draft['lot'], files, main, case_id=case, preserve_order=True,
+                  max_frames=self.max_frames, allow_duplicates=self.max_frames > MAX_FRAMES)
 
     def finish(self, case, main):
         if case in self.completed:
+            self.clear_parts(case)
             return
         if type(main) is not int or not 1 <= main <= len(self.drafts[case]['files']):
             raise ValueError('Виберіть головне фото.')
@@ -228,8 +238,12 @@ class Uploads:
         self.clear_parts(case)
 
     def clear_parts(self, case):
-        for path in (self.root / '.p107-parts').glob(case + '-*.part'):
+        # Supabase parts are the authoritative content of a finalized HOLD.
+        cache = self.root / '.p107-parts'
+        for path in cache.glob(case + '-*.part'):
             path.unlink(missing_ok=True)
+        if cache.is_dir() and not any(cache.iterdir()):
+            cache.rmdir()
 
     def cancel(self, case):
         if case in self.completed:
@@ -247,6 +261,52 @@ class Uploads:
                 self.names.difference_update(names)
         del self.drafts[case]
         self.clear_parts(case)
+
+
+
+class UploadPhoto:
+    """Read one verified original directly into save_case, without a scratch file."""
+    def __init__(self, uploads, case, index, row):
+        self.uploads = uploads
+        self.case = case
+        self.index = index
+        self.row = row
+
+    def read(self, limit):
+        if self.row['size'] > limit:
+            raise ValueError('Оригінал перевищує ліміт розміру.')
+        return self.uploads.read_photo(self.case, self.index, self.row)
+
+
+def thumbnail_response(directory, index):
+    case = load(directory / 'case.json')
+    if not 1 <= index <= len(case['photo_sha256']):
+        abort(404)
+    etag = 'thumbnail-v1-' + case['photo_sha256'][index - 1]
+    cache = directory / '.thumbnails'
+    target = cache / f'{index:02d}-{etag}.jpg'
+    if not target.is_file():
+        with ZipFile(directory / 'originals.zip') as archive:
+            name = json.loads(archive.read('lot.json'))['photos'][index - 1]
+            raw = archive.read(name)
+        if sha256(raw).hexdigest() != case['photo_sha256'][index - 1]:
+            abort(409, 'Контрольна сума оригіналу не збігається.')
+        cache.mkdir(mode=0o700, exist_ok=True)
+        with NamedTemporaryFile(dir=cache, delete=False) as stream:
+            pending = Path(stream.name)
+            try:
+                with Image.open(BytesIO(raw)) as original:
+                    original.draft('RGB', (480, 480))
+                    with ImageOps.exif_transpose(original) as image:
+                        image.thumbnail((360, 360))
+                        image.convert('RGB').save(stream, 'JPEG', quality=82)
+                stream.close()
+                pending.replace(target)
+            finally:
+                pending.unlink(missing_ok=True)
+    response = send_file(target, mimetype='image/jpeg', conditional=True, etag=etag)
+    response.headers['Cache-Control'] = 'private, no-cache'
+    return response
 
 
 def register_uploads(app, uploads):

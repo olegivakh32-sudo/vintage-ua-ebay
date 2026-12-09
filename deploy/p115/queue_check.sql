@@ -49,6 +49,25 @@ BEGIN
     IF lotnexo_analysis.queue_command('results',tenant,next_job) <> '[]' THEN
         RAISE EXCEPTION 'import acknowledgment failed';
     END IF;
+    IF lotnexo_analysis.queue_command('ready_cases',tenant,'{}') <> '[]' THEN
+        RAISE EXCEPTION 'already imported case still pending';
+    END IF;
+    data := lotnexo_analysis.queue_command('enqueue',tenant,next_job||'{"refresh_revision":2}');
+    IF data->>'status' IS DISTINCT FROM 'QUEUED' OR data->>'id' IS DISTINCT FROM next_job->>'id' THEN
+        RAISE EXCEPTION 'free refresh did not reuse the existing job';
+    END IF;
+    PERFORM lotnexo_analysis.queue_command('authorize',tenant,'{"lot":30000,"day":55000,"month":55000}');
+    next_job := lotnexo_analysis.queue_command('claim',tenant,'{}');
+    data := lotnexo_analysis.queue_command('begin_paid',tenant,next_job||'{"ceiling":10000}');
+    IF data->>'blocked' IS DISTINCT FROM 'NOT_AUTHORIZED' THEN RAISE EXCEPTION 'free refresh can bill'; END IF;
+    PERFORM lotnexo_analysis.queue_command('finish',tenant,next_job || jsonb_build_object('result','{"recognition_revision":2}'));
+    data := lotnexo_analysis.queue_command('ready_cases',tenant,'{}');
+    IF data IS DISTINCT FROM jsonb_build_array(next_job->>'case_id') THEN
+        RAISE EXCEPTION 'finished refresh not visible for background import';
+    END IF;
+    PERFORM lotnexo_analysis.queue_command('imported',tenant,next_job);
+    data := lotnexo_analysis.queue_command('enqueue',tenant,next_job||'{"refresh_revision":2}');
+    IF data->>'status' IS DISTINCT FROM 'IMPORTED' THEN RAISE EXCEPTION 'refresh repeated'; END IF;
 END;
 $$;
 ROLLBACK;

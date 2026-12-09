@@ -66,12 +66,17 @@ class AnalysisQueue:
             row = db.execute('SELECT enabled FROM permission WHERE owner=?', (owner,)).fetchone()
             return bool(row and row['enabled'])
 
-    def enqueue(self, owner, case_id, seal):
+    def enqueue(self, owner, case_id, seal, *, refresh_revision=None):
         if not re.fullmatch('[0-9a-f]{32}', case_id) or not re.fullmatch('[0-9a-f]{64}', seal):
             raise ValueError('Invalid case or seal.')
         with self.transaction() as db:
             db.execute("INSERT OR IGNORE INTO jobs(id,owner,case_id,seal,status,created) VALUES (?,?,?,?,'QUEUED',?)",
                        (uuid4().hex, owner, case_id, seal, int(time())))
+            if refresh_revision == 2:
+                db.execute("""UPDATE jobs SET status='QUEUED',lease=NULL,lease_until=NULL
+                    WHERE owner=? AND case_id=? AND seal=? AND status='IMPORTED'
+                    AND reserved=0 AND spent IS NULL AND charged_on IS NULL AND result IS NOT NULL
+                    AND json_extract(result,'$.recognition_revision') IS NULL""", (owner, case_id, seal))
             return dict(db.execute('SELECT * FROM jobs WHERE owner=? AND case_id=? AND seal=?',
                                    (owner, case_id, seal)).fetchone())
 
@@ -97,6 +102,8 @@ class AnalysisQueue:
                              (job['id'], job['lease'], now)).fetchone()
             if not row:
                 raise QueueBlocked('LEASE_LOST')
+            if row['result'] is not None:
+                raise QueueBlocked('NOT_AUTHORIZED')
             grant = db.execute('SELECT * FROM permission WHERE owner=?', (row['owner'],)).fetchone()
             if not grant or not grant['enabled'] or ceiling > grant['lot']:
                 raise QueueBlocked('NOT_AUTHORIZED')
@@ -133,6 +140,12 @@ class AnalysisQueue:
             row = db.execute('SELECT id,status FROM jobs WHERE owner=? AND case_id=? AND seal=?',
                              (owner,case_id,seal)).fetchone()
             return dict(row) if row else None
+
+    def ready_cases(self, owner):
+        with self.transaction() as db:
+            return [row['case_id'] for row in db.execute(
+                "SELECT DISTINCT case_id FROM jobs WHERE owner=? AND status='RESULT_READY' ORDER BY case_id",
+                (owner,))]
 
     def results(self, owner, case_id):
         with self.transaction() as db:

@@ -13,6 +13,7 @@ let main = 1;
 let urls = [];
 let thumbnails;
 let renderGeneration = 0;
+let preparedFiles;
 
 async function smallThumbnail(image, file, generation) {
     let bitmap;
@@ -21,10 +22,16 @@ async function smallThumbnail(image, file, generation) {
         bitmap = await createImageBitmap(file, {resizeWidth: 176, resizeQuality: 'low'});
         if (generation !== renderGeneration) return;
         const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        canvas.getContext('2d').drawImage(bitmap, 0, 0);
-        image.src = canvas.toDataURL('image/jpeg', 0.75);
+        const scale = Math.min(1, 176 / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.75));
+        if (generation !== renderGeneration) return;
+        if (!blob) throw new Error('thumbnail unavailable');
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        image.src = url;
     } catch {
         if (generation !== renderGeneration) return;
         const url = URL.createObjectURL(file);
@@ -107,6 +114,9 @@ function drawPreviews() {
         button.onclick = () => {
             if (start.disabled) return;
             main = index + 1;
+            if (active?.id === sessionStorage.getItem('p107-upload')) {
+                sessionStorage.setItem('p107-main', String(main));
+            }
             Array.from(previews.children).forEach((item, i) => {
                 item.setAttribute('aria-pressed', String(main === i + 1));
                 item.lastChild.textContent = '№' + (i + 1) + (main === i + 1 ? ' · головне' : '');
@@ -115,7 +125,13 @@ function drawPreviews() {
         previews.append(button);
     }
 }
-filesInput.addEventListener('change', () => { main = 1; drawPreviews(); });
+filesInput.addEventListener('change', () => {
+    const existing = active?.id && active.id === sessionStorage.getItem('p107-upload');
+    const savedMain = existing && Number(sessionStorage.getItem('p107-main'));
+    main = savedMain >= 1 && savedMain <= filesInput.files.length ? savedMain : 1;
+    preparedFiles = null;
+    drawPreviews();
+});
 
 function busy(value) {
     filesInput.disabled = start.disabled = cancel.disabled = value;
@@ -135,26 +151,33 @@ start.addEventListener('click', async () => {
     busy(true);
     try {
         status.textContent = 'Обчислюю контрольні суми оригіналів…';
-        const metadata = [];
-        for (const file of files) {
-            const row = {size: file.size, sha256: await hash(await file.arrayBuffer())};
-            if (maxFrames > 24) {
-                const name = file.name.replace(/[_.-]/g, ' ').toLowerCase();
-                const clues = [['ruler', /ruler|caliper|лінійк|рулетк/], ['scale', /weigh|scale|ваги/],
-                    ['markings', /marking|label|nameplate|шильдик|маркуван/], ['defect', /defect|scratch|crack|дефект|подряп|тріщин/]];
-                const hint = clues.find(([, expression]) => expression.test(name));
-                if (hint) row.hint = hint[0];
+        if (!preparedFiles) {
+            const metadata = [];
+            for (const file of files) {
+                const row = {size: file.size, sha256: await hash(await file.arrayBuffer())};
+                if (maxFrames > 24) {
+                    const name = file.name.replace(/[_.-]/g, ' ').toLowerCase();
+                    const clues = [['ruler', /ruler|caliper|лінійк|рулетк/], ['scale', /weigh|scale|ваги/],
+                        ['service', /shipping label|tracking label|накладн|службов/],
+                        ['markings', /marking|label|nameplate|шильдик|маркуван/], ['defect', /defect|scratch|crack|дефект|подряп|тріщин/]];
+                    const hint = clues.find(([, expression]) => expression.test(name));
+                    if (hint) row.hint = hint[0];
+                }
+                metadata.push(row);
             }
-            metadata.push(row);
+            preparedFiles = metadata;
         }
+        const metadata = preparedFiles;
         const total = metadata.reduce((sum, file) => sum + file.size, 0);
         await loadActive(false);
         const id = active.id || sessionStorage.getItem('p107-upload') || crypto.randomUUID().replaceAll('-', '');
         sessionStorage.setItem('p107-upload', id);
+        sessionStorage.setItem('p107-main', String(main));
         const path = '/uploads/' + id;
         const draft = await api(path + '/begin', json({files: metadata}));
         if (draft.location) {
             sessionStorage.removeItem('p107-upload');
+            sessionStorage.removeItem('p107-main');
             window.location.assign(draft.location);
             return;
         }
@@ -165,10 +188,10 @@ start.addEventListener('click', async () => {
             for (let offset = 0, part = 0; offset < file.size; offset += active.chunk, part++) {
                 const chunk = file.slice(offset, offset + active.chunk);
                 if (!draft.parts[index].includes(part)) {
-                    const bytes = await chunk.arrayBuffer();
+                    const digest = chunk.size === file.size ? metadata[index].sha256 : await hash(await chunk.arrayBuffer());
                     await api(path + '/' + index + '/' + part, {
-                        method: 'POST', body: bytes,
-                        headers: {'Content-Type': 'application/octet-stream', 'X-Part-SHA256': await hash(bytes)},
+                        method: 'POST', body: chunk,
+                        headers: {'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest},
                     });
                 }
                 done += chunk.size;
@@ -180,6 +203,7 @@ start.addEventListener('click', async () => {
         progress.value = 100;
         percent.value = '100%';
         sessionStorage.removeItem('p107-upload');
+        sessionStorage.removeItem('p107-main');
         window.location.assign(result.location);
     } catch (error) {
         status.textContent = message(error);
@@ -194,6 +218,7 @@ cancel.addEventListener('click', async () => {
         await loadActive(false);
         if (active.id) await api('/uploads/' + active.id + '/cancel', json({}));
         sessionStorage.removeItem('p107-upload');
+        sessionStorage.removeItem('p107-main');
         cancel.hidden = true;
         showProgress(0, 1);
         status.textContent = 'Чернетку скасовано. Можна вибрати інші фото.';

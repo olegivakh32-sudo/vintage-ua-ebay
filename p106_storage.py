@@ -38,6 +38,7 @@ class TestStorage:
         self.email = email
         self.password = password
         self.uid = uid
+        self.http = requests.Session()
         self.token = ''
         self.expires = 0
 
@@ -51,7 +52,7 @@ class TestStorage:
     def _request(self, method, path, **options):
         try:
             if monotonic() >= self.expires:
-                with requests.post(self.url + '/auth/v1/token?grant_type=password',
+                with self.http.post(self.url + '/auth/v1/token?grant_type=password',
                                    headers={'apikey': self.api_key}, timeout=(5, 25),
                                    allow_redirects=False,
                                    json={'email': self.email, 'password': self.password}) as login:
@@ -64,7 +65,7 @@ class TestStorage:
                     self.expires = monotonic() + max(0, min(3000, int(body['expires_in']) - 60))
             headers = {'apikey': self.api_key, 'Authorization': 'Bearer ' + self.token}
             headers.update(options.pop('headers', {}))
-            response = requests.request(method, self.url + '/storage/v1/' + path, headers=headers,
+            response = self.http.request(method, self.url + '/storage/v1/' + path, headers=headers,
                                         timeout=(5, 120), allow_redirects=False, **options)
             if not 200 <= response.status_code < 300:
                 response.close()

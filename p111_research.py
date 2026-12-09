@@ -87,15 +87,17 @@ def compare_verified_analogues(rows, subject, photo_hashes):
         for name in ('length_cm', 'width_cm', 'height_cm', 'weight_kg'):
             value = amount((row.get('measurements') or {}).get(name))
             if value and value <= (100 if name == 'weight_kg' else 1000):
-                measures[name].setdefault(host, value)
+                measures[name].setdefault(host, (value, row['url']))
     references = {}
     for name, values in measures.items():
         if len(values) < 2:
             continue
-        low, high = min(values.values()), max(values.values())
+        points = [value for value, _ in values.values()]
+        low, high = min(points), max(points)
         floor = Decimal('0.003' if name == 'weight_kg' else '0.1')
         if high - low <= max(floor, low * Decimal('0.10')):
-            references[name] = {'low': str(low), 'high': str(high), 'independent_hosts': sorted(values)}
+            references[name] = {'low': str(low), 'high': str(high), 'independent_hosts': sorted(values),
+                                'sources': [values[host][1] for host in sorted(values)]}
     return {'status': 'REFERENCE_ONLY' if references else 'REVIEW', 'matched': accepted,
             'rejected': rejected, 'measurements': references}
 

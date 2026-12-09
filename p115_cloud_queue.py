@@ -46,9 +46,9 @@ class CloudQueue:
         self.check_owner(owner)
         return self.command('enabled') is True
 
-    def enqueue(self, owner, case_id, seal):
+    def enqueue(self, owner, case_id, seal, *, refresh_revision=None):
         self.check_owner(owner)
-        return self.command('enqueue',case_id=case_id,seal=seal)
+        return self.command('enqueue',case_id=case_id,seal=seal,refresh_revision=refresh_revision)
 
     def claim(self):
         return self.command('claim')
@@ -73,6 +73,10 @@ class CloudQueue:
     def lookup(self, owner, case_id, seal):
         self.check_owner(owner)
         return self.command('lookup',case_id=case_id,seal=seal)
+
+    def ready_cases(self, owner):
+        self.check_owner(owner)
+        return self.command('ready_cases')
 
     def results(self, owner, case_id):
         self.check_owner(owner)
