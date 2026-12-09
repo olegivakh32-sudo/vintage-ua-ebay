@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 from time import monotonic
+from threading import Lock, local
 from zipfile import ZipFile
 
 import requests
@@ -38,7 +39,8 @@ class TestStorage:
         self.email = email
         self.password = password
         self.uid = uid
-        self.http = requests.Session()
+        self._client = local()
+        self._token_lock = Lock()
         self.token = ''
         self.expires = 0
 
@@ -49,21 +51,28 @@ class TestStorage:
                      ('URL', 'PUBLIC_KEY', 'EMAIL', 'PASSWORD', 'UID')),
                    bucket='lotnexo-p115-test' if acceptance else BUCKET)
 
+    @property
+    def http(self):
+        if not hasattr(self._client, 'http'):
+            self._client.http = requests.Session()
+        return self._client.http
+
     def _request(self, method, path, **options):
         try:
-            if monotonic() >= self.expires:
-                with self.http.post(self.url + '/auth/v1/token?grant_type=password',
-                                   headers={'apikey': self.api_key}, timeout=(5, 25),
-                                   allow_redirects=False,
-                                   json={'email': self.email, 'password': self.password}) as login:
-                    if login.status_code != 200:
-                        raise StorageUnavailable('P106_STORAGE_AUTH_FAILED')
-                    body = login.json()
-                    if body['user']['id'] != self.uid or body['user']['role'] != 'authenticated':
-                        raise StorageUnavailable('P106_STORAGE_IDENTITY_MISMATCH')
-                    self.token = body['access_token']
-                    self.expires = monotonic() + max(0, min(3000, int(body['expires_in']) - 60))
-            headers = {'apikey': self.api_key, 'Authorization': 'Bearer ' + self.token}
+            with self._token_lock:
+                if monotonic() >= self.expires:
+                    with self.http.post(self.url + '/auth/v1/token?grant_type=password',
+                                       headers={'apikey': self.api_key}, timeout=(5, 25),
+                                       allow_redirects=False,
+                                       json={'email': self.email, 'password': self.password}) as login:
+                        if login.status_code != 200:
+                            raise StorageUnavailable('P106_STORAGE_AUTH_FAILED')
+                        body = login.json()
+                        if body['user']['id'] != self.uid or body['user']['role'] != 'authenticated':
+                            raise StorageUnavailable('P106_STORAGE_IDENTITY_MISMATCH')
+                        self.token = body['access_token']
+                        self.expires = monotonic() + max(0, min(3000, int(body['expires_in']) - 60))
+                headers = {'apikey': self.api_key, 'Authorization': 'Bearer ' + self.token}
             headers.update(options.pop('headers', {}))
             response = self.http.request(method, self.url + '/storage/v1/' + path, headers=headers,
                                         timeout=(5, 120), allow_redirects=False, **options)

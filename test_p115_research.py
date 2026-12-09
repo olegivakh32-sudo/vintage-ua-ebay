@@ -18,6 +18,7 @@ class P115ResearchTests(TestCase):
                 'estimates': {'length_cm': {'value': '6', 'status': 'PHOTO_ESTIMATE'}}}
         with TemporaryDirectory() as tmp, patch.dict('os.environ', {'LOTNEXO_FREE_RESEARCH': '0'}):
             result = research(Path(tmp), {'lot': 'LOT-901', 'photo_sha256': hashes}, album, card)
+        self.assertEqual(result['research']['archive_search']['status'], 'DISABLED_BY_CONFIGURATION')
         apply_research(card, result)
         self.assertTrue(card['research']['photo_audit']['ocr_available'])
         self.assertNotIn('SERIAL-SECRET', str(card['research']['source_plan']))
@@ -35,9 +36,11 @@ class P115ResearchTests(TestCase):
         hashes = ['a' * 64]
         album = {'seal': {'photo_sha256': hashes}, 'frames': [{'photo': 1, 'ocr_candidates': ['PRIVATE-SERIAL']}]}
         card = {'fields': {'material': 'wood'}, 'owner_fields': {'type': 'Storage box'}}
-        with TemporaryDirectory() as tmp, patch('p115_research.taxonomy') as request:
+        with TemporaryDirectory() as tmp, patch('p115_research.taxonomy') as request, \
+                patch.dict('os.environ', {'LOTNEXO_FREE_RESEARCH': '1'}):
             result = research(Path(tmp), {'lot': 'LOT-902', 'photo_sha256': hashes}, album, card)
             request.assert_not_called()
+        self.assertEqual(result['research']['archive_search']['status'], 'NO_VERIFIED_QUERY')
         apply_research(card, result)
         self.assertEqual(card['fields'], {'material': 'wood'})
         self.assertEqual(card['seo']['title'], 'Storage box')

@@ -42,6 +42,13 @@ def main():
             parser.error('P115 acceptance requires an isolated cloud queue and no paid provider binding.')
         if os.environ.get('RENDER_SERVICE_NAME') != 'lotnexo-p115-acceptance':
             parser.error('P115 acceptance requires its dedicated Render service.')
+    if acceptance and not any((args.ingest, args.collect, args.submit_zero)):
+        from p115_ocr import runtime
+
+        ocr = runtime()
+        if not ocr['available'] or ocr['engine'] != 'bundled':
+            parser.error('P115 requires a verified OCR build. Run bash deploy/p115/build.sh.')
+        print('P115 Tesseract OCR ready (eng, ukr)', flush=True)
     storage = UploadStorage.from_env(acceptance=acceptance)
     with TemporaryDirectory(prefix='lotnexo-p106-') as directory:
         root = Path(directory)
@@ -126,7 +133,7 @@ def main():
             Thread(target=serve_worker, args=(queue, root, adapter),
                    kwargs={'save': app.extensions['p115_save_state'],
                            'wakeup': app.extensions['p115_queue_wakeup']}, daemon=True).start()
-        serve(app, host='0.0.0.0', port=int(os.environ['PORT']), threads=1,
+        serve(app, host='0.0.0.0', port=int(os.environ['PORT']), threads=4 if acceptance else 1,
               max_request_body_size=ARCHIVE_LIMIT + 1024 * 1024, url_scheme='https')
 
 

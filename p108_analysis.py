@@ -12,7 +12,7 @@ from flask import send_file
 from PIL import Image, ImageOps
 
 from lotnexo_p105 import load
-from mobile_photos import duplicate_photo_indices, image_sharpness, measurement_hint
+from mobile_photos import PHOTO_DECODE_LOCK, duplicate_photo_indices, image_sharpness, measurement_hint
 from owner_photo_trial import MAX_FRAMES
 from photo_assessment import composition_and_tone
 from product_codes import read_retail_codes
@@ -47,7 +47,7 @@ class PhotoAnalysis:
             for index, name in enumerate(names, 1):
                 if index in duplicate:
                     continue
-                with Image.open(BytesIO(package.read(name))) as original:
+                with PHOTO_DECODE_LOCK, Image.open(BytesIO(package.read(name))) as original:
                     original.draft('RGB', (768, 768))
                     original.thumbnail((768, 768), Image.Resampling.LANCZOS)
                     with ImageOps.exif_transpose(original) as image:

@@ -2,11 +2,13 @@
 
 import math
 import re
+from threading import Lock
 
 from PIL import Image, ImageFilter, ImageOps, ImageStat
 
 
 MEASUREMENT_HINT_VERSION = '5'
+PHOTO_DECODE_LOCK = Lock()
 _DARK_EDGE = re.compile(rb"[\xac-\xff][\x00-\x92]")
 
 

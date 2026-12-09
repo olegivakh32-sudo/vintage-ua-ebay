@@ -7,12 +7,14 @@ from pathlib import Path
 import re
 from shutil import rmtree
 from tempfile import NamedTemporaryFile
+from threading import Lock
 from zipfile import ZipFile
 
 from flask import abort, jsonify, request, send_file, url_for
 from PIL import Image, ImageOps
 
 from lotnexo_p105 import load, save_case
+from mobile_photos import PHOTO_DECODE_LOCK
 from owner_photo_trial import FILE_LIMIT, MAX_FRAMES
 from s1_acceptance import durable_report
 from p106_storage import CASE_ID, CASE_LIMIT, STATE_FILES, STATE_LIMIT, StorageUnavailable, TestStorage
@@ -278,6 +280,33 @@ class UploadPhoto:
         return self.uploads.read_photo(self.case, self.index, self.row)
 
 
+_thumbnail_lock = Lock()
+
+
+def build_thumbnail(directory, index, expected, target):
+    if target.is_file():
+        return
+    with ZipFile(directory / 'originals.zip') as archive:
+        name = json.loads(archive.read('lot.json'))['photos'][index - 1]
+        raw = archive.read(name)
+    if sha256(raw).hexdigest() != expected:
+        abort(409, 'Контрольна сума оригіналу не збігається.')
+    cache = target.parent
+    cache.mkdir(mode=0o700, exist_ok=True)
+    with NamedTemporaryFile(dir=cache, delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            with PHOTO_DECODE_LOCK, Image.open(BytesIO(raw)) as original:
+                original.draft('RGB', (480, 480))
+                with ImageOps.exif_transpose(original) as image:
+                    image.thumbnail((360, 360))
+                    image.convert('RGB').save(stream, 'JPEG', quality=82)
+            stream.close()
+            pending.replace(target)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
 def thumbnail_response(directory, index):
     case = load(directory / 'case.json')
     if not 1 <= index <= len(case['photo_sha256']):
@@ -286,30 +315,16 @@ def thumbnail_response(directory, index):
     cache = directory / '.thumbnails'
     target = cache / f'{index:02d}-{etag}.jpg'
     if not target.is_file():
-        with ZipFile(directory / 'originals.zip') as archive:
-            name = json.loads(archive.read('lot.json'))['photos'][index - 1]
-            raw = archive.read(name)
-        if sha256(raw).hexdigest() != case['photo_sha256'][index - 1]:
-            abort(409, 'Контрольна сума оригіналу не збігається.')
-        cache.mkdir(mode=0o700, exist_ok=True)
-        with NamedTemporaryFile(dir=cache, delete=False) as stream:
-            pending = Path(stream.name)
-            try:
-                with Image.open(BytesIO(raw)) as original:
-                    original.draft('RGB', (480, 480))
-                    with ImageOps.exif_transpose(original) as image:
-                        image.thumbnail((360, 360))
-                        image.convert('RGB').save(stream, 'JPEG', quality=82)
-                stream.close()
-                pending.replace(target)
-            finally:
-                pending.unlink(missing_ok=True)
+        with _thumbnail_lock:
+            build_thumbnail(directory, index, case['photo_sha256'][index - 1], target)
     response = send_file(target, mimetype='image/jpeg', conditional=True, etag=etag)
     response.headers['Cache-Control'] = 'private, no-cache'
     return response
 
 
 def register_uploads(app, uploads):
+    upload_lock = Lock()
+
     def operation(fn):
         from functools import wraps
 
@@ -318,7 +333,8 @@ def register_uploads(app, uploads):
             if case is not None and not CASE_ID.fullmatch(case):
                 return jsonify(error='Завантаження не знайдено.'), 404
             try:
-                return fn(case, **kwargs)
+                with upload_lock:
+                    return fn(case, **kwargs)
             except KeyError:
                 return jsonify(error='Завантаження не знайдено.'), 404
             except AttributeError:

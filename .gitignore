@@ -223,3 +223,5 @@ android/**/build/
 android/local.properties
 *.jks
 *.keystore
+
+.p115-tessdata/

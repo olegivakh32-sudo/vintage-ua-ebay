@@ -4,6 +4,7 @@ import argparse
 from collections import defaultdict
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
 from shutil import which
@@ -14,10 +15,11 @@ from zipfile import ZipFile
 from PIL import Image, ImageOps
 from PIL.ImageFilter import MaxFilter
 
-from mobile_photos import measurement_hint
+from mobile_photos import PHOTO_DECODE_LOCK, measurement_hint
 from owner_photo_trial import verified_inputs
 from p108_analysis import INTAKE_LIMIT
 from product_codes import read_retail_codes
+from p115_ocr import ROOT as OCR_MODELS, bundled_command, runtime as ocr_runtime
 
 
 def image_signature(image):
@@ -58,10 +60,13 @@ def ocr_candidates(image, executable, timeout=8):
     with BytesIO() as data:
         image.save(data, 'PNG')
         try:
-            output = subprocess.run([executable, 'stdin', 'stdout', '--psm', '11', 'tsv'],
-                                    input=data.getvalue(), capture_output=True, timeout=timeout, check=True).stdout
+            command = bundled_command() if executable == 'bundled' else [
+                executable, 'stdin', 'stdout', '--psm', '11', 'tsv']
+            output = subprocess.run(command, input=data.getvalue(), capture_output=True,
+                                    env=os.environ | {'OMP_THREAD_LIMIT': '1'},
+                                    timeout=timeout, check=True).stdout
         except (OSError, subprocess.SubprocessError):
-            return []
+            return None
     candidates = []
     for line in output.decode('utf-8', errors='replace').splitlines():
         parts = line.split('\t', 11)
@@ -82,11 +87,14 @@ def ocr_candidates(image, executable, timeout=8):
 
 def scan(archive, *, ocr=True, ocr_budget=18, preferred_photo=None):
     seal, _ = verified_inputs(archive, max_frames=INTAKE_LIMIT)
-    executable = which('tesseract') if ocr else None
+    executable = None
+    if ocr:
+        executable = ('bundled' if ocr_runtime()['available'] else None) if OCR_MODELS.is_dir() else which('tesseract')
     frames, signatures = [], []
     ocr_remaining = ocr_budget
     readings = defaultdict(list)
     ocr_attempts = 0
+    ocr_failures = 0
     with ZipFile(archive) as package:
         photos = json.loads(package.read('lot.json'))['photos']
         order = list(range(1, len(photos) + 1))
@@ -95,19 +103,26 @@ def scan(archive, *, ocr=True, ocr_budget=18, preferred_photo=None):
             stride = max(1, len(photos) // 6)
             order = list(dict.fromkeys([preferred_photo, *order[::stride], *order]))
         for index in order:
-            with Image.open(BytesIO(package.read(photos[index - 1]))) as original:
+            ocr_image = None
+            with PHOTO_DECODE_LOCK, Image.open(BytesIO(package.read(photos[index - 1]))) as original:
                 original.draft('RGB', (1800, 1800))
                 original.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
                 with ImageOps.exif_transpose(original) as image:
                     signature = image_signature(image)
                     codes = read_retail_codes(image)
                     instrument = 'display' if illuminated_display(image) else measurement_hint(image, '')
-                    words = []
                     if executable and ocr_remaining > 0:
-                        ocr_attempts += 1
-                        started = monotonic()
-                        words = ocr_candidates(image, executable, min(8, ocr_remaining))
-                        ocr_remaining -= monotonic() - started
+                        ocr_image = image.copy()
+            words = []
+            if ocr_image is not None:
+                with ocr_image:
+                    ocr_attempts += 1
+                    started = monotonic()
+                    words = ocr_candidates(ocr_image, executable, min(8, ocr_remaining))
+                    if words is None:
+                        ocr_failures += 1
+                        words = []
+                    ocr_remaining -= monotonic() - started
             signatures.append((index, signature))
             frames.append({'photo': index, 'visual_signature': f'{signature:016x}', 'instrument_hint': instrument,
                            'ocr_candidates': words, 'barcode_candidates': codes})
@@ -119,7 +134,7 @@ def scan(archive, *, ocr=True, ocr_budget=18, preferred_photo=None):
             prior for prior, other in signatures if prior < slot and (signature ^ other).bit_count() <= 5)
     frames.sort(key=lambda row: row['photo'])
     return {'status': 'DISCOVERY_ONLY', 'seal': seal, 'frames': frames,
-            'ocr_available': bool(executable), 'ocr_attempts': ocr_attempts,
+            'ocr_available': bool(executable), 'ocr_attempts': ocr_attempts, 'ocr_failures': ocr_failures,
             'barcode_queries': [{'code': code, 'photos': sorted(slots)} for code, slots in readings.items()]}
 
 

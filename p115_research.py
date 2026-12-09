@@ -1,21 +1,51 @@
 """Evidence-gated enrichment shared by the permanent P115 worker and card import."""
 from datetime import date
+from threading import Lock
+from time import monotonic
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
 
-from commercial_evidence import ResearchCache, audit as commercial_audit, shipping_review
+from commercial_evidence import ResearchCache, archive_search, catalogue_fallback, query_plan
+from commercial_evidence import audit as commercial_audit, shipping_review
 from listing_review import hold_seo_preview
 from p108_assessment import measurement_references
-from p111_research import photo_audit_leads
+from p111_research import met_discovery, photo_audit_leads
+from p115_ocr import runtime as ocr_runtime
 from p112_commercial import provisional_shipping
 from p113_card import estimate_commercial, structure, taxonomy
 from p114_recognition import catalogue_photo_leads, field_estimates, repeated_markings
 
 
+_probe_lock = Lock()
+_probe_until = 0
+_probe_results = {}
+
+
+def component_status(*, probe=False):
+    enabled = os.environ.get('LOTNEXO_FREE_RESEARCH', '1') == '1'
+    if probe and enabled:
+        global _probe_until, _probe_results
+        with _probe_lock:
+            if monotonic() >= _probe_until:
+                phrase = 'Canon AE-1'
+                plan = query_plan(phrase)
+                with ThreadPoolExecutor(max_workers=3) as executor:
+                    archive = executor.submit(archive_search, plan)
+                    catalogue = executor.submit(catalogue_fallback, plan)
+                    museum = executor.submit(met_discovery, phrase)
+                    _probe_results = {'archive': archive.result()['status'],
+                                      'wikidata': catalogue.result()['status'],
+                                      'met': museum.result()['status']}
+                _probe_until = monotonic() + 900
+    return {'ocr': ocr_runtime(), 'external_search_enabled': enabled,
+            'sources': _probe_results if enabled else {}}
+
+
 def research(directory, case, album, current):
     identity = card_identity(current)
     summary = photo_audit_leads(album, case['photo_sha256'])
-    summary.update(ocr_available=album.get('ocr_available'), ocr_attempts=album.get('ocr_attempts'))
+    summary.update({key: album.get(key) for key in ('ocr_available', 'ocr_attempts', 'ocr_failures')})
     catalogue = catalogue_photo_leads(album)
     reference = catalogue[0]['reference'] if len(catalogue) == 1 else {}
     candidate = {key: reference[value] for key, value in (
@@ -38,6 +68,10 @@ def research(directory, case, album, current):
     selected = {key: report[key] for key in (
         'source_plan', 'regional_queries', 'archive_search', 'catalogue_fallback', 'alternative_catalogue',
         'visual_listing_leads', 'visual_candidates', 'cached_source_leads')}
+    if not online or not phrase:
+        reason = 'DISABLED_BY_CONFIGURATION' if not online else 'NO_VERIFIED_QUERY'
+        for key in ('archive_search', 'catalogue_fallback'):
+            selected[key] = {'status': reason, 'urls': []}
     selected.update(photo_audit=summary, catalogue_photo_leads=catalogue, marking_review=repeated_markings(album))
     return {'research': selected, 'candidate': candidate, 'reference': reference if candidate else {},
             'photo_matches': catalogue[0]['photos'] if candidate else [],

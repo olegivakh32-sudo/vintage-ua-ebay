@@ -72,11 +72,12 @@ class AnalysisQueue:
         with self.transaction() as db:
             db.execute("INSERT OR IGNORE INTO jobs(id,owner,case_id,seal,status,created) VALUES (?,?,?,?,'QUEUED',?)",
                        (uuid4().hex, owner, case_id, seal, int(time())))
-            if refresh_revision == 2:
+            if refresh_revision in (2, 3):
                 db.execute("""UPDATE jobs SET status='QUEUED',lease=NULL,lease_until=NULL
                     WHERE owner=? AND case_id=? AND seal=? AND status='IMPORTED'
                     AND reserved=0 AND spent IS NULL AND charged_on IS NULL AND result IS NOT NULL
-                    AND json_extract(result,'$.recognition_revision') IS NULL""", (owner, case_id, seal))
+                    AND (json_extract(result,'$.recognition_revision') IS NULL
+                         OR (? = 3 AND json_extract(result,'$.recognition_revision') = 2))""", (owner, case_id, seal, refresh_revision))
             return dict(db.execute('SELECT * FROM jobs WHERE owner=? AND case_id=? AND seal=?',
                                    (owner, case_id, seal)).fetchone())
 

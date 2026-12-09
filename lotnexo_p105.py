@@ -96,7 +96,11 @@ progress{width:100%;height:1.15rem}
 <form class="cover" method="post" action="{{ url_for('selection', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <input type="hidden" name="order" value="{{ case.photo_order|join(',') }}">
 <button name="main_photo" value="{{ index }}" aria-pressed="{{ 'true' if index == case.main_photo else 'false' }}">
-<img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index, thumbnail=1) }}" alt="">
+{% set thumb = url_for('photo', case_id=case.id, index=index, thumbnail=1) %}
+{% if permanent_queue %}
+<img data-thumb-src="{{ thumb }}" decoding="async" alt="">
+<noscript><img loading="lazy" src="{{ thumb }}" alt=""></noscript>
+{% else %}<img loading="lazy" src="{{ thumb }}" alt="">{% endif %}
 <span>№{{ index }}{% if index == case.main_photo %} · головне{% endif %}</span></button></form>
 {% else %}<figure><img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endif %}{% endfor %}</div>
 <form method="post" action="{{ url_for('selection', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
@@ -488,6 +492,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                        revision=revision if re.fullmatch('[0-9a-f]{40}', revision) else None,
                        paid=False, authorization_enabled=analysis_queue.enabled('owner'),
                        instance=acceptance_boot)
+
+    @app.get('/diagnostics/p115-recognition')
+    def p115_recognition():
+        if analysis_queue is None:
+            abort(404)
+        from p115_research import component_status
+
+        return jsonify(component_status(probe=request.args.get('sources') == '1'))
 
     @app.post('/case/<case_id>/analysis-authorization')
     def analysis_authorization(case_id):

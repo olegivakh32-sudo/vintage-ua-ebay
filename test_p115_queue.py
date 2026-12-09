@@ -45,6 +45,13 @@ class PermanentQueueTests(TestCase):
         self.queue.imported(refreshed)
         self.assertEqual(self.queue.enqueue(*args, refresh_revision=2)['status'], 'IMPORTED')
         self.assertIsNone(self.queue.claim())
+        self.assertEqual(self.queue.enqueue(*args, refresh_revision=3)['status'], 'QUEUED')
+        upgraded = self.queue.claim()
+        with self.assertRaisesRegex(QueueBlocked, 'NOT_AUTHORIZED'):
+            self.queue.begin_paid(upgraded, 30000)
+        self.queue.finish(upgraded, {'recognition_revision': 3})
+        self.queue.imported(upgraded)
+        self.assertEqual(self.queue.enqueue(*args, refresh_revision=3)['status'], 'IMPORTED')
 
     def test_revoke_and_uncertain_paid_attempt_cannot_be_retried(self):
         self.queue.authorize('owner', lot=30000, day=50000, month=90000)

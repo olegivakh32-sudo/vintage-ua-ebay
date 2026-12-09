@@ -4,6 +4,36 @@
     const progress = card?.querySelector('#queue-progress');
     const form = card?.querySelector('#analysis-submit');
     if (!status || !form || !progress) return;
+    const thumbnails = [];
+    let activeThumbnails = 0;
+    function loadThumbnails() {
+        while (activeThumbnails < 3 && thumbnails.length) {
+            const image = thumbnails.shift();
+            activeThumbnails++;
+            const settled = () => {
+                activeThumbnails--;
+                loadThumbnails();
+            };
+            image.addEventListener('load', settled, {once: true});
+            image.addEventListener('error', settled, {once: true});
+            image.src = image.dataset.thumbSrc;
+        }
+    }
+    const images = document.querySelectorAll('[data-thumb-src]');
+    if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                observer.unobserve(entry.target);
+                thumbnails.push(entry.target);
+            }
+            loadThumbnails();
+        }, {rootMargin: '160px'});
+        images.forEach(image => observer.observe(image));
+    } else {
+        thumbnails.push(...images);
+        loadThumbnails();
+    }
     let timer;
     let delay = 2500;
     const running = new Set(['QUEUED', 'PREPARING', 'IN_FLIGHT', 'RESULT_READY']);

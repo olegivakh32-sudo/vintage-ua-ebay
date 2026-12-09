@@ -1,0 +1,63 @@
+"""Isolated Tesseract worker and runtime check for the native Render service."""
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+from shutil import which
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent / '.p115-tessdata'
+MODELS = {
+    'eng': '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2',
+    'ukr': 'd59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b',
+}
+
+
+def bundled_command():
+    return [sys.executable, str(Path(__file__).resolve())]
+
+
+@lru_cache(maxsize=1)
+def runtime():
+    """Check the installed model and native library before accepting OCR work."""
+    bundled = ROOT.is_dir()
+    executable = which('tesseract')
+    if not bundled and not executable:
+        return {'available': False, 'engine': 'missing', 'reason': 'TESSERACT_NOT_FOUND'}
+    command = bundled_command() + ['--check'] if bundled else [executable, '--list-langs']
+    try:
+        text = subprocess.run(command, capture_output=True, timeout=8, check=True, text=True).stdout
+        languages = sorted(set(text.splitlines()) & MODELS.keys())
+        if 'eng' not in languages or bundled and len(languages) != len(MODELS):
+            raise ValueError('Language data missing')
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {'available': False, 'engine': 'bundled' if bundled else 'system', 'reason': 'TESSERACT_RUNTIME_FAILED'}
+    return {'available': True, 'engine': 'bundled' if bundled else 'system', 'languages': languages}
+
+
+def main():
+    from io import BytesIO
+    from PIL import Image, ImageDraw, ImageFont
+    from tesserocr import PyTessBaseAPI, PSM
+
+    check = sys.argv[1:] == ['--check']
+    if check:
+        for language, digest in MODELS.items():
+            if sha256((ROOT / f'{language}.traineddata').read_bytes()).hexdigest() != digest:
+                raise ValueError('Tesseract language checksum mismatch')
+        image = Image.new('RGB', (640, 150), 'white')
+        ImageDraw.Draw(image).text((16, 20), 'LOTNEXO 115', font=ImageFont.load_default(size=68), fill='black')
+    else:
+        image = Image.open(BytesIO(sys.stdin.buffer.read()))
+    with image, PyTessBaseAPI(path=str(ROOT), lang='eng+ukr', psm=PSM.SPARSE_TEXT) as api:
+        api.SetImage(image)
+        if check:
+            if 'LOTNEXO' not in api.GetUTF8Text():
+                raise ValueError('Tesseract recognition smoke check failed')
+            print('eng\nukr')
+        else:
+            print(api.GetTSVText(0), end='')
+
+
+if __name__ == '__main__':
+    main()
