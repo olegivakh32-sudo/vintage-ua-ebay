@@ -20,9 +20,9 @@ P115 використовує окрему HTTPS-адресу й форму вх
 ```bash
 gradle -p android \
   -PvintageOrigin=https://lotnexo-p115-acceptance.onrender.com \
-  -PvintageStartPath=/ :app:lintDebug :app:bundleRelease
+  -PvintageStartPath=/ :app:lintDebug :app:assembleRelease :app:bundleRelease
 ```
 
-AAB цього завдання непідписаний. Для Android-встановлення чи публікації
+Збірки APK і AAB цього завдання непідписані. Для Android-встановлення чи публікації
 застосовується окрема процедура підписання. На телефоні вебприймання P115
 доступне у Chrome через наявну HTTPS-адресу сервісу.
