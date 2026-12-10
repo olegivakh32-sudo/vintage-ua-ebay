@@ -21,9 +21,9 @@ async function step(name, operation) {
     }
 }
 
-async function request(url, headers, options = {}) {
+async function request(url, headers, options = {}, timeoutMs = 45000) {
     const response = await fetch(url, {
-        headers, redirect: 'error', signal: AbortSignal.timeout(45000), ...options,
+        headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs), ...options,
     });
     if (!response.ok) {
         const error = new Error();
@@ -47,13 +47,13 @@ function callback(operation, token, data) {
 }
 
 let token;
-let attemptedClaim = false;
+let countMode = false;
 try {
     if (!/^[a-f0-9]{32}$/.test(job ?? '') || !secret) throw new Error();
     [token] = await step('oidc', oidc);
-    attemptedClaim = true;
     const [claim, claimMs] = await step('claim_transfer', async () => {
         const response = await callback('claim', token);
+        countMode = response.headers.get('x-lotnexo-mode') === 'count';
         const bytes = Buffer.from(await response.arrayBuffer());
         const hash = createHash('sha256').update(bytes).digest('hex');
         if (hash !== response.headers.get('x-lotnexo-payload-sha256')) throw new Error();
@@ -66,11 +66,25 @@ try {
             || payload.truncation !== 'disabled') throw new Error();
         const [result] = await step('provider_paid_once', async () => {
             const response = await request('https://api.openai.com/v1/responses',
-                {Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json'},
-                {method:'POST', body:JSON.stringify(payload)});
-            return response.json();
+                {Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json',
+                    'X-Client-Request-Id': 'lotnexo-p115-' + job},
+                {method:'POST', body:JSON.stringify(payload)}, 180000);
+            const id = response.headers.get('x-request-id');
+            const checkpoint = id && /^[A-Za-z0-9_-]{1,128}$/.test(id)
+                ? callback('paid-checkpoint', token, {request_id:id}).catch(() => null) : null;
+            const result = await response.json();
+            await checkpoint;
+            return result;
         });
-        await step('paid_receipt', () => callback('paid-finish', token, result));
+        await step('paid_receipt', async () => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    return await callback('paid-finish', await oidc(), result);
+                } catch (error) {
+                    if (attempt === 2 || [400, 403, 409].includes(error.status)) throw error;
+                }
+            }
+        });
     } else {
         if (mode !== 'count') throw new Error();
         const fields = ['model', 'input', 'reasoning', 'text', 'truncation'];
@@ -88,7 +102,7 @@ try {
     }
 } catch {
     const failure = phase;
-    if (attemptedClaim && token) {
+    if (countMode && token) {
         try { await step('reject', () => callback('reject', token)); } catch {}
     }
     console.error(`LOTNEXO count-only bridge did not complete. phase=${failure}`);

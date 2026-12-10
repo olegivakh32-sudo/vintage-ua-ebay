@@ -33,6 +33,14 @@ BEGIN
  IF lotnexo_analysis.paid_bridge('claim','owner',claim || '{"day_cap":27484}') IS NOT NULL OR
     lotnexo_analysis.paid_bridge('claim','owner',claim)->>'tokens' IS DISTINCT FROM '15485' OR
     lotnexo_analysis.paid_bridge('claim','owner',claim) IS NOT NULL THEN RAISE EXCEPTION 'bad reservation'; END IF;
+ IF lotnexo_analysis.paid_bridge('checkpoint','owner',claim || '{"request_id":"req_fixture"}') IS DISTINCT FROM 'true'::jsonb THEN
+    RAISE EXCEPTION 'checkpoint failed';
+ END IF;
+ IF lotnexo_analysis.paid_bridge('receive','owner',claim || '{"response":{"id":"resp_example"} }') IS DISTINCT FROM 'true'::jsonb OR
+    lotnexo_analysis.paid_bridge('receive','owner',claim || '{"response":{"id":"resp_example"} }') IS DISTINCT FROM 'true'::jsonb OR
+    lotnexo_analysis.paid_bridge('receive','owner',claim || '{"response":{"id":"resp_other"} }') IS DISTINCT FROM 'false'::jsonb THEN
+    RAISE EXCEPTION 'response acknowledgment is not idempotent';
+ END IF;
  IF lotnexo_analysis.paid_bridge('finish','owner',claim || '{"run":"999","spent":23000,"result":{"card":{}}}') IS DISTINCT FROM 'false'::jsonb OR
     lotnexo_analysis.paid_bridge('finish','owner',claim || '{"spent":23000,"result":{"card":{}}}') IS DISTINCT FROM 'true'::jsonb THEN
     RAISE EXCEPTION 'bad completion';

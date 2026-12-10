@@ -135,7 +135,7 @@ def main():
                                    os.environ['RENDER_GIT_COMMIT'], os.environ.get('LOTNEXO_RATE_CHECK'),
                                    spool=root / '.p115-count')
             approval_path = os.environ.get('LOTNEXO_P115_BRIDGE_PAID_APPROVAL')
-            if approval_path:
+            if approval_path or os.environ.get('LOTNEXO_P115_BRIDGE_RECOVERY') == '1':
                 from p115_github_bridge import PaidBridgeStore
                 from p115_github_paid import Paid
 
@@ -156,9 +156,21 @@ def main():
                 adapter = Economy(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'],
                                   os.environ['LOTNEXO_PAID_HOLD_ALLOWLIST'],
                                   quotes_path=os.environ['LOTNEXO_APPROVED_QUOTES'], photo_analysis=analysis)
+            def recover_paid():
+                import logging
+
+                for job_id in github_bridge.paid.store.command('ready'):
+                    try:
+                        github_bridge.paid.import_ready(job_id, lambda case: case_directory(root, case),
+                                                       app.extensions['p115_save_state'])
+                    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
+                        logging.getLogger(__name__).warning('P115 paid recovery pending: %s', type(error).__name__)
+
             Thread(target=serve_worker, args=(queue, root, adapter),
                    kwargs={'save': app.extensions['p115_save_state'],
-                           'wakeup': app.extensions['p115_queue_wakeup']}, daemon=True).start()
+                           'wakeup': app.extensions['p115_queue_wakeup'],
+                           'paid_recovery': recover_paid if github_bridge and github_bridge.paid else None},
+                   daemon=True).start()
         serve(app, host='0.0.0.0', port=int(os.environ['PORT']), threads=4 if acceptance else 1,
               max_request_body_size=ARCHIVE_LIMIT + 1024 * 1024, url_scheme='https')
 

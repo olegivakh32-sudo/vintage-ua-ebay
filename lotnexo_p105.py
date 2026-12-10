@@ -130,6 +130,8 @@ progress{width:100%;height:1.15rem}
 {% if bridge_paid_status %}
 <p role="status">{{ {'STAGED':'Погоджений аналіз очікує GitHub.',
 'IN_FLIGHT':'Платний запит допущено. Якщо квитанція затримується, потрібна звірка витрат.',
+'RECEIVED':'Відповідь збережено. Звіряємо витрати.',
+'BILLED_REVIEW':'Витрати звірено. Результат потребує перевірки.',
 'RESULT_READY':'Результат збережено. Триває імпорт.',
 'IMPORTED':'Платний аналіз збережено в картці.'}.get(bridge_paid_status, 'Потрібна перевірка') }}</p>
 {% endif %}
@@ -659,9 +661,15 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
         directory = get_case(case_id)
         with card_lock(case_id):
+            scope = {'case': case_id, 'hold': read_case(directory)['archive_sha256']}
+            existing = github_bridge.paid.store.command('lookup', **scope)
+            if existing:
+                return redirect(url_for('display', case_id=case_id), code=303)
             try:
                 job = github_bridge.paid.stage(case_id, directory, quote)
             except (RuntimeError, OSError, ValueError, KeyError, TypeError, ArithmeticError):
+                if github_bridge.paid.store.command('lookup', **scope):
+                    return redirect(url_for('display', case_id=case_id), code=303)
                 abort(409, 'Платний допуск або відповідність квитанції не підтверджено.')
         if request.accept_mimetypes.best == 'application/json':
             return jsonify(job=job, status='STAGED'), 202
@@ -673,7 +681,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.post('/bridge/p115-count/<job>/<operation>')
     def github_count_worker(job, operation):
-        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'progress', 'finish', 'reject', 'paid-finish'):
+        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'progress', 'finish', 'reject', 'paid-finish', 'paid-checkpoint'):
             abort(404)
         from cryptography.exceptions import InvalidSignature
         from p115_github_bridge import github_identity
@@ -692,14 +700,24 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 return payload, 200, {'Content-Type': 'application/json', 'Content-Encoding': 'gzip',
                                       'X-LOTNEXO-Payload-SHA256': digest,
                                       'X-LOTNEXO-Mode': 'paid' if paid else 'count'}
+            if operation == 'paid-checkpoint':
+                if github_bridge.paid is None:
+                    abort(404)
+                data = request.get_json(silent=True)
+                rid = data.get('request_id') if isinstance(data, dict) else None
+                if not isinstance(rid, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', rid):
+                    abort(400)
+                if github_bridge.paid.store.command('checkpoint', id=job, run=run,
+                        revision=github_bridge.revision, request_id=rid) is not True:
+                    abort(409)
+                return jsonify(ok=True)
             if operation == 'paid-finish':
                 if github_bridge.paid is None:
                     abort(404)
                 response = request.get_json(silent=True)
                 if not isinstance(response, dict):
                     abort(400)
-                github_bridge.paid.finish(job, run, response)
-                github_bridge.paid.import_ready(job, get_case, save_state)
+                github_bridge.paid.receive(job, run, response)
                 return jsonify(ok=True)
             if operation == 'progress':
                 data = request.get_json(silent=True)
@@ -894,7 +912,10 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             case = read_case(directory)
             job = github_bridge.paid.store.command('lookup', case=case_id, hold=case['archive_sha256'])
             if job:
-                row = github_bridge.paid.import_ready(job, get_case, save_state)
+                try:
+                    row = github_bridge.paid.import_ready(job, get_case, save_state)
+                except (RuntimeError, OSError, ValueError, KeyError, TypeError):
+                    row = github_bridge.paid.store.command('read', id=job)
                 bridge_paid_status = row.get('state') if row else None
         if analysis_queue is not None:
             from p115_worker import import_results

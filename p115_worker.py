@@ -154,7 +154,7 @@ def _import_results(queue, root, save, owner, case_id):
         queue.imported(job)
 
 
-def serve_worker(queue, root, paid_adapter=None, *, save=None, wakeup=None):
+def serve_worker(queue, root, paid_adapter=None, *, save=None, wakeup=None, paid_recovery=None):
     """Run the worker. Without an adapter the process is always free."""
     import logging
     from threading import Event
@@ -169,6 +169,8 @@ def serve_worker(queue, root, paid_adapter=None, *, save=None, wakeup=None):
         if save and monotonic() >= next_recovery:
             next_recovery = monotonic() + 30
             try:
+                if paid_recovery:
+                    paid_recovery()
                 for case_id in queue.ready_cases('owner'):
                     try:
                         import_results(queue, root, save, 'owner', case_id)

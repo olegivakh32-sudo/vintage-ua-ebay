@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS lotnexo_analysis.p115_paid_requests (
     spent integer CHECK (spent BETWEEN 0 AND ceiling),
     result jsonb
 );
+ALTER TABLE lotnexo_analysis.p115_paid_requests
+    ADD COLUMN IF NOT EXISTS provider_request_id text,
+    ADD COLUMN IF NOT EXISTS provider_response jsonb;
 ALTER TABLE lotnexo_analysis.p115_paid_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON lotnexo_analysis.p115_paid_requests FROM PUBLIC, anon, authenticated, service_role;
 
@@ -60,14 +63,36 @@ BEGIN
             OR args->>'day_cap' IS NULL OR args->>'month_cap' IS NULL THEN RETURN NULL; END IF;
         UPDATE p115_paid_requests SET state='IN_FLIGHT',run=args->>'run',charged_on=today WHERE id=job.id;
         RETURN jsonb_build_object('tokens',job.tokens,'digest',job.digest,'ceiling',job.ceiling);
+    ELSIF operation = 'checkpoint' THEN
+        UPDATE p115_paid_requests SET provider_request_id=args->>'request_id'
+            WHERE id=args->>'id' AND revision=args->>'revision' AND run=args->>'run' AND state='IN_FLIGHT'
+            AND args->>'request_id' ~ '^[A-Za-z0-9_-]{1,128}$'
+            AND (provider_request_id IS NULL OR provider_request_id=args->>'request_id');
+        RETURN to_jsonb(FOUND);
+    ELSIF operation = 'receive' THEN
+        UPDATE p115_paid_requests SET state='RECEIVED',provider_response=args->'response'
+            WHERE id=args->>'id' AND revision=args->>'revision' AND run=args->>'run' AND state='IN_FLIGHT'
+            AND jsonb_typeof(args->'response')='object'
+            AND octet_length((args->'response')::text) BETWEEN 1 AND 256000;
+        IF FOUND THEN RETURN 'true'::jsonb; END IF;
+        RETURN to_jsonb(EXISTS (SELECT 1 FROM p115_paid_requests WHERE id=args->>'id'
+             AND revision=args->>'revision' AND run=args->>'run'
+             AND provider_response=args->'response'));
+    ELSIF operation = 'settle_unusable' THEN
+        UPDATE p115_paid_requests SET state='BILLED_REVIEW',spent=(args->>'spent')::integer
+            WHERE id=args->>'id' AND state='RECEIVED';
+        RETURN to_jsonb(FOUND);
     ELSIF operation = 'finish' THEN
         UPDATE p115_paid_requests SET state='RESULT_READY',spent=(args->>'spent')::integer,result=args->'result'
-            WHERE id=args->>'id' AND revision=args->>'revision' AND run=args->>'run' AND state='IN_FLIGHT'
+            WHERE id=args->>'id' AND revision=args->>'revision' AND run=args->>'run' AND state='RECEIVED'
             AND octet_length((args->'result')::text) BETWEEN 1 AND 256000;
         RETURN to_jsonb(FOUND);
     ELSIF operation = 'imported' THEN
         UPDATE p115_paid_requests SET state='IMPORTED' WHERE id=args->>'id' AND state='RESULT_READY';
         RETURN to_jsonb(FOUND);
+    ELSIF operation = 'ready' THEN
+        RETURN COALESCE((SELECT jsonb_agg(id ORDER BY created)
+            FROM p115_paid_requests WHERE state IN ('RECEIVED','RESULT_READY')), '[]'::jsonb);
     ELSIF operation = 'lookup' THEN
         SELECT * INTO job FROM p115_paid_requests WHERE case_id=args->>'case'
             AND hold_sha=args->>'hold';

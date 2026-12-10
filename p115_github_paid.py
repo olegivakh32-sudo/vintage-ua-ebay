@@ -7,7 +7,9 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zipfile import ZipFile
 
-from p109_economy import one_request, product_card
+from p109_economy import OUTPUT_LIMIT, TERRA, product_card
+from s1_acceptance import StopRun
+from terra_live_plan import cost
 from p115_hybrid import rebuild_counted
 
 
@@ -15,9 +17,11 @@ class Paid:
     def __init__(self, bridge, store, approval_path):
         self.bridge = bridge
         self.store = store
-        self.approval_path = Path(approval_path)
+        self.approval_path = Path(approval_path) if approval_path else None
 
     def approval(self):
+        if self.approval_path is None:
+            raise ValueError('Paid admission disabled')
         grant = json.loads(self.approval_path.read_bytes())
         if grant.get('historical_billing_verified') is not True or any(
             type(grant.get(name)) is not int for name in ('maximum_micros','day_cap_micros','month_cap_micros')
@@ -85,33 +89,45 @@ class Paid:
             raise ValueError('Paid reservation unavailable')
         return packed, row['digest']
 
-    def finish(self, job, run, reply):
-        import gzip
-
-        row = self.store.command('read', id=job)
-        if not row or row['run'] != run or row['revision'] != self.bridge.revision or row['state'] != 'IN_FLIGHT':
+    def receive(self, job, run, reply):
+        if self.store.command('receive', id=job, run=run, revision=self.bridge.revision,
+                              response=reply) is not True:
             raise ValueError('Paid result outside reservation')
-        packed = self.bridge.verified_spool(job, row['digest'])
-        payload = json.loads(gzip.decompress(packed))
+        self.bridge.discard(job)
+
+    def prepare_result(self, job, row):
+        reply = row['provider_response']
+        usage = reply.get('usage') or {}
+        if not isinstance(usage, dict):
+            raise ValueError('Paid usage needs reconciliation')
+        used_in, used_out = usage.get('input_tokens'), usage.get('output_tokens')
+        if (reply.get('model') != TERRA or reply.get('service_tier') != 'default'
+                or type(used_in) is not int or not 0 < used_in <= row['tokens']
+                or type(used_out) is not int or not 0 <= used_out <= OUTPUT_LIMIT):
+            raise ValueError('Paid usage needs reconciliation')
+        amount = cost(TERRA, used_in, used_out, 0)
+        spent = int(amount * 1000000)
+        if spent > row['ceiling']:
+            raise ValueError('Paid usage exceeds reservation')
+        entry = {'step': 'photos', 'status': 'COMPLETE', 'input_tokens': used_in, 'output_tokens': used_out,
+                 'web_calls': 0, 'metered_usd': str(amount), 'count_job': row['count_id'],
+                 'input_tokens_counted': row['tokens'], 'request_sha256': row['digest'],
+                 'reserved_usd': str(Decimal(row['ceiling']) / 1000000)}
         seal = row['lineage']['candidate']
-        ceiling = Decimal(row['ceiling']) / 1000000
-
-        def check_reserved(amount):
-            if amount != ceiling:
-                raise ValueError('Reservation mismatch')
-
-        result, entry = one_request(payload, lambda path, _: reply if path == '/responses' else None,
-                                    check_reserved, lambda _: None, ceiling,
-                                    photo_count=len(seal['photo_sha256']), prior_count=row['tokens'],
-                                    input_ceiling=row['tokens'], count_provenance={'count_job': row['count_id']})
         ledger = {'blind_sha256': seal['archive_sha256'], 'attempts': [entry],
-                  'metered_usd': entry['metered_usd'], 'profile': 'P109_ECONOMY'}
-        card, review = product_card(result, seal, ledger)
-        spent = int(Decimal(entry['metered_usd']) * 1000000)
-        if self.store.command('finish', id=job, run=run, revision=self.bridge.revision,
+                  'metered_usd': str(amount), 'profile': 'P109_ECONOMY'}
+        try:
+            if reply.get('status') != 'completed' or any(
+                    not isinstance(item, dict) or item.get('type') not in {'message', 'reasoning'} for item in reply.get('output', [])):
+                raise ValueError('Paid output not eligible for import')
+            card, review = product_card(reply, seal, ledger)
+        except (ValueError, KeyError, TypeError, StopRun):
+            self.store.command('settle_unusable', id=job, spent=spent)
+            return self.store.command('read', id=job)
+        if self.store.command('finish', id=job, run=row['run'], revision=row['revision'],
                               spent=spent, result={'card': card, 'review': review, 'ledger': ledger}) is not True:
             raise ValueError('Receipt save failed')
-        self.bridge.discard(job)
+        return self.store.command('read', id=job)
 
     def import_ready(self, job, directory_for, save):
         from lotnexo_p105 import ingest, load
@@ -121,10 +137,12 @@ class Paid:
         from p110_photo_evidence import scan
 
         row = self.store.command('read', id=job)
-        if not row or row['state'] != 'RESULT_READY':
+        if not row or row['state'] not in ('RECEIVED', 'RESULT_READY'):
             return row
         with card_lock(row['case_id']):
             row = self.store.command('read', id=job)
+            if row['state'] == 'RECEIVED':
+                row = self.prepare_result(job, row)
             if row['state'] != 'RESULT_READY':
                 return row
             directory = directory_for(row['case_id'])
