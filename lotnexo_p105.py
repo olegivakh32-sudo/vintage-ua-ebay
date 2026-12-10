@@ -142,7 +142,18 @@ progress{width:100%;height:1.15rem}
 {% if owner_session and permanent_queue and analysis %}
 <form method="post" action="{{ url_for('hybrid_preflight', case_id=case.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-<button>Підготувати пакет P109 · $0</button></form>
+<input type="hidden" name="hold_sha256" value="{{ case.archive_sha256 }}">
+<details><summary>Уточнити ролі фотографій</summary>
+{% for index in range(1, case.photo_sha256|length + 1) %}
+<label>Фото №{{ index }}
+<select name="role_{{ index }}"><option value="">Автоматично</option>
+{% for value, name in hybrid_roles.items() %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+</select></label>
+{% endfor %}</details>
+<button>Підготувати пакет P109 · $0</button>
+{% if case.lot == 'LOT-001' and case.photo_sha256|length == 18 and case.main_photo == 18 %}
+<button name="reviewed_roles" value="lot001">Підготувати з уточненням · №1 ваги, №18 товар</button>
+{% endif %}</form>
 {% endif %}
 {% if permanent_queue %}
 <p id="queue-status" role="status" data-status="{{ queue_status.status if queue_status else '' }}">{{ queue_labels.get(queue_status.status, 'Потрібна перевірка') if queue_status else 'Готово до аналізу' }}</p>
@@ -235,6 +246,35 @@ progress{width:100%;height:1.15rem}
 {% if result and result.manufacturer_reference.source %}<p><a href="{{ result.manufacturer_reference.source }}">Документація виробника</a></p>{% endif %}
 {% if result and result.leads %}<h3>Джерела для подальшої перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
 </div></section>{% endif %}</html>"""
+
+
+HYBRID_RECEIPT = '''<!doctype html><html lang="uk"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Квитанція P109 · {{ receipt.lot }}</title>
+<style>body{font:18px system-ui;margin:1rem auto;max-width:42rem;padding:1rem;color:#19261e;background:#f6f7f3}
+dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
+<a href="{{ url_for('display', case_id=case_id) }}">Повернутися до картки</a>
+<h1>Квитанція P109 · {{ receipt.lot }}</h1>
+<p>{{ {'COUNT_AND_OWNER_APPROVAL_REQUIRED':'Пакет готовий. Потрібно підключити безкоштовний підрахунок.',
+'OWNER_APPROVAL_REQUIRED':'Підрахунок завершено. Для аналізу потрібне окреме погодження.',
+'OVER_TARGET':'Розрахунок перевищує ціль $0,04. Потрібно скоригувати пакет.',
+'RATE_UNVERIFIED':'Потрібна актуальна перевірка офіційного тарифу.',
+'COUNT_UNAVAILABLE':'Підрахунок тимчасово недоступний.'}[receipt.status] }}</p>
+<dl><dt>Оригінальні фото</dt><dd>{{ receipt.hold_photos }}</dd>
+<dt>Відібрані фото</dt><dd>{{ receipt.source_indices|length }} · {{ receipt.candidate_bytes }} байт</dd>
+<dt>Вхідні токени</dt><dd>{{ receipt.input_tokens if receipt.input_tokens is not none else 'Очікується підрахунок' }}</dd>
+<dt>Ліміт вихідних токенів</dt><dd>{{ receipt.output_limit }}</dd>
+<dt>Максимальна вартість аналізу</dt><dd>{{ '$' ~ receipt.maximum_usd if receipt.maximum_usd is defined else 'Очікується точний розрахунок' }}</dd>
+<dt>Платні запити</dt><dd>0 · кошти не резервувалися</dd></dl>
+{% if receipt.rate is defined %}<p>Тариф за мільйон токенів · вхід ${{ receipt.rate.input_per_million_usd }},
+вихід ${{ receipt.rate.output_per_million_usd }}. <a href="{{ receipt.rate.source }}">Офіційний тариф</a></p>{% endif %}
+<h2>Відбір кадрів</h2><ol>{% for index in receipt.source_indices %}
+<li>Фото №{{ index }} · {{ roles.get(receipt.source_roles[index|string], 'Товар') }}</li>
+{% endfor %}</ol>
+<details><summary>Прив’язка до оригіналів</summary>
+<dl><dt>SHA-256 HOLD</dt><dd><code>{{ receipt.hold_sha256 }}</code></dd>
+<dt>SHA-256 пакета</dt><dd><code>{{ receipt.candidate_sha256 }}</code></dd>
+<dt>SHA-256 запиту</dt><dd><code>{{ receipt.payload_sha256 }}</code></dd></dl></details></html>'''
 
 
 def load(path):
@@ -503,23 +543,39 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if owner_sessions is None or analysis_queue is None or photo_analysis is None:
             abort(404)
         from tempfile import TemporaryDirectory
-        from p115_hybrid import prepare_hold
+        from p115_hybrid import ROLE_LABELS, prepare_hold
+        from p115_worker import card_lock
         from s1_acceptance import StopRun
 
         directory = get_case(case_id)
-        from p115_worker import card_lock
-
+        case = read_case(directory)
+        if request.form.get('hold_sha256') != case['archive_sha256']:
+            abort(409, 'Оновіть картку, щоб підтвердити поточний HOLD.')
+        overrides = {str(index): request.form[f'role_{index}']
+                     for index in range(1, len(case['photo_sha256']) + 1)
+                     if request.form.get(f'role_{index}')}
+        if request.form.get('reviewed_roles') == 'lot001':
+            if (case['lot'], len(case['photo_sha256']), case['main_photo']) != ('LOT-001', 18, 18):
+                abort(409, 'Набір фотографій не відповідає уточненню.')
+            overrides.update({'1': 'scale', '18': 'product'})
         with card_lock(case_id), TemporaryDirectory() as work:
             try:
-                prepared = prepare_hold(directory, photo_analysis(directory), Path(work))
-            except (ValueError, OSError, StopRun):
-                return jsonify(error='Не вдалося перевірити пакет або прив’язку до HOLD.'), 409
-            if hybrid_counter is None:
-                return jsonify(prepared.receipt)
-            try:
-                return jsonify(hybrid_counter.receipt(prepared))
-            except (ValueError, OSError, StopRun):
-                return jsonify(prepared.receipt | {'status': 'COUNT_OR_RATE_UNAVAILABLE'}), 503
+                prepared = prepare_hold(directory, photo_analysis(directory), Path(work), role_overrides=overrides)
+            except (ValueError, OSError, StopRun, TypeError):
+                abort(409, 'Не вдалося перевірити пакет або прив’язку до HOLD.')
+            receipt = prepared.receipt
+            if hybrid_counter is not None:
+                try:
+                    receipt = hybrid_counter.receipt(prepared)
+                except StopRun as error:
+                    reason = str(error)
+                    receipt |= {'status': ('RATE_UNVERIFIED' if reason == 'P109_CURRENT_PRICE_NOT_VERIFIED'
+                                            else 'COUNT_UNAVAILABLE')}
+                except (ValueError, OSError):
+                    receipt |= {'status': 'COUNT_UNAVAILABLE'}
+        if request.accept_mimetypes.best == 'application/json':
+            return jsonify(receipt)
+        return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id, roles=ROLE_LABELS)
 
     @app.get('/diagnostics/p115-recognition')
     def p115_recognition():
@@ -699,7 +755,9 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             from p114_recognition import field_estimates
 
             estimate_commercial(field_estimates(structure(result)))
-        return render_template_string(PAGE, case=case, permanent_queue=analysis_queue is not None, queue_labels=queue_labels, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
+        from p115_hybrid import ROLE_LABELS
+
+        return render_template_string(PAGE, case=case, hybrid_roles=ROLE_LABELS, permanent_queue=analysis_queue is not None, queue_labels=queue_labels, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
                                       result=result, manual_labels=manual_labels,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),

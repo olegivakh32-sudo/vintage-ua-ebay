@@ -22,7 +22,14 @@ class Prepared:
     receipt: dict
 
 
-def prepare_hold(directory, plan, work):
+ROLE_LABELS = {
+    'product': 'Товар', 'markings': 'Маркування', 'scale': 'Ваги',
+    'display': 'Дисплей', 'ruler': 'Лінійка', 'defect': 'Дефект',
+    'service': 'Службовий кадр',
+}
+
+
+def prepare_hold(directory, plan, work, *, role_overrides=None):
     audit = scan(directory / 'originals.zip', ocr=False)
     roles = dict(plan['roles'])
     commercial = directory / 'commercial.json'
@@ -35,12 +42,28 @@ def prepare_hold(directory, plan, work):
         slot = frame['photo']
         if slot not in roles and frame['instrument_hint']:
             roles[slot] = frame['instrument_hint']
-    slots = [slot for slot in plan['worker'] if roles.get(slot) != 'service']
+    overrides = role_overrides or {}
+    frame_count = len(audit['frames'])
+    if any(not isinstance(index, str) or not index.isascii() or not index.isdecimal()
+           or not 1 <= int(index) <= frame_count or str(int(index)) != index
+           or role not in ROLE_LABELS for index, role in overrides.items()):
+        raise ValueError('P115_HYBRID_INVALID_ROLE')
+    for index, role in overrides.items():
+        if role == 'product':
+            roles.pop(int(index), None)
+        else:
+            roles[int(index)] = role
+    reviewed = [int(index) for index, role in overrides.items() if role != 'service']
+    slots = [slot for slot in dict.fromkeys([*reviewed, *plan['worker']])
+             if roles.get(slot) != 'service']
     preferred = [slot for slot in slots if slot not in roles][:1]
     for names in ({'markings'}, {'scale', 'display'}, {'ruler'}, {'defect'}):
         match = next((slot for slot in slots if roles.get(slot) in names), None)
         if match is not None and match not in preferred:
             preferred.append(match)
+    for slot in reviewed:
+        if slot not in preferred and len(preferred) < 8:
+            preferred.append(slot)
     plan = plan | {'worker': slots, 'technical': [slot for slot in slots if slot in roles], 'roles': roles}
     pack = work / 'optimized'
     receipt = prepare(directory, pack, audit, preferred, photo_plan=plan)
@@ -55,6 +78,7 @@ def prepare_hold(directory, plan, work):
     return Prepared(payload, lineage, receipt | {
         'hold_sha256': lineage['source']['archive_sha256'],
         'hold_photos': len(lineage['source']['photo_sha256']), 'budget_reserved': False,
+        'role_overrides': overrides,
         'payload_sha256': sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
     })
 

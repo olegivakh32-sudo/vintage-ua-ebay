@@ -45,3 +45,17 @@ class HybridTests(TestCase):
             with self.assertRaisesRegex(StopRun, 'P109_CURRENT_PRICE_NOT_VERIFIED'):
                 count_receipt(prepared, stale, post)
             post.assert_not_called()
+
+    def test_reviewed_roles_override_automatic_false_matches(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            photos = test_p107_upload.P107UploadTests.pictures(18)
+            case = root / save_case(root, 'LOT-001', [BytesIO(raw) for raw in photos], 18, preserve_order=True)
+            before = (case / 'originals.zip').read_bytes()
+            seal = load(case / 'case.json')['archive_sha256']
+            plan = {'hold_archive_sha256': seal, 'worker': list(range(1, 18)), 'roles': {18: 'ruler'}}
+            result = prepare_hold(case, plan, root, role_overrides={'1': 'scale', '18': 'product'})
+            self.assertEqual(result.receipt['source_indices'][:2], [18, 1])
+            self.assertEqual(result.receipt['source_roles']['18'], 'product')
+            self.assertEqual(result.receipt['source_roles']['1'], 'scale')
+            self.assertEqual((case / 'originals.zip').read_bytes(), before)

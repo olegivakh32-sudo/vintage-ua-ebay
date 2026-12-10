@@ -56,7 +56,8 @@ class Economy:
         approved = json.loads(self.quotes_path.read_bytes()).get(job['case_id'])
         if not isinstance(approved, dict):
             return None
-        prepared = prepare_hold(case, self.photo_analysis(case), work)
+        prepared = prepare_hold(case, self.photo_analysis(case), work,
+                                role_overrides=approved.get('role_overrides'))
         keys = ('hold_sha256', 'candidate_sha256', 'payload_sha256')
         if any(approved.get(key) != prepared.receipt[key] for key in keys):
             return None

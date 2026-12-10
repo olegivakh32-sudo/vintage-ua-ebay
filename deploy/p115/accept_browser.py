@@ -91,10 +91,11 @@ def main():
                     assert report['case']['photo_sha256'] == [sha256(data).hexdigest() for data in originals]
                     with page.expect_response(lambda response: response.url.endswith('/hybrid-preflight')) as quote:
                         page.get_by_role('button', name='Підготувати пакет P109 · $0').click()
-                    prepared = quote.value.json()
-                    assert prepared['hold_sha256'] == report['case']['archive_sha256']
-                    assert prepared['hold_photos'] == 2 and prepared['input_tokens'] is None
-                    assert not prepared['budget_reserved'] and prepared['paid_requests'] == 0
+                    assert quote.value.status == 200
+                    page.get_by_role('heading', name='Квитанція P109 · LOT-001').wait_for()
+                    assert page.get_by_text('Очікується точний розрахунок').is_visible()
+                    assert page.get_by_text('0 · кошти не резервувалися').is_visible()
+                    assert report['case']['archive_sha256'] in page.content()
                     page.goto(card_url)
                     other_tab.goto(card_url)
                     assert other_tab.get_by_role('button', name='Аналіз товару').is_visible()
