@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   transport:
-    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/p115-permanent-automation' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     environment: p094-vision-pilot
     timeout-minutes: 15
@@ -68,3 +68,20 @@ jobs:
             process.exitCode = 1;
           }
           JS
+  p115-count:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: p094-vision-pilot
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Count P115 tokens and return private receipt
+        env:
+          LOTNEXO_JOB: ${{ inputs.job }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: node deploy/p115/github-count.mjs

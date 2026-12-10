@@ -1,0 +1,122 @@
+"""Private, count-only bridge for the existing GitHub Actions environment."""
+from base64 import urlsafe_b64decode
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from time import time
+from uuid import uuid4
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+import requests
+
+from p115_cloud_queue import CloudQueue
+from p115_hybrid import Prepared, prepare_hold, priced_receipt, require_rate_check
+from s1_acceptance import StopRun
+
+REPO = 'olegivakh32-sudo/vintage-ua-ebay'
+REF = 'refs/heads/p115-permanent-automation'
+ENVIRONMENT = 'p094-vision-pilot'
+WORKFLOW = 'lotnexo-managed-transport.yml'
+ISSUER = 'https://token.actions.githubusercontent.com'
+AUDIENCE = 'lotnexo-p115-count'
+SUBJECT = 'repo:olegivakh32-sudo@326086844/vintage-ua-ebay@1360288723:environment:' + ENVIRONMENT
+
+
+def decode(value):
+    return urlsafe_b64decode(value + '=' * (-len(value) % 4))
+
+
+def github_identity(token, revision):
+    if not re.fullmatch(r'[A-Za-z0-9_.-]{1,12000}', token):
+        raise ValueError('Invalid credential')
+    head, body, signature = token.split('.')
+    header, claims = json.loads(decode(head)), json.loads(decode(body))
+    if not isinstance(header, dict) or not isinstance(claims, dict) or header.get('alg') != 'RS256':
+        raise ValueError('Invalid algorithm')
+    with requests.get(ISSUER + '/.well-known/jwks', timeout=(4, 8), allow_redirects=False) as response:
+        if response.status_code != 200:
+            raise ValueError('GitHub identity unavailable')
+        jwk, = [key for key in response.json()['keys'] if key['kid'] == header['kid'] and key['kty'] == 'RSA']
+    rsa.RSAPublicNumbers(int.from_bytes(decode(jwk['e']), 'big'),
+                         int.from_bytes(decode(jwk['n']), 'big')).public_key().verify(
+        decode(signature), (head + '.' + body).encode(), padding.PKCS1v15(), hashes.SHA256())
+    expected = {
+        'iss': ISSUER, 'aud': AUDIENCE, 'sub': SUBJECT, 'repository': REPO,
+        'repository_id': '1360288723', 'repository_owner_id': '326086844',
+        'environment': ENVIRONMENT, 'ref': REF, 'runner_environment': 'github-hosted',
+        'event_name': 'workflow_dispatch', 'run_attempt': '1',
+        'sha': revision, 'workflow_sha': revision,
+        'workflow_ref': f'{REPO}/.github/workflows/{WORKFLOW}@{REF}',
+    }
+    now = time()
+    if (any(claims.get(key) != value for key, value in expected.items())
+            or not claims['nbf'] <= now < claims['exp'] or not 0 <= now - claims['iat'] <= 300
+            or not re.fullmatch(r'\d{1,20}', claims['run_id'])):
+        raise ValueError('Wrong workflow identity')
+    return claims['run_id']
+
+
+class BridgeStore(CloudQueue):
+    rpc = 'count_bridge'
+
+
+class Bridge:
+    def __init__(self, store, dispatch_token, revision, rates_path=None):
+        if not dispatch_token or not re.fullmatch('[a-f0-9]{40}', revision):
+            raise ValueError('P115 bridge requires an existing dispatch binding and pinned revision.')
+        self.store = store
+        self.dispatch_token = dispatch_token
+        self.revision = revision
+        self.rates_path = Path(rates_path) if rates_path else None
+
+    def stage(self, case_id, prepared):
+        row = self.store.command('stage', id=uuid4().hex, case=case_id, revision=self.revision,
+                                 receipt=prepared.receipt)
+        if row['new']:
+            branch = REF.removeprefix('refs/heads/')
+            with requests.get(f'https://api.github.com/repos/{REPO}/git/ref/heads/{branch}',
+                              timeout=(4, 8), allow_redirects=False) as head:
+                if head.status_code != 200 or head.json().get('object', {}).get('sha') != self.revision:
+                    self.store.command('reject', id=row['id'])
+                    raise StopRun('P115_COUNT_REF_MISMATCH')
+            url = f'https://api.github.com/repos/{REPO}/actions/workflows/{WORKFLOW}/dispatches'
+            with requests.post(url, headers={'Authorization': 'Bearer ' + self.dispatch_token,
+                                             'Accept': 'application/vnd.github+json'},
+                               json={'ref': branch, 'inputs': {'job': row['id']}},
+                               timeout=(5, 12), allow_redirects=False) as response:
+                if response.status_code not in (200, 204):
+                    self.store.command('reject', id=row['id'])
+                    raise StopRun('P115_COUNT_DISPATCH_REJECTED')
+        return row['id']
+
+    def claim(self, job, run, directory_for, photo_analysis):
+        row = self.store.command('claim', id=job, run=run, revision=self.revision)
+        if not row:
+            raise ValueError('Job unavailable')
+        directory = directory_for(row['case'])
+        with TemporaryDirectory() as work:
+            prepared = prepare_hold(directory, photo_analysis(directory), Path(work),
+                                    role_overrides=row['receipt']['role_overrides'])
+        for field in ('hold_sha256', 'candidate_sha256', 'payload_sha256'):
+            if prepared.receipt[field] != row['receipt'][field]:
+                raise ValueError('Package changed')
+        return {'payload_json': json.dumps(prepared.payload, sort_keys=True, separators=(',', ':')),
+                'payload_sha256': prepared.receipt['payload_sha256']}
+
+    def receipt(self, job, case_id):
+        row = self.store.command('read', id=job)
+        if not row or row['case'] != case_id:
+            return None
+        result = row['receipt']
+        if not row['tokens']:
+            return result | {'status': 'COUNT_UNAVAILABLE' if row['state'] == 'FAILED' else 'COUNT_PENDING'}
+        tokens = row['tokens']
+        try:
+            rate = json.loads(self.rates_path.read_bytes()) if self.rates_path else {}
+            require_rate_check(rate, datetime.now(timezone.utc))
+        except (OSError, ValueError, StopRun):
+            return result | {'input_tokens': tokens, 'status': 'COUNTED_RATE_UNVERIFIED'}
+        return priced_receipt(Prepared({}, {}, result), rate, tokens)

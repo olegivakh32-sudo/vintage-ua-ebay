@@ -250,6 +250,7 @@ progress{width:100%;height:1.15rem}
 
 HYBRID_RECEIPT = '''<!doctype html><html lang="uk"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{% if receipt.status == "COUNT_PENDING" %}<meta http-equiv="refresh" content="5">{% endif %}
 <title>Квитанція P109 · {{ receipt.lot }}</title>
 <style>body{font:18px system-ui;margin:1rem auto;max-width:42rem;padding:1rem;color:#19261e;background:#f6f7f3}
 dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
@@ -260,7 +261,8 @@ dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
 'OVER_TARGET':'Розрахунок перевищує ціль $0,04. Потрібно скоригувати пакет.',
 'RATE_UNVERIFIED':'Потрібна актуальна перевірка офіційного тарифу.',
 'COUNTED_RATE_UNVERIFIED':'Токени підраховано. Для розрахунку вартості потрібен перевірений тариф.',
-'COUNT_UNAVAILABLE':'Підрахунок тимчасово недоступний.'}[receipt.status] }}</p>
+'COUNT_UNAVAILABLE':'Підрахунок тимчасово недоступний.',
+'COUNT_PENDING':'Запит передано на підрахунок у захищене середовище GitHub.'}[receipt.status] }}</p>
 <dl><dt>Оригінальні фото</dt><dd>{{ receipt.hold_photos }}</dd>
 <dt>Відібрані фото</dt><dd>{{ receipt.source_indices|length }} · {{ receipt.candidate_bytes }} байт</dd>
 <dt>Вхідні токени</dt><dd>{{ receipt.input_tokens if receipt.input_tokens is not none else 'Очікується підрахунок' }}</dd>
@@ -331,7 +333,9 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None, analysis_queue=None, owner_sessions=None, hybrid_counter=None):
+def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None, analysis_queue=None, owner_sessions=None, hybrid_counter=None, github_bridge=None):
+    if github_bridge is not None and (owner_sessions is None or hybrid_counter is not None):
+        raise ValueError('GitHub count bridge requires owner sessions and a single counter.')
     if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
         raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
     if not preview_origin and len(password) < 12:
@@ -379,6 +383,10 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.before_request
     def owner_only():
+        if request.endpoint == 'github_count_worker' and github_bridge is not None:
+            if not request.is_secure or request.host != urlsplit(render_origin).netloc:
+                abort(403)
+            return None
         if preview_origin:
             if request.host != urlsplit(preview_origin).netloc:
                 abort(403)
@@ -574,9 +582,62 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                                             else 'COUNT_UNAVAILABLE')}
                 except (ValueError, OSError):
                     receipt |= {'status': 'COUNT_UNAVAILABLE'}
+        if github_bridge is not None:
+            try:
+                job = github_bridge.stage(case_id, prepared)
+            except (RuntimeError, OSError, ValueError):
+                receipt |= {'status': 'COUNT_UNAVAILABLE'}
+            else:
+                return redirect(url_for('github_count_receipt', case_id=case_id, job=job), code=303)
         if request.accept_mimetypes.best == 'application/json':
             return jsonify(receipt)
         return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id, roles=ROLE_LABELS)
+
+    @app.get('/case/<case_id>/hybrid-result/<job>')
+    def github_count_receipt(case_id, job):
+        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job):
+            abort(404)
+        from p115_hybrid import ROLE_LABELS
+
+        case = read_case(get_case(case_id))
+        receipt = github_bridge.receipt(job, case_id)
+        if not receipt or receipt['hold_sha256'] != case['archive_sha256'] or receipt['lot'] != case['lot']:
+            abort(404)
+        return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id, roles=ROLE_LABELS)
+
+    @app.post('/bridge/p115-count/<job>/<operation>')
+    def github_count_worker(job, operation):
+        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'finish', 'reject'):
+            abort(404)
+        from cryptography.exceptions import InvalidSignature
+        from p115_github_bridge import github_identity
+
+        auth = request.headers.get('Authorization', '')
+        if not auth.startswith('Bearer '):
+            abort(401)
+        try:
+            run = github_identity(auth.removeprefix('Bearer '), github_bridge.revision)
+        except (ValueError, KeyError, TypeError, OSError, InvalidSignature):
+            abort(403)
+        try:
+            if operation == 'claim':
+                return jsonify(github_bridge.claim(job, run, get_case, photo_analysis))
+            if operation == 'finish':
+                data = request.get_json(silent=True)
+                if not isinstance(data, dict):
+                    abort(400)
+                tokens = data.get('tokens')
+                digest = data.get('payload_sha256')
+                if type(tokens) is not int or not 1 <= tokens <= 10000000 or not isinstance(digest, str):
+                    abort(400)
+                if github_bridge.store.command('finish', id=job, run=run, revision=github_bridge.revision,
+                                               tokens=tokens, payload_sha256=digest) is not True:
+                    abort(409)
+            else:
+                github_bridge.store.command('reject', id=job, run=run, revision=github_bridge.revision)
+        except (ValueError, OSError, RuntimeError):
+            abort(409)
+        return jsonify(ok=True)
 
     @app.get('/diagnostics/p115-recognition')
     def p115_recognition():

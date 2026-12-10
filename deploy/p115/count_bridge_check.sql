@@ -1,0 +1,28 @@
+BEGIN;
+DO $$
+DECLARE
+    id text := repeat('1',32);
+    revision text := repeat('a',40);
+    args jsonb := jsonb_build_object('id',id,'case',repeat('2',32),'revision',revision,
+                          'receipt',jsonb_build_object('payload_sha256',repeat('b',64)));
+    run_args jsonb := jsonb_build_object('id',id,'run','123','revision',revision);
+BEGIN
+    IF lotnexo_analysis.count_bridge('stage','owner',args)->>'new' <> 'true' OR
+       lotnexo_analysis.count_bridge('stage','owner',args || jsonb_build_object('id',repeat('3',32)))->>'new' <> 'false' THEN
+        RAISE EXCEPTION 'dedup failed';
+    END IF;
+    IF lotnexo_analysis.count_bridge('claim','owner',run_args) IS NULL OR
+       lotnexo_analysis.count_bridge('claim','owner',run_args) IS NOT NULL THEN RAISE EXCEPTION 'claim replay'; END IF;
+    args := run_args || jsonb_build_object('tokens',12000,'payload_sha256',repeat('b',64));
+    IF lotnexo_analysis.count_bridge('finish','owner',args || '{"run":"999"}') <> 'false'::jsonb OR
+       lotnexo_analysis.count_bridge('finish','owner',args || '{"payload_sha256":"wrong"}') <> 'false'::jsonb OR
+       lotnexo_analysis.count_bridge('finish','owner',args) <> 'true'::jsonb OR
+       lotnexo_analysis.count_bridge('finish','owner',args) <> 'false'::jsonb THEN RAISE EXCEPTION 'receipt binding failed'; END IF;
+    IF lotnexo_analysis.count_bridge('read','owner',args)->>'tokens' <> '12000' THEN RAISE EXCEPTION 'receipt missing'; END IF;
+    IF has_function_privilege('anon','lotnexo_analysis.count_bridge(text,text,jsonb)','EXECUTE') OR
+       has_function_privilege('authenticated','lotnexo_analysis.count_bridge(text,text,jsonb)','EXECUTE') THEN
+        RAISE EXCEPTION 'public access';
+    END IF;
+END;
+$$;
+ROLLBACK;

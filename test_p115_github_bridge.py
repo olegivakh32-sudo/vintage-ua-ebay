@@ -1,0 +1,70 @@
+from base64 import urlsafe_b64encode
+import json
+import time
+from unittest import TestCase, mock
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+from p115_github_bridge import AUDIENCE, ENVIRONMENT, ISSUER, REF, REPO, SUBJECT, WORKFLOW, github_identity
+
+
+def b64(raw):
+    return urlsafe_b64encode(raw).decode().rstrip('=')
+
+
+class GithubCountIdentityTests(TestCase):
+    def test_verified_claims_bind_the_exact_runner_and_revision(self):
+        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        pub = private.public_key().public_numbers()
+        expected_sha = 'a' * 40
+        now = int(time.time())
+        claims = {'iss': ISSUER, 'aud': AUDIENCE, 'sub': SUBJECT, 'repository': REPO,
+                  'repository_id': '1360288723', 'repository_owner_id': '326086844',
+                  'environment': ENVIRONMENT, 'ref': REF, 'runner_environment': 'github-hosted',
+                  'event_name': 'workflow_dispatch', 'run_attempt': '1', 'run_id': '123',
+                  'sha': expected_sha, 'workflow_sha': expected_sha,
+                  'workflow_ref': f'{REPO}/.github/workflows/{WORKFLOW}@{REF}',
+                  'nbf': now - 1, 'iat': now - 1, 'exp': now + 120}
+
+        def sign(payload):
+            message = '.'.join(b64(json.dumps(obj).encode())
+                               for obj in ({'alg': 'RS256', 'kid': 'test'}, payload))
+            signature = private.sign(message.encode(), padding.PKCS1v15(), hashes.SHA256())
+            return message + '.' + b64(signature)
+
+        with mock.patch('p115_github_bridge.requests.get') as get:
+            reply = get.return_value.__enter__.return_value
+            reply.status_code = 200
+            reply.json.return_value = {'keys': [{'kid': 'test', 'kty': 'RSA',
+                                                'n': b64(pub.n.to_bytes(256, 'big')),
+                                                'e': b64(pub.e.to_bytes(3, 'big'))}]}
+            self.assertEqual(github_identity(sign(claims), expected_sha), '123')
+            get.assert_called_with(ISSUER + '/.well-known/jwks', timeout=(4, 8), allow_redirects=False)
+            for tampered in ({'ref': 'refs/heads/main'}, {'sha': 'b' * 40},
+                             {'run_attempt': '2'}, {'aud': 'different'}, {'exp': now - 1}):
+                with self.subTest(tampered=tampered), self.assertRaises(ValueError):
+                    github_identity(sign(claims | tampered), expected_sha)
+
+    def test_dispatch_transmits_only_job_id_and_deduplicates_request(self):
+        from p115_github_bridge import Bridge
+        from p115_hybrid import Prepared
+
+        revision = 'a' * 40
+        job = 'b' * 32
+        store = mock.Mock()
+        store.command.side_effect = [{'id': job, 'new': True}, {'id': job, 'new': False}]
+        bridge = Bridge(store, 'existing-dispatch-binding', revision)
+        prepared = Prepared({'private': 'private-photo'}, {}, {'payload_sha256': 'c' * 64})
+        with mock.patch('p115_github_bridge.requests.get') as get, mock.patch(
+                'p115_github_bridge.requests.post') as post:
+            head = get.return_value.__enter__.return_value
+            head.status_code = 200
+            head.json.return_value = {'object': {'sha': revision}}
+            post.return_value.__enter__.return_value.status_code = 204
+            self.assertEqual(bridge.stage('d' * 32, prepared), job)
+            self.assertEqual(bridge.stage('d' * 32, prepared), job)
+            post.assert_called_once()
+            self.assertEqual(post.call_args.kwargs['json'],
+                             {'ref': 'p115-permanent-automation', 'inputs': {'job': job}})
+            self.assertFalse(post.call_args.kwargs['allow_redirects'])

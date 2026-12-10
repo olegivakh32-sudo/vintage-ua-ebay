@@ -124,8 +124,18 @@ def main():
             from p115_hybrid import CountOnly
 
             hybrid_counter = CountOnly(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ.get('LOTNEXO_RATE_CHECK'))
+        github_bridge = None
+        if acceptance and os.environ.get('LOTNEXO_P115_GITHUB_COUNT') == '1':
+            from p115_github_bridge import Bridge, BridgeStore
+
+            if hybrid_counter is not None:
+                raise ValueError('Choose one count-only channel.')
+            github_bridge = Bridge(BridgeStore(project, os.environ['LOTNEXO_SUPABASE_KEY']),
+                                   os.environ['LOTNEXO_GITHUB_DISPATCH_TOKEN'],
+                                   os.environ['RENDER_GIT_COMMIT'], os.environ.get('LOTNEXO_RATE_CHECK'))
         app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
-                         photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions, hybrid_counter=hybrid_counter)
+                         photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions, hybrid_counter=hybrid_counter,
+                         github_bridge=github_bridge)
         if queue:
             from threading import Thread
             from p115_worker import serve_worker
