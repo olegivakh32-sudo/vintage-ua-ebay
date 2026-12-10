@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS lotnexo_analysis.p115_count_requests (
     digest text GENERATED ALWAYS AS (receipt->>'payload_sha256') STORED NOT NULL,
     UNIQUE (case_id, revision, digest)
 );
+ALTER TABLE lotnexo_analysis.p115_count_requests
+    ADD COLUMN IF NOT EXISTS diagnostic jsonb,
+    ADD COLUMN IF NOT EXISTS last_dispatch timestamptz NOT NULL DEFAULT clock_timestamp();
 ALTER TABLE lotnexo_analysis.p115_count_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON lotnexo_analysis.p115_count_requests FROM PUBLIC, anon, authenticated, service_role;
 CREATE OR REPLACE FUNCTION lotnexo_analysis.count_bridge(operation text, tenant text, args jsonb)
@@ -31,7 +34,25 @@ BEGIN
         inserted := FOUND;
         SELECT * INTO row FROM p115_count_requests
             WHERE case_id=args->>'case' AND revision=args->>'revision' AND digest=args->'receipt'->>'payload_sha256';
+        IF NOT inserted AND row.state='RETRYABLE' AND row.run IS NULL
+                AND row.tokens IS NULL AND row.last_dispatch <= clock_timestamp() - interval '60 seconds' THEN
+            UPDATE p115_count_requests SET state='STAGED', last_dispatch=clock_timestamp(),
+                created=clock_timestamp(), diagnostic=NULL WHERE id=row.id AND state='RETRYABLE';
+            inserted := FOUND;
+        END IF;
         RETURN jsonb_build_object('id',row.id,'new',inserted);
+    ELSIF operation = 'diagnostic' THEN
+        IF args->>'phase' NOT IN ('REF','REF_UNVERIFIED','DISPATCH','DISPATCH_UNCONFIRMED') THEN
+            RAISE EXCEPTION 'INVALID_PHASE';
+        END IF;
+        UPDATE p115_count_requests SET diagnostic=COALESCE(diagnostic,'{}'::jsonb)
+            || jsonb_build_object('phase',args->>'phase','http',args->'http',
+                                   CASE WHEN args->>'phase' LIKE 'REF%' THEN 'ref_http' ELSE 'dispatch_http' END,
+                                   args->'http')
+            WHERE id=args->>'id';
+    ELSIF operation = 'retryable' THEN
+        UPDATE p115_count_requests SET state='RETRYABLE'
+            WHERE id=args->>'id' AND state='STAGED' AND run IS NULL AND tokens IS NULL;
     ELSIF operation = 'claim' THEN
         UPDATE p115_count_requests SET state='CLAIMED', run=args->>'run'
             WHERE id=args->>'id' AND state='STAGED' AND revision=args->>'revision'
@@ -54,7 +75,7 @@ BEGIN
         IF row.state IN ('STAGED','CLAIMED') AND row.created < clock_timestamp() - interval '15 minutes' THEN
             row.state := 'FAILED';
         END IF;
-        RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt,'state',row.state,'tokens',row.tokens);
+        RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt,'state',row.state,'tokens',row.tokens,'diagnostic',row.diagnostic);
     ELSE
         RAISE EXCEPTION 'INVALID_OPERATION';
     END IF;

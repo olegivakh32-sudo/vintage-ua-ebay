@@ -2,6 +2,7 @@
 from base64 import urlsafe_b64decode
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -20,6 +21,8 @@ REPO = 'olegivakh32-sudo/vintage-ua-ebay'
 REF = 'refs/heads/p115-permanent-automation'
 ENVIRONMENT = 'p094-vision-pilot'
 WORKFLOW = 'lotnexo-managed-transport.yml'
+WORKFLOW_ID = 441387055
+LOG = logging.getLogger(__name__)
 ISSUER = 'https://token.actions.githubusercontent.com'
 AUDIENCE = 'lotnexo-p115-count'
 SUBJECT = 'repo:olegivakh32-sudo@326086844/vintage-ua-ebay@1360288723:environment:' + ENVIRONMENT
@@ -76,21 +79,41 @@ class Bridge:
         row = self.store.command('stage', id=uuid4().hex, case=case_id, revision=self.revision,
                                  receipt=prepared.receipt)
         if row['new']:
-            branch = REF.removeprefix('refs/heads/')
-            with requests.get(f'https://api.github.com/repos/{REPO}/git/ref/heads/{branch}',
-                              timeout=(4, 8), allow_redirects=False) as head:
-                if head.status_code != 200 or head.json().get('object', {}).get('sha') != self.revision:
-                    self.store.command('reject', id=row['id'])
-                    raise StopRun('P115_COUNT_REF_MISMATCH')
-            url = f'https://api.github.com/repos/{REPO}/actions/workflows/{WORKFLOW}/dispatches'
-            with requests.post(url, headers={'Authorization': 'Bearer ' + self.dispatch_token,
-                                             'Accept': 'application/vnd.github+json'},
-                               json={'ref': branch, 'inputs': {'job': row['id']}},
-                               timeout=(5, 12), allow_redirects=False) as response:
-                if response.status_code not in (200, 204):
-                    self.store.command('reject', id=row['id'])
-                    raise StopRun('P115_COUNT_DISPATCH_REJECTED')
+            self.dispatch(row['id'])
         return row['id']
+
+    def dispatch(self, job):
+        branch = REF.removeprefix('refs/heads/')
+        api = f'https://api.github.com/repos/{REPO}'
+        headers = {'Authorization': 'Bearer ' + self.dispatch_token,
+                   'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
+        ref_status = None
+        try:
+            with requests.get(f'{api}/git/ref/heads/{branch}', headers=headers,
+                              timeout=(4, 8), allow_redirects=False) as head:
+                ref_status = head.status_code
+                self.diagnostic(job, 'REF', ref_status)
+                if head.status_code != 200 or head.json().get('object', {}).get('sha') != self.revision:
+                    raise ValueError('Ref unverified')
+        except (requests.RequestException, ValueError):
+            self.diagnostic(job, 'REF_UNVERIFIED', ref_status)
+            self.store.command('retryable', id=job)
+            return
+        try:
+            with requests.post(f'{api}/actions/workflows/{WORKFLOW_ID}/dispatches', headers=headers,
+                               json={'ref': branch, 'inputs': {'job': job}},
+                               timeout=(5, 12), allow_redirects=False) as response:
+                self.diagnostic(job, 'DISPATCH', response.status_code)
+                if response.status_code in (400, 401, 403, 404, 405, 422, 429):
+                    self.store.command('retryable', id=job)
+                elif response.status_code not in (200, 204):
+                    self.diagnostic(job, 'DISPATCH_UNCONFIRMED', response.status_code)
+        except requests.RequestException:
+            self.diagnostic(job, 'DISPATCH_UNCONFIRMED')
+
+    def diagnostic(self, job, phase, status=None):
+        LOG.info('P115 count job=%s phase=%s http=%s', job, phase, status)
+        self.store.command('diagnostic', id=job, phase=phase, http=status)
 
     def claim(self, job, run, directory_for, photo_analysis):
         row = self.store.command('claim', id=job, run=run, revision=self.revision)
@@ -112,7 +135,10 @@ class Bridge:
             return None
         result = row['receipt']
         if not row['tokens']:
-            return result | {'status': 'COUNT_UNAVAILABLE' if row['state'] == 'FAILED' else 'COUNT_PENDING'}
+            return result | {
+                'status': 'COUNT_UNAVAILABLE' if row['state'] in ('FAILED', 'RETRYABLE') else 'COUNT_PENDING',
+                'bridge_diagnostic': row.get('diagnostic') or {},
+            }
         tokens = row['tokens']
         try:
             rate = json.loads(self.rates_path.read_bytes()) if self.rates_path else {}

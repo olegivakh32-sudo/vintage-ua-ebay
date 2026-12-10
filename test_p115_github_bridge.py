@@ -53,7 +53,7 @@ class GithubCountIdentityTests(TestCase):
         revision = 'a' * 40
         job = 'b' * 32
         store = mock.Mock()
-        store.command.side_effect = [{'id': job, 'new': True}, {'id': job, 'new': False}]
+        store.command.side_effect = [{'id': job, 'new': True}, None, None, {'id': job, 'new': False}]
         bridge = Bridge(store, 'existing-dispatch-binding', revision)
         prepared = Prepared({'private': 'private-photo'}, {}, {'payload_sha256': 'c' * 64})
         with mock.patch('p115_github_bridge.requests.get') as get, mock.patch(
@@ -68,3 +68,27 @@ class GithubCountIdentityTests(TestCase):
             self.assertEqual(post.call_args.kwargs['json'],
                              {'ref': 'p115-permanent-automation', 'inputs': {'job': job}})
             self.assertFalse(post.call_args.kwargs['allow_redirects'])
+
+    def test_dispatch_records_rejection_and_keeps_unknown_delivery_unretriable(self):
+        import requests
+        from p115_github_bridge import Bridge
+
+        store = mock.Mock()
+        revision, job = 'a' * 40, 'b' * 32
+        bridge = Bridge(store, 'existing-binding', revision)
+        with mock.patch('p115_github_bridge.requests.get') as get, mock.patch(
+                'p115_github_bridge.requests.post') as post:
+            head = get.return_value.__enter__.return_value
+            head.status_code = 200
+            head.json.return_value = {'object': {'sha': revision}}
+            post.return_value.__enter__.return_value.status_code = 403
+            bridge.dispatch(job)
+            self.assertEqual(get.call_args.kwargs['headers'], post.call_args.kwargs['headers'])
+            self.assertTrue(post.call_args.args[0].endswith('/441387055/dispatches'))
+            store.command.assert_any_call('diagnostic', id=job, phase='DISPATCH', http=403)
+            store.command.assert_any_call('retryable', id=job)
+            store.command.reset_mock()
+            post.side_effect = requests.ReadTimeout()
+            bridge.dispatch(job)
+            store.command.assert_any_call('diagnostic', id=job, phase='DISPATCH_UNCONFIRMED', http=None)
+            self.assertFalse(any(call.args[0] == 'retryable' for call in store.command.call_args_list))

@@ -11,6 +11,20 @@ BEGIN
        lotnexo_analysis.count_bridge('stage','owner',args || jsonb_build_object('id',repeat('3',32)))->>'new' <> 'false' THEN
         RAISE EXCEPTION 'dedup failed';
     END IF;
+    PERFORM lotnexo_analysis.count_bridge('diagnostic','owner',jsonb_build_object('id',id,'phase','DISPATCH','http',403));
+    PERFORM lotnexo_analysis.count_bridge('retryable','owner',args);
+    IF lotnexo_analysis.count_bridge('stage','owner',args)->>'new' <> 'false' THEN
+        RAISE EXCEPTION 'retry cooldown bypass';
+    END IF;
+    IF lotnexo_analysis.count_bridge('read','owner',args)->'diagnostic'->>'http' <> '403' THEN
+        RAISE EXCEPTION 'diagnostic missing';
+    END IF;
+    UPDATE lotnexo_analysis.p115_count_requests SET last_dispatch=clock_timestamp()-interval '61 seconds'
+        WHERE p115_count_requests.id=run_args->>'id';
+    IF lotnexo_analysis.count_bridge('stage','owner',args)->>'new' <> 'true' OR
+       lotnexo_analysis.count_bridge('stage','owner',args)->>'new' <> 'false' THEN
+        RAISE EXCEPTION 'retry dedup failed';
+    END IF;
     IF lotnexo_analysis.count_bridge('claim','owner',run_args) IS NULL OR
        lotnexo_analysis.count_bridge('claim','owner',run_args) IS NOT NULL THEN RAISE EXCEPTION 'claim replay'; END IF;
     args := run_args || jsonb_build_object('tokens',12000,'payload_sha256',repeat('b',64));

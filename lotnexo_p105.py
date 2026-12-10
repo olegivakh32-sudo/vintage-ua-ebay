@@ -263,6 +263,11 @@ dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
 'COUNTED_RATE_UNVERIFIED':'Токени підраховано. Для розрахунку вартості потрібен перевірений тариф.',
 'COUNT_UNAVAILABLE':'Підрахунок тимчасово недоступний.',
 'COUNT_PENDING':'Запит передано на підрахунок у захищене середовище GitHub.'}[receipt.status] }}</p>
+{% if receipt.bridge_diagnostic %}
+<p>GitHub · {{ {'REF':'перевірка гілки', 'REF_UNVERIFIED':'гілку не підтверджено',
+'DISPATCH':'запуск workflow', 'DISPATCH_UNCONFIRMED':'результат запуску невизначений'}.get(receipt.bridge_diagnostic.phase) }}
+{% if receipt.bridge_diagnostic.http %} · HTTP {{ receipt.bridge_diagnostic.http }}{% endif %}</p>
+{% endif %}
 <dl><dt>Оригінальні фото</dt><dd>{{ receipt.hold_photos }}</dd>
 <dt>Відібрані фото</dt><dd>{{ receipt.source_indices|length }} · {{ receipt.candidate_bytes }} байт</dd>
 <dt>Вхідні токени</dt><dd>{{ receipt.input_tokens if receipt.input_tokens is not none else 'Очікується підрахунок' }}</dd>
