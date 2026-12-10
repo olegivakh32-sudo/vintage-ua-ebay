@@ -10,3 +10,19 @@ gradle -p android -PvintageOrigin=https://vintage-ua-ebay-p094-test.onrender.com
 ```
 
 GitHub Actions зберігає APK для тестового встановлення й AAB. Debug APK підписаний тестовим ключем CI. Release AAB готується для окремого підпису власником ключем Google Play. Публікація в Play Console потребує приймання й окремого дозволу. Ключі підпису зберігаються поза Git.
+
+## LOTNEXO P115
+
+P115 використовує окрему HTTPS-адресу й форму входу власника.
+Збірка P115 відкриває корінь тестового сервісу. Параметр
+`vintageStartPath` за замовчуванням зберігає маршрут `/mobile` P094.
+
+```bash
+gradle -p android \
+  -PvintageOrigin=https://lotnexo-p115-acceptance.onrender.com \
+  -PvintageStartPath=/ :app:lintDebug :app:bundleRelease
+```
+
+AAB цього завдання непідписаний. Для Android-встановлення чи публікації
+застосовується окрема процедура підписання. На телефоні вебприймання P115
+доступне у Chrome через наявну HTTPS-адресу сервісу.

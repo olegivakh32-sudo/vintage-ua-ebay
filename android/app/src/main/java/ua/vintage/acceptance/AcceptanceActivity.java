@@ -80,7 +80,7 @@ public final class AcceptanceActivity extends ComponentActivity {
             }
         });
         if (state == null || web.restoreState(state) == null) {
-            web.loadUrl(BuildConfig.TEST_ORIGIN + "/mobile");
+            web.loadUrl(BuildConfig.TEST_ORIGIN + BuildConfig.TEST_START_PATH);
         }
     }
 
@@ -109,7 +109,7 @@ public final class AcceptanceActivity extends ComponentActivity {
 
         @Override
         public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
-            if (!testOrigin.getHost().equalsIgnoreCase(host) || authPrompt != null) {
+            if ("/".equals(BuildConfig.TEST_START_PATH) || !testOrigin.getHost().equalsIgnoreCase(host) || authPrompt != null) {
                 handler.cancel();
                 return;
             }

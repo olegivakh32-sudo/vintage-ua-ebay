@@ -171,6 +171,26 @@ progress{width:100%;height:1.15rem}
 {% endif %}
 <div data-analysis-result>
 {% if permanent_queue and result %}
+<details><summary>Перевірка категорії та полів eBay</summary>
+<form method="post" action="{{ url_for('verify_ebay_metadata', case_id=case.id) }}">
+{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+{% set checked = (result.commercial or {}).get('ebay_metadata') or {} %}
+<label>ID листової категорії <input name="category_id" list="ebay-category-candidates" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required value="{{ checked.get('category_id','') }}"></label>
+<datalist id="ebay-category-candidates">
+{% for candidate in ((result.commercial or {}).get('category') or {}).get('candidates', []) %}
+<option value="{{ candidate.id }}">{{ candidate.name }}</option>
+{% endfor %}
+</datalist>
+{% if checked.get('condition_choices') %}
+<label>Стан за правилами eBay <select name="condition_id"><option value="">Потребує підтвердження</option>
+{% for identifier, name in checked.condition_choices.items() %}<option value="{{ identifier }}" {% if checked.condition_id == identifier %}selected{% endif %}>{{ name or identifier }}</option>{% endfor %}
+</select></label>{% endif %}
+<button>Звірити з eBay</button>
+{% if checked.get('condition_descriptors_pending') %}<p>Потрібно підтвердити додаткові характеристики стану.</p>{% endif %}
+{% if checked.get('missing_required') %}<p>Потрібно підтвердити {{ checked.missing_required|join(', ') }}</p>{% endif %}
+</form></details>
+{% endif %}
+{% if permanent_queue and result %}
 <p><a class="backup-link" href="{{ url_for('ebay_draft_archive', case_id=case.id) }}">Завантажити чернетку eBay</a></p>
 {% endif %}
 {% if permanent_queue and result %}
@@ -967,6 +987,37 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             abort(409, 'Некоректний номер збереженого лота.')
         return name
 
+    @app.post('/case/<case_id>/ebay-metadata')
+    def verify_ebay_metadata(case_id):
+        if analysis_queue is None:
+            abort(404)
+        from p115_ebay_metadata import category_metadata, verify_specifics
+        from p115_worker import card_lock
+        from requests import RequestException
+
+        directory = get_case(case_id)
+        identifier = request.form.get('category_id', '')
+        condition = request.form.get('condition_id') or None
+        try:
+            metadata = category_metadata(identifier)
+        except (ValueError, KeyError, TypeError, RequestException):
+            return 'Не вдалося підтвердити категорію та метадані eBay. Перевірте підключення й ID категорії.', 503
+        with card_lock(case_id):
+            data = read_card(directory)
+            card = data['commercial']
+            if card is None or card.get('hold_archive_sha256', data['case']['archive_sha256']) != data['case']['archive_sha256']:
+                abort(409)
+            try:
+                checked = verify_specifics(card, metadata, condition)
+            except (ValueError, KeyError, TypeError):
+                abort(409, 'Дані eBay не вдалося звірити з карткою.')
+            commercial = card.setdefault('commercial', {})
+            commercial['ebay_metadata'] = checked
+            commercial['category'] = (commercial.get('category') or {}) | {'status': 'TAXONOMY_MATCH', 'category_id': identifier,
+                                      'category_name': metadata['name'], 'source': 'https://developer.ebay.com/api-docs/commerce/taxonomy/overview.html'}
+            save_state(directory, 'commercial.json', card)
+        return redirect(url_for('display', case_id=case_id), code=303)
+
     @app.get('/case/<case_id>/ebay-draft.zip')
     def ebay_draft_archive(case_id):
         if analysis_queue is None or photo_analysis is None:
@@ -1158,7 +1209,7 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
     if analysis_seal:
         category = review.get('category') or {}
         if review.get('checks', {}).get('category') is True and str(category.get('verified_id', '')).isdigit():
-            commercial['category'] = {'status': 'TAXONOMY_MATCH', 'category_id': category['verified_id']}
+            commercial['category'] = (commercial.get('category') or {}) | {'status': 'TAXONOMY_MATCH', 'category_id': category['verified_id']}
         pricing = review.get('pricing') or {}
         if pricing.get('status') == 'MEDIAN_COMPLETED_SALES' and pricing.get('price') is not None:
             commercial['valuation'] = {key: pricing[key] for key in ('status', 'price', 'currency') if key in pricing}

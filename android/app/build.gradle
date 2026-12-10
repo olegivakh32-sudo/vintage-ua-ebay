@@ -7,6 +7,11 @@ if (!(origin ==~ /https:\/\/[a-z0-9.-]+/)) {
     throw new GradleException('Set vintageOrigin to the HTTPS origin of the separate test service')
 }
 
+def startPath = providers.gradleProperty('vintageStartPath').orElse('/mobile').get()
+if (!(startPath in ['/', '/mobile'])) {
+    throw new GradleException('vintageStartPath must be / for P115 or /mobile for the legacy acceptance service')
+}
+
 android {
     namespace 'ua.vintage.acceptance'
     compileSdk 36
@@ -16,7 +21,8 @@ android {
         minSdk 26
         targetSdk 36
         versionCode 1
-        versionName 'P094-acceptance'
+        versionName(startPath == '/' ? 'P115-acceptance' : 'P094-acceptance')
+        buildConfigField 'String', 'TEST_START_PATH', '"' + startPath + '"'
         buildConfigField 'String', 'TEST_ORIGIN', '"' + origin + '"'
     }
     buildFeatures {

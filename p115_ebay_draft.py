@@ -1,4 +1,5 @@
 """Prepare a portable eBay draft from reviewed HOLD evidence, without eBay writes."""
+from datetime import datetime, timedelta, timezone
 from hashlib import file_digest
 import json
 import re
@@ -6,6 +7,7 @@ from zipfile import ZipFile
 
 from market_profit import amount
 from p108_analysis import write_ebay_photos
+from p115_ebay_metadata import specifics_digest
 
 BLOCKERS = {
     'title': 'Потрібен англомовний заголовок до 80 символів.',
@@ -34,10 +36,19 @@ def draft_for(case, card, order):
     verified_category = category.get('status') == 'TAXONOMY_MATCH' and re.fullmatch('[0-9]+', category_id)
     verified_shipping = (shipping.get('status') == 'TARIFF_ESTIMATE'
                          and shipping.get('source_verification') == 'LIVE_TABLE_MATCH')
-    # P115 Taxonomy suggestions do not validate all required specifics or condition metadata.
+    metadata = commercial.get('ebay_metadata') or {}
+    try:
+        checked_at = datetime.fromisoformat(metadata['verified_at'])
+        fresh = timedelta(0) <= datetime.now(timezone.utc) - checked_at <= timedelta(hours=24)
+    except (KeyError, ValueError, TypeError):
+        fresh = False
+    metadata_current = bool(fresh and verified_category and metadata.get('marketplace') == 'EBAY_US'
+                            and metadata.get('category_id') == category_id
+                            and metadata.get('specifics_sha256') == specifics_digest(card))
     checks = {'title': isinstance(title, str) and 0 < len(title.strip()) <= 80,
               'description': isinstance(description, str) and bool(description.strip()),
-              'photos': bool(order), 'category': bool(verified_category), 'aspects': False,
+              'photos': bool(order), 'category': metadata_current,
+              'aspects': metadata_current and metadata.get('status') == 'METADATA_CHECKED',
               'price': price is not None and price > 0, 'shipping': verified_shipping,
               'compliance': compliance == 'CLEAR' and card.get('status') != 'BLOCK'}
     blocked = card.get('status') == 'BLOCK' or compliance == 'BLOCK'
@@ -47,7 +58,9 @@ def draft_for(case, card, order):
         'title': title if checks['title'] and not blocked else None, 'description': description if checks['description'] and not blocked else None,
         'item_specifics_draft': seo.get('item_specifics') or {},
         'condition_note': seo.get('condition_note'),
-        'category_id': category_id if verified_category else None,
+        'category_id': category_id if metadata_current else None,
+        'verified_item_specifics': metadata.get('accepted', {}) if metadata_current else {},
+        'condition_id': metadata.get('condition_id') if metadata_current else None,
         'category_suggestions': category.get('candidates') or [],
         'asking_price_usd': str(price) if checks['price'] else None,
         'market_valuation': commercial.get('valuation'),

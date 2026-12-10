@@ -1,0 +1,55 @@
+from unittest import TestCase
+
+from p115_ebay_draft import draft_for
+from p115_ebay_metadata import verify_specifics
+
+
+class EbayMetadataTests(TestCase):
+    def test_required_aspects_use_official_enum_and_leave_unknown_unfilled(self):
+        card = {'seo': {'item_specifics': {'Brand': 'acme', 'Color': 'Blue'}},
+                'commercial': {'category': {'status': 'TAXONOMY_MATCH', 'category_id': '123'}}}
+        metadata = {'id': '123', 'name': 'Fixture', 'tree_id': '0', 'tree_version': '1',
+                    'condition_policy': {'itemConditionRequired': True, 'itemConditions': [{'conditionId': 3000}]},
+                    'aspects': [
+                        {'localizedAspectName': 'Brand', 'aspectConstraint': {'aspectRequired': True, 'aspectMode': 'SELECTION_ONLY'},
+                         'aspectValues': [{'localizedValue': 'Acme'}]},
+                        {'localizedAspectName': 'Color', 'aspectConstraint': {'aspectRequired': True, 'aspectMode': 'SELECTION_ONLY'},
+                         'aspectValues': [{'localizedValue': 'Blue', 'valueConstraints': [{'applicableForLocalizedAspectName': 'Style'}]}]},
+                    ]}
+        checked = verify_specifics(card, metadata, '3000')
+        self.assertEqual(checked['accepted'], {'Brand': ['Acme']})
+        self.assertEqual(checked['missing_required'], ['Color'])
+        self.assertEqual(checked['status'], 'REVIEW')
+        card['commercial']['ebay_metadata'] = checked
+        case = {'lot': 'LOT-901', 'archive_sha256': 'a' * 64}
+        self.assertEqual(draft_for(case, card, [])['category_id'], '123')
+        card['seo']['item_specifics']['Brand'] = 'Changed'
+        self.assertIsNone(draft_for(case, card, [])['category_id'])
+
+    def test_read_only_oauth_and_metadata_contract(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from p115_ebay_metadata import category_metadata
+
+        def response(body):
+            return nullcontext(SimpleNamespace(status_code=200, json=lambda: body, raise_for_status=lambda: None))
+
+        root = {'categoryTreeId': '0', 'categoryTreeVersion': '9'}
+        with patch.dict('os.environ', {'EBAY_CLIENT_ID':'fixture', 'EBAY_CLIENT_SECRET':'fixture',
+                                      'LOTNEXO_EBAY_TAXONOMY':'1'}), patch(
+                'p115_ebay_metadata.requests.post', return_value=response({'access_token':'fixture'})) as auth, patch(
+                'p115_ebay_metadata.requests.get', side_effect=[
+                    response(root),
+                    response(root | {'categorySubtreeNode': {'leafCategoryTreeNode':True,
+                                                              'category':{'categoryId':'123','categoryName':'Fixture'}}}),
+                    response({'aspects':[]}),
+                    response({'itemConditionPolicies':[{'categoryId':'123','itemConditionRequired':False}]}),
+                ]) as get:
+            self.assertEqual(category_metadata('123')['id'],'123')
+            self.assertEqual(auth.call_count, 1)
+            self.assertIn('/identity/v1/oauth2/token', auth.call_args.args[0])
+            self.assertEqual(get.call_count, 4)
+            self.assertEqual(get.call_args.kwargs['params'], {'filter':'categoryIds:{123}'})
+            self.assertTrue(all(not call.kwargs['allow_redirects'] for call in get.call_args_list))
