@@ -1,12 +1,14 @@
 """Private, count-only bridge for the existing GitHub Actions environment."""
 from base64 import urlsafe_b64decode
 from datetime import datetime, timezone
+import gzip
+from hashlib import sha256
 import json
 import logging
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
-from time import time
+from time import monotonic, time
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import hashes
@@ -14,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 import requests
 
 from p115_cloud_queue import CloudQueue
-from p115_hybrid import Prepared, prepare_hold, priced_receipt, require_rate_check
+from p115_hybrid import Prepared, priced_receipt, require_rate_check
 from s1_acceptance import StopRun
 
 REPO = 'olegivakh32-sudo/vintage-ua-ebay'
@@ -67,18 +69,27 @@ class BridgeStore(CloudQueue):
 
 
 class Bridge:
-    def __init__(self, store, dispatch_token, revision, rates_path=None):
+    def __init__(self, store, dispatch_token, revision, rates_path=None, *, spool=None):
         if not dispatch_token or not re.fullmatch('[a-f0-9]{40}', revision):
             raise ValueError('P115 bridge requires an existing dispatch binding and pinned revision.')
         self.store = store
         self.dispatch_token = dispatch_token
         self.revision = revision
         self.rates_path = Path(rates_path) if rates_path else None
+        self.spool = Path(spool) if spool else None
+        if self.spool is not None:
+            self.spool.mkdir(mode=0o700, exist_ok=True)
 
     def stage(self, case_id, prepared):
         row = self.store.command('stage', id=uuid4().hex, case=case_id, revision=self.revision,
                                  receipt=prepared.receipt)
         if row['new']:
+            if self.spool is not None:
+                try:
+                    self.stage_payload(row['id'], prepared)
+                except (OSError, ValueError):
+                    self.store.command('retryable', id=row['id'])
+                    raise
             self.dispatch(row['id'])
         return row['id']
 
@@ -115,30 +126,58 @@ class Bridge:
         LOG.info('P115 count job=%s phase=%s http=%s', job, phase, status)
         self.store.command('diagnostic', id=job, phase=phase, http=status)
 
-    def claim(self, job, run, directory_for, photo_analysis):
+    def stage_payload(self, job, prepared):
+        started = monotonic()
+        path = self.spool / job
+        for expired in self.spool.iterdir():
+            if expired.is_file() and time() - expired.stat().st_mtime > 900:
+                expired.unlink(missing_ok=True)
+        payload = json.dumps(prepared.payload, sort_keys=True, separators=(',', ':')).encode('ascii')
+        if len(payload) > 16 * 1024**2 or sha256(payload).hexdigest() != prepared.receipt['payload_sha256']:
+            raise ValueError('Invalid staged count payload')
+        with TemporaryDirectory(dir=self.spool) as tmp:
+            artifact = Path(tmp) / 'payload.gz'
+            artifact.write_bytes(gzip.compress(payload, compresslevel=1, mtime=0))
+            artifact.replace(path)
+        self.store.command('diagnostic', id=job, phase='PREPARED', elapsed_ms=round((monotonic()-started)*1000))
+
+    def discard(self, job):
+        if self.spool is not None:
+            (self.spool / job).unlink(missing_ok=True)
+
+    def claim(self, job, run):
+        started = monotonic()
         row = self.store.command('claim', id=job, run=run, revision=self.revision)
         if not row:
             raise ValueError('Job unavailable')
-        directory = directory_for(row['case'])
-        with TemporaryDirectory() as work:
-            prepared = prepare_hold(directory, photo_analysis(directory), Path(work),
-                                    role_overrides=row['receipt']['role_overrides'])
-        for field in ('hold_sha256', 'candidate_sha256', 'payload_sha256'):
-            if prepared.receipt[field] != row['receipt'][field]:
+        path = self.spool / job
+        try:
+            with gzip.open(path, 'rb') as stream:
+                payload = stream.read(16 * 1024**2 + 1)
+            if len(payload) > 16 * 1024**2 or sha256(payload).hexdigest() != row['receipt']['payload_sha256']:
                 raise ValueError('Package changed')
-        return {'payload_json': json.dumps(prepared.payload, sort_keys=True, separators=(',', ':')),
-                'payload_sha256': prepared.receipt['payload_sha256']}
+            return path.read_bytes(), row['receipt']['payload_sha256']
+        except (OSError, EOFError, ValueError):
+            self.store.command('reject', id=job, run=run, revision=self.revision)
+            self.discard(job)
+            raise ValueError('Prepared package unavailable or damaged') from None
+        finally:
+            LOG.info('P115 count phase=CLAIM duration_ms=%d', round((monotonic()-started)*1000))
 
     def receipt(self, job, case_id):
         row = self.store.command('read', id=job)
         if not row or row['case'] != case_id:
             return None
         result = row['receipt']
+        if row['state'] == 'FAILED':
+            self.discard(job)
         if not row['tokens']:
             return result | {
                 'status': 'COUNT_UNAVAILABLE' if row['state'] in ('FAILED', 'RETRYABLE') else 'COUNT_PENDING',
                 'bridge_diagnostic': row.get('diagnostic') or {},
+                'bridge_state': row['state'],
             }
+        result = result | {'bridge_diagnostic': row.get('diagnostic') or {}}
         tokens = row['tokens']
         try:
             rate = json.loads(self.rates_path.read_bytes()) if self.rates_path else {}

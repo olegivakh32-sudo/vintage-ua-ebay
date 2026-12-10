@@ -132,7 +132,8 @@ def main():
                 raise ValueError('Choose one count-only channel.')
             github_bridge = Bridge(BridgeStore(project, os.environ['LOTNEXO_SUPABASE_KEY']),
                                    os.environ['LOTNEXO_GITHUB_DISPATCH_TOKEN'],
-                                   os.environ['RENDER_GIT_COMMIT'], os.environ.get('LOTNEXO_RATE_CHECK'))
+                                   os.environ['RENDER_GIT_COMMIT'], os.environ.get('LOTNEXO_RATE_CHECK'),
+                                   spool=root / '.p115-count')
         app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
                          photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions, hybrid_counter=hybrid_counter,
                          github_bridge=github_bridge)

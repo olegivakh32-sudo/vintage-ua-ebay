@@ -223,3 +223,5 @@ P115 Permanent GitHub P094 Bridge, база `885263a`. Використано
 credential на dispatch. [Налаштування](P115-CLOUD-ACCEPTANCE.md).
 
 P115 Dispatch Recovery, база `85f030d`. Оновлення наявної схеми й розгортання потрібні для живого приймання.
+
+P115 Performance and Count Completion, база `c65a4cb`. Хмарне приймання оновленого count-only відкрито.

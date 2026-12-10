@@ -42,13 +42,14 @@ BEGIN
         END IF;
         RETURN jsonb_build_object('id',row.id,'new',inserted);
     ELSIF operation = 'diagnostic' THEN
-        IF args->>'phase' NOT IN ('REF','REF_UNVERIFIED','DISPATCH','DISPATCH_UNCONFIRMED') THEN
+        IF args->>'phase' NOT IN ('REF','REF_UNVERIFIED','DISPATCH','DISPATCH_UNCONFIRMED','PREPARED') THEN
             RAISE EXCEPTION 'INVALID_PHASE';
         END IF;
         UPDATE p115_count_requests SET diagnostic=COALESCE(diagnostic,'{}'::jsonb)
             || jsonb_build_object('phase',args->>'phase','http',args->'http',
                                    CASE WHEN args->>'phase' LIKE 'REF%' THEN 'ref_http' ELSE 'dispatch_http' END,
-                                   args->'http')
+                                   args->'http') || CASE WHEN args->>'phase'='PREPARED' THEN
+                jsonb_build_object('stage_ms',args->'elapsed_ms') ELSE '{}'::jsonb END
             WHERE id=args->>'id';
     ELSIF operation = 'retryable' THEN
         UPDATE p115_count_requests SET state='RETRYABLE'
@@ -59,21 +60,30 @@ BEGIN
             AND created >= clock_timestamp() - interval '15 minutes' RETURNING * INTO row;
         IF NOT FOUND THEN RETURN NULL; END IF;
         RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt);
+    ELSIF operation = 'progress' THEN
+        UPDATE p115_count_requests SET diagnostic=COALESCE(diagnostic,'{}'::jsonb)
+            || jsonb_build_object('runner_phase', 'COUNT', 'claim_ms', (args->>'elapsed_ms')::integer)
+            WHERE id=args->>'id' AND run=args->>'run' AND revision=args->>'revision' AND state='CLAIMED';
+        RETURN to_jsonb(FOUND);
     ELSIF operation = 'finish' THEN
-        UPDATE p115_count_requests SET state='COUNTED', tokens=(args->>'tokens')::integer
+        UPDATE p115_count_requests SET state='COUNTED', tokens=(args->>'tokens')::integer,
+            diagnostic=COALESCE(diagnostic,'{}'::jsonb) || jsonb_build_object('provider_ms',args->'elapsed_ms')
             WHERE id=args->>'id' AND state='CLAIMED' AND run=args->>'run' AND revision=args->>'revision'
             AND receipt->>'payload_sha256'=args->>'payload_sha256'
             AND created >= clock_timestamp() - interval '15 minutes';
         RETURN to_jsonb(FOUND);
     ELSIF operation = 'reject' THEN
         UPDATE p115_count_requests SET state='FAILED' WHERE id=args->>'id'
-            AND (state='STAGED' OR (state='CLAIMED' AND run=args->>'run' AND revision=args->>'revision'));
+            AND state='CLAIMED' AND run=args->>'run' AND revision=args->>'revision';
+        RETURN to_jsonb(FOUND);
     ELSIF operation = 'read' THEN
         SELECT * INTO row FROM p115_count_requests WHERE id=args->>'id'
             AND created >= clock_timestamp() - interval '7 days';
         IF NOT FOUND THEN RETURN NULL; END IF;
         IF row.state IN ('STAGED','CLAIMED') AND row.created < clock_timestamp() - interval '15 minutes' THEN
-            row.state := 'FAILED';
+            UPDATE p115_count_requests SET state='FAILED' WHERE id=row.id
+                AND state IN ('STAGED','CLAIMED') RETURNING * INTO row;
+            IF NOT FOUND THEN SELECT * INTO row FROM p115_count_requests WHERE id=args->>'id'; END IF;
         END IF;
         RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt,'state',row.state,'tokens',row.tokens,'diagnostic',row.diagnostic);
     ELSE

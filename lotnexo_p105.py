@@ -250,26 +250,32 @@ progress{width:100%;height:1.15rem}
 
 HYBRID_RECEIPT = '''<!doctype html><html lang="uk"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{% if receipt.status == "COUNT_PENDING" %}<meta http-equiv="refresh" content="5">{% endif %}
+{% if receipt.status == "COUNT_PENDING" %}<script defer src="{{ url_for('github_receipt_script') }}"></script>{% endif %}
 <title>Квитанція P109 · {{ receipt.lot }}</title>
 <style>body{font:18px system-ui;margin:1rem auto;max-width:42rem;padding:1rem;color:#19261e;background:#f6f7f3}
 dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
 <a href="{{ url_for('display', case_id=case_id) }}">Повернутися до картки</a>
-<h1>Квитанція P109 · {{ receipt.lot }}</h1>
+<main data-count-state="{{ receipt.status }}"><h1>Квитанція P109 · {{ receipt.lot }}</h1>
 <p>{{ {'COUNT_AND_OWNER_APPROVAL_REQUIRED':'Пакет готовий. Потрібно підключити безкоштовний підрахунок.',
 'OWNER_APPROVAL_REQUIRED':'Підрахунок завершено. Для аналізу потрібне окреме погодження.',
 'OVER_TARGET':'Розрахунок перевищує ціль $0,04. Потрібно скоригувати пакет.',
 'RATE_UNVERIFIED':'Потрібна актуальна перевірка офіційного тарифу.',
 'COUNTED_RATE_UNVERIFIED':'Токени підраховано. Для розрахунку вартості потрібен перевірений тариф.',
 'COUNT_UNAVAILABLE':'Підрахунок тимчасово недоступний.',
-'COUNT_PENDING':'Запит передано на підрахунок у захищене середовище GitHub.'}[receipt.status] }}</p>
+'COUNT_PENDING': ('Провайдер підраховує токени.' if receipt.get('bridge_diagnostic', {}).get('runner_phase') == 'COUNT'
+                  else ('GitHub отримує пакет.' if receipt.get('bridge_state') == 'CLAIMED'
+                        else 'Очікуємо на запуск GitHub.'))}[receipt.status] }}</p>
 {% if receipt.bridge_diagnostic %}
 <p>GitHub · {{ {'REF':'перевірка гілки', 'REF_UNVERIFIED':'гілку не підтверджено',
-'DISPATCH':'запуск workflow', 'DISPATCH_UNCONFIRMED':'результат запуску невизначений'}.get(receipt.bridge_diagnostic.phase) }}
+'PREPARED':'пакет підготовлено', 'DISPATCH':'запуск workflow', 'DISPATCH_UNCONFIRMED':'результат запуску невизначений'}.get(receipt.bridge_diagnostic.phase) }}
 {% if receipt.bridge_diagnostic.http %} · HTTP {{ receipt.bridge_diagnostic.http }}{% endif %}</p>
+{% for field, label in [('stage_ms','Підготовка передачі'),('claim_ms','Отримання пакета'),('provider_ms','Підрахунок')] %}
+{% if receipt.bridge_diagnostic.get(field) is not none %}<p>{{ label }} · {{ receipt.bridge_diagnostic[field] }} мс</p>{% endif %}
+{% endfor %}
 {% endif %}
 <dl><dt>Оригінальні фото</dt><dd>{{ receipt.hold_photos }}</dd>
 <dt>Відібрані фото</dt><dd>{{ receipt.source_indices|length }} · {{ receipt.candidate_bytes }} байт</dd>
+{% if receipt.prepare_ms is defined %}<dt>Відбір і формування пакета</dt><dd>{{ receipt.prepare_ms }} мс</dd>{% endif %}
 <dt>Вхідні токени</dt><dd>{{ receipt.input_tokens if receipt.input_tokens is not none else 'Очікується підрахунок' }}</dd>
 <dt>Ліміт вихідних токенів</dt><dd>{{ receipt.output_limit }}</dd>
 <dt>Максимальна вартість аналізу</dt><dd>{{ '$' ~ receipt.maximum_usd if receipt.maximum_usd is defined else 'Очікується точний розрахунок' }}</dd>
@@ -282,7 +288,7 @@ dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
 <details><summary>Прив’язка до оригіналів</summary>
 <dl><dt>SHA-256 HOLD</dt><dd><code>{{ receipt.hold_sha256 }}</code></dd>
 <dt>SHA-256 пакета</dt><dd><code>{{ receipt.candidate_sha256 }}</code></dd>
-<dt>SHA-256 запиту</dt><dd><code>{{ receipt.payload_sha256 }}</code></dd></dl></details></html>'''
+<dt>SHA-256 запиту</dt><dd><code>{{ receipt.payload_sha256 }}</code></dd></dl></details></main></html>'''
 
 
 def load(path):
@@ -557,6 +563,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if owner_sessions is None or analysis_queue is None or photo_analysis is None:
             abort(404)
         from tempfile import TemporaryDirectory
+        from time import monotonic
         from p115_hybrid import ROLE_LABELS, prepare_hold
         from p115_worker import card_lock
         from s1_acceptance import StopRun
@@ -573,11 +580,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 abort(409, 'Набір фотографій не відповідає уточненню.')
             overrides.update({'1': 'scale', '18': 'product'})
         with card_lock(case_id), TemporaryDirectory() as work:
+            started = monotonic()
             try:
                 prepared = prepare_hold(directory, photo_analysis(directory), Path(work), role_overrides=overrides)
             except (ValueError, OSError, StopRun, TypeError):
                 abort(409, 'Не вдалося перевірити пакет або прив’язку до HOLD.')
             receipt = prepared.receipt
+            receipt['prepare_ms'] = round((monotonic() - started) * 1000)
             if hybrid_counter is not None:
                 try:
                     receipt = hybrid_counter.receipt(prepared)
@@ -610,9 +619,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             abort(404)
         return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id, roles=ROLE_LABELS)
 
+    @app.get('/assets/p115-count-receipt.js')
+    def github_receipt_script():
+        return send_file(Path(__file__).with_name('p115_count_receipt.js'), mimetype='application/javascript')
+
     @app.post('/bridge/p115-count/<job>/<operation>')
     def github_count_worker(job, operation):
-        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'finish', 'reject'):
+        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'progress', 'finish', 'reject'):
             abort(404)
         from cryptography.exceptions import InvalidSignature
         from p115_github_bridge import github_identity
@@ -626,20 +639,36 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             abort(403)
         try:
             if operation == 'claim':
-                return jsonify(github_bridge.claim(job, run, get_case, photo_analysis))
+                payload, digest = github_bridge.claim(job, run)
+                return payload, 200, {'Content-Type':'application/json', 'Content-Encoding':'gzip',
+                                      'X-LOTNEXO-Payload-SHA256':digest}
+            if operation == 'progress':
+                data = request.get_json(silent=True)
+                elapsed = data.get('elapsed_ms') if isinstance(data, dict) else None
+                if type(elapsed) is not int or not 0 <= elapsed <= 600000:
+                    abort(400)
+                if github_bridge.store.command('progress', id=job, run=run,
+                                               revision=github_bridge.revision, elapsed_ms=elapsed) is not True:
+                    abort(409)
+                return jsonify(ok=True)
             if operation == 'finish':
                 data = request.get_json(silent=True)
                 if not isinstance(data, dict):
                     abort(400)
                 tokens = data.get('tokens')
+                elapsed = data.get('elapsed_ms')
+                if type(elapsed) is not int or not 0 <= elapsed <= 600000:
+                    abort(400)
                 digest = data.get('payload_sha256')
                 if type(tokens) is not int or not 1 <= tokens <= 10000000 or not isinstance(digest, str):
                     abort(400)
                 if github_bridge.store.command('finish', id=job, run=run, revision=github_bridge.revision,
-                                               tokens=tokens, payload_sha256=digest) is not True:
+                                               tokens=tokens, payload_sha256=digest, elapsed_ms=elapsed) is not True:
                     abort(409)
             else:
-                github_bridge.store.command('reject', id=job, run=run, revision=github_bridge.revision)
+                if github_bridge.store.command('reject', id=job, run=run, revision=github_bridge.revision) is not True:
+                    abort(409)
+            github_bridge.discard(job)
         except (ValueError, OSError, RuntimeError):
             abort(409)
         return jsonify(ok=True)

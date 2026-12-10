@@ -92,3 +92,28 @@ class GithubCountIdentityTests(TestCase):
             bridge.dispatch(job)
             store.command.assert_any_call('diagnostic', id=job, phase='DISPATCH_UNCONFIRMED', http=None)
             self.assertFalse(any(call.args[0] == 'retryable' for call in store.command.call_args_list))
+
+    def test_claim_serves_verified_snapshot_without_rebuilding_and_rejects_corruption(self):
+        from gzip import decompress
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from p115_github_bridge import Bridge
+        from p115_hybrid import Prepared, payload_digest
+
+        store = mock.Mock()
+        payload = {'input': [], 'model': 'gpt-6.1-terra'}
+        receipt = {'payload_sha256': payload_digest(payload)}
+        job = 'b' * 32
+        store.command.return_value = {'receipt': receipt}
+        with TemporaryDirectory() as work:
+            bridge = Bridge(store, 'fixture', 'a' * 40, spool=Path(work) / 'spool')
+            bridge.stage_payload(job, Prepared(payload, {}, receipt))
+            data, digest = bridge.claim(job, '123')
+            self.assertEqual(digest, receipt['payload_sha256'])
+            self.assertEqual(json.loads(decompress(data)), payload)
+            (bridge.spool / job).write_bytes(b'corrupt')
+            with self.assertRaisesRegex(ValueError, 'unavailable or damaged'):
+                bridge.claim(job, '123')
+            store.command.assert_any_call('reject', id=job, run='123', revision='a' * 40)
+            self.assertFalse((bridge.spool / job).exists())
