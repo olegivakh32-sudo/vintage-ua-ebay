@@ -57,22 +57,35 @@ try {
         const bytes = Buffer.from(await response.arrayBuffer());
         const hash = createHash('sha256').update(bytes).digest('hex');
         if (hash !== response.headers.get('x-lotnexo-payload-sha256')) throw new Error();
-        return {payload: JSON.parse(bytes.toString('ascii')), hash};
+        return {payload: JSON.parse(bytes.toString('ascii')), hash, mode: response.headers.get('x-lotnexo-mode')};
     });
-    const {payload, hash} = claim;
+    const {payload, hash, mode} = claim;
     if (payload.model !== 'gpt-6.1-terra' || 'tools' in payload) throw new Error();
-    const fields = ['model', 'input', 'reasoning', 'text', 'truncation'];
-    const wire = Object.fromEntries(fields.filter(key => key in payload).map(key => [key, payload[key]]));
-    await step('progress', () => callback('progress', token, {elapsed_ms: claimMs}));
-    const [result, countMs] = await step('provider_count', async () => {
-        const response = await request('https://api.openai.com/v1/responses/input_tokens',
-            {Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json'},
-            {method:'POST', body:JSON.stringify(wire)});
-        return response.json();
-    });
-    if (!Number.isSafeInteger(result.input_tokens) || result.input_tokens <= 0) throw new Error();
-    await step('receipt', () => callback('finish', token,
-        {payload_sha256: hash, tokens: result.input_tokens, elapsed_ms: countMs}));
+    if (mode === 'paid') {
+        if (payload.service_tier !== 'default' || payload.store !== false || payload.max_output_tokens !== 2400
+            || payload.truncation !== 'disabled') throw new Error();
+        const [result] = await step('provider_paid_once', async () => {
+            const response = await request('https://api.openai.com/v1/responses',
+                {Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json'},
+                {method:'POST', body:JSON.stringify(payload)});
+            return response.json();
+        });
+        await step('paid_receipt', () => callback('paid-finish', token, result));
+    } else {
+        if (mode !== 'count') throw new Error();
+        const fields = ['model', 'input', 'reasoning', 'text', 'truncation'];
+        const wire = Object.fromEntries(fields.filter(key => key in payload).map(key => [key, payload[key]]));
+        await step('progress', () => callback('progress', token, {elapsed_ms: claimMs}));
+        const [result, countMs] = await step('provider_count', async () => {
+            const response = await request('https://api.openai.com/v1/responses/input_tokens',
+                {Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json'},
+                {method:'POST', body:JSON.stringify(wire)});
+            return response.json();
+        });
+        if (!Number.isSafeInteger(result.input_tokens) || result.input_tokens <= 0) throw new Error();
+        await step('receipt', () => callback('finish', token,
+            {payload_sha256: hash, tokens: result.input_tokens, elapsed_ms: countMs}));
+    }
 } catch {
     const failure = phase;
     if (attemptedClaim && token) {

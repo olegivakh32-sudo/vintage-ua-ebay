@@ -28,6 +28,12 @@ BEGIN
         DELETE FROM p115_count_requests WHERE created < clock_timestamp() - interval '7 days';
         UPDATE p115_count_requests SET state='FAILED' WHERE state IN ('STAGED','CLAIMED')
             AND created < clock_timestamp() - interval '15 minutes';
+        SELECT * INTO row FROM p115_count_requests WHERE case_id=args->>'case'
+            AND digest=args->'receipt'->>'payload_sha256' AND state='COUNTED'
+            AND receipt->>'hold_sha256'=args->'receipt'->>'hold_sha256'
+            AND receipt->>'candidate_sha256'=args->'receipt'->>'candidate_sha256'
+            ORDER BY created DESC LIMIT 1;
+        IF FOUND THEN RETURN jsonb_build_object('id',row.id,'new',false); END IF;
         INSERT INTO p115_count_requests(id, case_id, revision, receipt)
             VALUES(args->>'id', args->>'case', args->>'revision', args->'receipt')
             ON CONFLICT (case_id, revision, digest) DO NOTHING;
@@ -76,6 +82,12 @@ BEGIN
         UPDATE p115_count_requests SET state='FAILED' WHERE id=args->>'id'
             AND state='CLAIMED' AND run=args->>'run' AND revision=args->>'revision';
         RETURN to_jsonb(FOUND);
+    ELSIF operation = 'latest' THEN
+        SELECT * INTO row FROM p115_count_requests WHERE case_id=args->>'case'
+            AND receipt->>'hold_sha256'=args->>'hold' AND state='COUNTED'
+            AND created >= clock_timestamp() - interval '7 days'
+            ORDER BY created DESC LIMIT 1;
+        RETURN to_jsonb(row.id);
     ELSIF operation = 'read' THEN
         SELECT * INTO row FROM p115_count_requests WHERE id=args->>'id'
             AND created >= clock_timestamp() - interval '7 days';
@@ -85,7 +97,7 @@ BEGIN
                 AND state IN ('STAGED','CLAIMED') RETURNING * INTO row;
             IF NOT FOUND THEN SELECT * INTO row FROM p115_count_requests WHERE id=args->>'id'; END IF;
         END IF;
-        RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt,'state',row.state,'tokens',row.tokens,'diagnostic',row.diagnostic);
+        RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt,'state',row.state,'tokens',row.tokens,'run',row.run,'diagnostic',row.diagnostic);
     ELSE
         RAISE EXCEPTION 'INVALID_OPERATION';
     END IF;

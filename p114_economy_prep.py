@@ -2,7 +2,7 @@
 
 import argparse
 from decimal import Decimal
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from io import BytesIO
 import json
 from pathlib import Path
@@ -12,7 +12,7 @@ from PIL import Image, ImageOps
 
 from mobile_photos import PHOTO_DECODE_LOCK
 from owner_photo_trial import verified_inputs
-from p108_analysis import INTAKE_LIMIT, PhotoAnalysis
+from p108_analysis import PhotoAnalysis
 from p109_economy import OUTPUT_LIMIT, TERRA, cost, verified_lineage
 
 
@@ -37,17 +37,18 @@ def priority_frames(plan, audit, reviewed):
     return selected[:8]
 
 
-def prepare(directory, destination, audit, reviewed=(), *, photo_plan=None):
+def prepare(directory, destination, audit, reviewed=(), *, photo_plan=None, selected_indices=None):
     original = directory / 'originals.zip'
-    source_limits = {'max_frames': INTAKE_LIMIT} if photo_plan is not None else {}
-    seal, _ = verified_inputs(original, **source_limits)
+    # The hybrid caller already verified every original during its scan.
+    # Recheck the archive bytes below before accepting the derived package.
+    seal = audit['seal'] if photo_plan is not None else verified_inputs(original)[0]
     if audit.get('seal') != seal:
         raise ValueError('PHOTO_AUDIT_SCOPE_MISMATCH')
     plan = photo_plan if photo_plan is not None else PhotoAnalysis(type('SavedAlbum', (), {'drafts': {}})())(directory)
     if plan['hold_archive_sha256'] != seal['archive_sha256']:
         raise ValueError('PHOTO_PLAN_SCOPE_MISMATCH')
-    selected = priority_frames(plan, audit, reviewed)
-    if not selected or any(type(index) is not int or not 1 <= index <= len(seal['photo_sha256']) for index in selected):
+    selected = priority_frames(plan, audit, reviewed) if selected_indices is None else selected_indices
+    if not selected or len(selected) > 8 or len(set(selected)) != len(selected) or any(type(index) is not int or not 1 <= index <= len(seal['photo_sha256']) for index in selected):
         raise ValueError('INVALID_SOURCE_PHOTO')
     destination.mkdir(mode=0o700, exist_ok=False)
     candidate = destination / 'candidate.zip'
@@ -84,9 +85,11 @@ def prepare(directory, destination, audit, reviewed=(), *, photo_plan=None):
         raise ValueError('BUDGET_PROFILE_RATE_MISMATCH')
     candidate_seal, _ = verified_inputs(candidate)
     mapping = {'candidate': candidate_seal, 'source_sha256': seal['archive_sha256'], 'frames': frames}
-    verified_lineage(candidate, original, mapping, source_max_frames=source_limits.get('max_frames'))
-    if verified_inputs(original, **source_limits)[0] != seal:
-        raise ValueError('SOURCE_ARCHIVE_CHANGED')
+    if photo_plan is None:
+        verified_lineage(candidate, original, mapping)
+    with original.open('rb') as stream:
+        if file_digest(stream, 'sha256').hexdigest() != seal['archive_sha256']:
+            raise ValueError('SOURCE_ARCHIVE_CHANGED')
     (destination / 'lineage-map.json').write_text(json.dumps(mapping, indent=2) + '\n')
     return {'lot': seal['lot'], 'source_indices': selected, 'candidate_sha256': candidate_seal['archive_sha256'],
             'candidate_bytes': candidate.stat().st_size,

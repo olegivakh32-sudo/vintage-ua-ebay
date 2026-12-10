@@ -134,6 +134,14 @@ def main():
                                    os.environ['LOTNEXO_GITHUB_DISPATCH_TOKEN'],
                                    os.environ['RENDER_GIT_COMMIT'], os.environ.get('LOTNEXO_RATE_CHECK'),
                                    spool=root / '.p115-count')
+            approval_path = os.environ.get('LOTNEXO_P115_BRIDGE_PAID_APPROVAL')
+            if approval_path:
+                from p115_github_bridge import PaidBridgeStore
+                from p115_github_paid import Paid
+
+                github_bridge.paid = Paid(github_bridge,
+                                         PaidBridgeStore(project, os.environ['LOTNEXO_SUPABASE_KEY']),
+                                         approval_path)
         app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
                          photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions, hybrid_counter=hybrid_counter,
                          github_bridge=github_bridge)

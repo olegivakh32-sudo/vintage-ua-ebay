@@ -225,3 +225,5 @@ credential на dispatch. [Налаштування](P115-CLOUD-ACCEPTANCE.md).
 P115 Dispatch Recovery, база `85f030d`. Оновлення наявної схеми й розгортання потрібні для живого приймання.
 
 P115 Performance and Count Completion, база `c65a4cb`. Хмарне приймання оновленого count-only відкрито.
+
+P115 Final Intelligent Analysis, база `e4b4967`. Count-only run 48552940373 успішний. Ліміт $0,027485 за тарифом від 10.12.2026. Платне погодження відсутнє.

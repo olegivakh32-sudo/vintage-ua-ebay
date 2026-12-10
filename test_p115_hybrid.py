@@ -26,6 +26,10 @@ class HybridTests(TestCase):
             self.assertEqual(hold.read_bytes(), before)
             self.assertEqual(prepared.receipt['hold_sha256'], digest)
             self.assertEqual(prepared.receipt['source_indices'][:5], [1, 2, 3, 4, 5])
+            from p115_hybrid import rebuild_counted
+            replay = root / 'replay'
+            replay.mkdir()
+            self.assertEqual(rebuild_counted(case, prepared.receipt, replay).payload, prepared.payload)
             self.assertNotIn(6, prepared.receipt['source_indices'])
             rate = {'checked_at': datetime.now(timezone.utc).isoformat(), 'source': MODEL_PRICING,
                     'model': TERRA, 'tier': 'default', 'input_per_million_usd': '1.00',

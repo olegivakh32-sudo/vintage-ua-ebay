@@ -11,7 +11,7 @@ import requests
 
 from owner_photo_trial import verified_inputs
 from p108_analysis import INTAKE_LIMIT
-from p109_economy import COUNT_FIELDS, OUTPUT_LIMIT, TERRA, payload_for, require_rate_check, verified_lineage
+from p109_economy import COUNT_FIELDS, OUTPUT_LIMIT, TERRA, payload_for, require_rate_check, verify_lineage_records
 from p110_photo_evidence import scan
 from p114_economy_prep import prepare
 from s1_acceptance import StopRun
@@ -59,6 +59,14 @@ def prepare_hold(directory, plan, work, *, role_overrides=None):
     reviewed = [int(index) for index, role in overrides.items() if role != 'service']
     slots = [slot for slot in dict.fromkeys([*reviewed, *plan['worker']])
              if roles.get(slot) != 'service']
+    preferred = priorities(slots, roles, reviewed)
+    plan = plan | {'worker': slots, 'technical': [slot for slot in slots if slot in roles], 'roles': roles}
+    pack = work / 'optimized'
+    receipt = prepare(directory, pack, audit, preferred, photo_plan=plan)
+    return build_payload(pack, audit['seal'], receipt, overrides, work)
+
+
+def priorities(slots, roles, reviewed):
     preferred = [slot for slot in slots if slot not in roles][:1]
     for names in ({'markings'}, {'scale', 'display'}, {'ruler'}, {'defect'}):
         match = next((slot for slot in slots if roles.get(slot) in names), None)
@@ -67,16 +75,36 @@ def prepare_hold(directory, plan, work, *, role_overrides=None):
     for slot in reviewed:
         if slot not in preferred and len(preferred) < 8:
             preferred.append(slot)
-    plan = plan | {'worker': slots, 'technical': [slot for slot in slots if slot in roles], 'roles': roles}
+    return preferred
+
+
+def rebuild_counted(directory, quote, work):
+    """Recreate the exact counted frames without reranking or rescanning photos."""
+    source, _ = verified_inputs(directory / 'originals.zip', max_frames=INTAKE_LIMIT)
+    if source['archive_sha256'] != quote['hold_sha256']:
+        raise ValueError('Counted HOLD changed')
+    slots = quote['source_indices']
+    roles = {int(key): value for key, value in quote['source_roles'].items() if value != 'product'}
+    overrides = quote['role_overrides']
+    reviewed = [int(index) for index, role in overrides.items() if role != 'service']
+    plan = {'hold_archive_sha256': source['archive_sha256'], 'worker': slots,
+            'technical': [slot for slot in slots if slot in roles], 'roles': roles}
     pack = work / 'optimized'
-    receipt = prepare(directory, pack, audit, preferred, photo_plan=plan)
+    receipt = prepare(directory, pack, {'seal': source}, priorities(slots, roles, reviewed),
+                      photo_plan=plan, selected_indices=slots)
+    prepared = build_payload(pack, source, receipt, overrides, work)
+    if any(prepared.receipt[field] != quote[field]
+           for field in ('hold_sha256', 'candidate_sha256', 'payload_sha256')):
+        raise ValueError('Counted package changed')
+    return prepared
+
+
+def build_payload(pack, source, receipt, overrides, work):
     archive = pack / 'candidate.zip'
-    seal, lineage = verified_lineage(archive, directory / 'originals.zip',
-                                     json.loads((pack / 'lineage-map.json').read_bytes()), source_max_frames=INTAKE_LIMIT)
+    mapping = json.loads((pack / 'lineage-map.json').read_bytes())
     with TemporaryDirectory(dir=work) as tmp:
         checked, paths = verified_inputs(archive, Path(tmp))
-        if checked != seal:
-            raise ValueError('P115_HYBRID_CANDIDATE_CHANGED')
+        _, lineage = verify_lineage_records(checked, source, mapping)
         payload = payload_for(paths)
     return Prepared(payload, lineage, receipt | {
         'hold_sha256': lineage['source']['archive_sha256'],

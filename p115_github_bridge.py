@@ -25,6 +25,7 @@ ENVIRONMENT = 'p094-vision-pilot'
 WORKFLOW = 'lotnexo-managed-transport.yml'
 WORKFLOW_ID = 441387055
 LOG = logging.getLogger(__name__)
+REVIEWED_RATES = Path(__file__).parent / 'deploy/p115/rates/2026-12-10.json'
 ISSUER = 'https://token.actions.githubusercontent.com'
 AUDIENCE = 'lotnexo-p115-count'
 SUBJECT = 'repo:olegivakh32-sudo@326086844/vintage-ua-ebay@1360288723:environment:' + ENVIRONMENT
@@ -68,6 +69,10 @@ class BridgeStore(CloudQueue):
     rpc = 'count_bridge'
 
 
+class PaidBridgeStore(CloudQueue):
+    rpc = 'paid_bridge'
+
+
 class Bridge:
     def __init__(self, store, dispatch_token, revision, rates_path=None, *, spool=None):
         if not dispatch_token or not re.fullmatch('[a-f0-9]{40}', revision):
@@ -75,7 +80,8 @@ class Bridge:
         self.store = store
         self.dispatch_token = dispatch_token
         self.revision = revision
-        self.rates_path = Path(rates_path) if rates_path else None
+        self.paid = None
+        self.rates_path = Path(rates_path) if rates_path else REVIEWED_RATES
         self.spool = Path(spool) if spool else None
         if self.spool is not None:
             self.spool.mkdir(mode=0o700, exist_ok=True)
@@ -126,7 +132,7 @@ class Bridge:
         LOG.info('P115 count job=%s phase=%s http=%s', job, phase, status)
         self.store.command('diagnostic', id=job, phase=phase, http=status)
 
-    def stage_payload(self, job, prepared):
+    def stage_payload(self, job, prepared, *, record=True):
         started = monotonic()
         path = self.spool / job
         for expired in self.spool.iterdir():
@@ -139,30 +145,45 @@ class Bridge:
             artifact = Path(tmp) / 'payload.gz'
             artifact.write_bytes(gzip.compress(payload, compresslevel=1, mtime=0))
             artifact.replace(path)
-        self.store.command('diagnostic', id=job, phase='PREPARED', elapsed_ms=round((monotonic()-started)*1000))
+        if record:
+            self.store.command('diagnostic', id=job, phase='PREPARED', elapsed_ms=round((monotonic()-started)*1000))
 
     def discard(self, job):
         if self.spool is not None:
             (self.spool / job).unlink(missing_ok=True)
+
+    def verified_spool(self, job, digest):
+        path = self.spool / job
+        with gzip.open(path, 'rb') as stream:
+            payload = stream.read(16 * 1024**2 + 1)
+        if len(payload) > 16 * 1024**2 or sha256(payload).hexdigest() != digest:
+            raise ValueError('Package changed')
+        return path.read_bytes()
 
     def claim(self, job, run):
         started = monotonic()
         row = self.store.command('claim', id=job, run=run, revision=self.revision)
         if not row:
             raise ValueError('Job unavailable')
-        path = self.spool / job
+        digest = row['receipt']['payload_sha256']
         try:
-            with gzip.open(path, 'rb') as stream:
-                payload = stream.read(16 * 1024**2 + 1)
-            if len(payload) > 16 * 1024**2 or sha256(payload).hexdigest() != row['receipt']['payload_sha256']:
-                raise ValueError('Package changed')
-            return path.read_bytes(), row['receipt']['payload_sha256']
+            return self.verified_spool(job, digest), digest
         except (OSError, EOFError, ValueError):
             self.store.command('reject', id=job, run=run, revision=self.revision)
             self.discard(job)
             raise ValueError('Prepared package unavailable or damaged') from None
         finally:
             LOG.info('P115 count phase=CLAIM duration_ms=%d', round((monotonic()-started)*1000))
+
+    def checked_rates(self):
+        for path in dict.fromkeys((self.rates_path, REVIEWED_RATES)):
+            try:
+                rate = json.loads(path.read_bytes())
+                require_rate_check(rate, datetime.now(timezone.utc))
+                return rate
+            except (OSError, ValueError, StopRun):
+                continue
+        raise StopRun('P109_CURRENT_PRICE_NOT_VERIFIED')
 
     def receipt(self, job, case_id):
         row = self.store.command('read', id=job)
@@ -180,8 +201,7 @@ class Bridge:
         result = result | {'bridge_diagnostic': row.get('diagnostic') or {}}
         tokens = row['tokens']
         try:
-            rate = json.loads(self.rates_path.read_bytes()) if self.rates_path else {}
-            require_rate_check(rate, datetime.now(timezone.utc))
+            rate = self.checked_rates()
         except (OSError, ValueError, StopRun):
             return result | {'input_tokens': tokens, 'status': 'COUNTED_RATE_UNVERIFIED'}
         return priced_receipt(Prepared({}, {}, result), rate, tokens)

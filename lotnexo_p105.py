@@ -127,6 +127,12 @@ progress{width:100%;height:1.15rem}
 {% if not permanent_queue %}<p>Для запуску потрібен чинний підписаний дозвіл на цей пакет.</p>{% endif %}
 {% endif %}
 </section><section id="commercial-card"{% if permanent_queue %} data-status-url="{{ url_for('analysis_status', case_id=case.id) }}"{% endif %}><h2>Картка товару</h2>
+{% if bridge_paid_status %}
+<p role="status">{{ {'STAGED':'Погоджений аналіз очікує GitHub.',
+'IN_FLIGHT':'Платний запит допущено. Якщо квитанція затримується, потрібна звірка витрат.',
+'RESULT_READY':'Результат збережено. Триває імпорт.',
+'IMPORTED':'Платний аналіз збережено в картці.'}.get(bridge_paid_status, 'Потрібна перевірка') }}</p>
+{% endif %}
 <form {% if permanent_queue %}id="analysis-submit" {% endif %}method="post" action="{{ url_for('analyse_card', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button>Аналіз товару</button><small>{{ 'Межі платного аналізу задає власник' if permanent_paid else 'Безкоштовний режим · ліміт $0' }}</small></form>
 {% if permanent_paid %}
@@ -150,6 +156,7 @@ progress{width:100%;height:1.15rem}
 {% for value, name in hybrid_roles.items() %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
 </select></label>
 {% endfor %}</details>
+{% if github_count_enabled %}<p><a href="{{ url_for('github_latest_count', case_id=case.id) }}">Відкрити наявну квитанцію P109</a></p>{% endif %}
 <button>Підготувати пакет P109 · $0</button>
 {% if case.lot == 'LOT-001' and case.photo_sha256|length == 18 and case.main_photo == 18 %}
 <button name="reviewed_roles" value="lot001">Підготувати з уточненням · №1 ваги, №18 товар</button>
@@ -285,6 +292,11 @@ dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
 <h2>Відбір кадрів</h2><ol>{% for index in receipt.source_indices %}
 <li>Фото №{{ index }} · {{ roles.get(receipt.source_roles[index|string], 'Товар') }}</li>
 {% endfor %}</ol>
+{% if paid_quote %}
+<form method="post" action="{{ url_for('github_stage_paid', case_id=case_id, quote=paid_quote) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<button>Запустити погоджений аналіз · до ${{ receipt.maximum_usd }}</button></form>
+{% endif %}
 <details><summary>Прив’язка до оригіналів</summary>
 <dl><dt>SHA-256 HOLD</dt><dd><code>{{ receipt.hold_sha256 }}</code></dd>
 <dt>SHA-256 пакета</dt><dd><code>{{ receipt.candidate_sha256 }}</code></dd>
@@ -607,6 +619,16 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             return jsonify(receipt)
         return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id, roles=ROLE_LABELS)
 
+    @app.get('/case/<case_id>/hybrid-result')
+    def github_latest_count(case_id):
+        if github_bridge is None:
+            abort(404)
+        case = read_case(get_case(case_id))
+        job = github_bridge.store.command('latest', case=case_id, hold=case['archive_sha256'])
+        if not job:
+            abort(404, 'Для збереженого HOLD ще немає квитанції підрахунку.')
+        return redirect(url_for('github_count_receipt', case_id=case_id, job=job), code=303)
+
     @app.get('/case/<case_id>/hybrid-result/<job>')
     def github_count_receipt(case_id, job):
         if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job):
@@ -617,7 +639,33 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         receipt = github_bridge.receipt(job, case_id)
         if not receipt or receipt['hold_sha256'] != case['archive_sha256'] or receipt['lot'] != case['lot']:
             abort(404)
-        return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id, roles=ROLE_LABELS)
+        paid_quote = None
+        if github_bridge.paid is not None and receipt['status'] == 'OWNER_APPROVAL_REQUIRED':
+            try:
+                approval = github_bridge.paid.approval()
+                if (approval['case_id'], approval['hold_sha256'], approval['count_id']) == (
+                        case_id, case['archive_sha256'], job):
+                    paid_quote = job
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id,
+                                      roles=ROLE_LABELS, paid_quote=paid_quote)
+
+    @app.post('/case/<case_id>/hybrid-paid/<quote>')
+    def github_stage_paid(case_id, quote):
+        if github_bridge is None or github_bridge.paid is None or not re.fullmatch('[a-f0-9]{32}', quote):
+            abort(404)
+        from p115_worker import card_lock
+
+        directory = get_case(case_id)
+        with card_lock(case_id):
+            try:
+                job = github_bridge.paid.stage(case_id, directory, quote)
+            except (RuntimeError, OSError, ValueError, KeyError, TypeError, ArithmeticError):
+                abort(409, 'Платний допуск або відповідність квитанції не підтверджено.')
+        if request.accept_mimetypes.best == 'application/json':
+            return jsonify(job=job, status='STAGED'), 202
+        return redirect(url_for('display', case_id=case_id), code=303)
 
     @app.get('/assets/p115-count-receipt.js')
     def github_receipt_script():
@@ -625,7 +673,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.post('/bridge/p115-count/<job>/<operation>')
     def github_count_worker(job, operation):
-        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'progress', 'finish', 'reject'):
+        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'progress', 'finish', 'reject', 'paid-finish'):
             abort(404)
         from cryptography.exceptions import InvalidSignature
         from p115_github_bridge import github_identity
@@ -639,9 +687,20 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             abort(403)
         try:
             if operation == 'claim':
-                payload, digest = github_bridge.claim(job, run)
-                return payload, 200, {'Content-Type':'application/json', 'Content-Encoding':'gzip',
-                                      'X-LOTNEXO-Payload-SHA256':digest}
+                paid = github_bridge.paid.claim(job, run) if github_bridge.paid else None
+                payload, digest = paid if paid else github_bridge.claim(job, run)
+                return payload, 200, {'Content-Type': 'application/json', 'Content-Encoding': 'gzip',
+                                      'X-LOTNEXO-Payload-SHA256': digest,
+                                      'X-LOTNEXO-Mode': 'paid' if paid else 'count'}
+            if operation == 'paid-finish':
+                if github_bridge.paid is None:
+                    abort(404)
+                response = request.get_json(silent=True)
+                if not isinstance(response, dict):
+                    abort(400)
+                github_bridge.paid.finish(job, run, response)
+                github_bridge.paid.import_ready(job, get_case, save_state)
+                return jsonify(ok=True)
             if operation == 'progress':
                 data = request.get_json(silent=True)
                 elapsed = data.get('elapsed_ms') if isinstance(data, dict) else None
@@ -830,6 +889,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     @app.get('/case/<case_id>')
     def display(case_id):
         directory = get_case(case_id)
+        bridge_paid_status = None
+        if github_bridge is not None and github_bridge.paid is not None:
+            case = read_case(directory)
+            job = github_bridge.paid.store.command('lookup', case=case_id, hold=case['archive_sha256'])
+            if job:
+                row = github_bridge.paid.import_ready(job, get_case, save_state)
+                bridge_paid_status = row.get('state') if row else None
         if analysis_queue is not None:
             from p115_worker import import_results
 
@@ -853,7 +919,9 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             estimate_commercial(field_estimates(structure(result)))
         from p115_hybrid import ROLE_LABELS
 
-        return render_template_string(PAGE, case=case, hybrid_roles=ROLE_LABELS, permanent_queue=analysis_queue is not None, queue_labels=queue_labels, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
+        return render_template_string(PAGE, case=case, hybrid_roles=ROLE_LABELS,
+                                      github_count_enabled=github_bridge is not None, bridge_paid_status=bridge_paid_status,
+                                      permanent_queue=analysis_queue is not None, queue_labels=queue_labels, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
                                       result=result, manual_labels=manual_labels,
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
