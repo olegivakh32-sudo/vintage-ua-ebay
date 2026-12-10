@@ -7,12 +7,15 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import requests
+
 from owner_photo_trial import verified_inputs
 from p108_analysis import INTAKE_LIMIT
-from p109_economy import COUNT_FIELDS, OUTPUT_LIMIT, TERRA, payload_for, provider, require_rate_check, verified_lineage
+from p109_economy import COUNT_FIELDS, OUTPUT_LIMIT, TERRA, payload_for, require_rate_check, verified_lineage
 from p110_photo_evidence import scan
 from p114_economy_prep import prepare
-from terra_live_plan import cost
+from s1_acceptance import StopRun
+from terra_live_plan import API, cost
 
 
 @dataclass(frozen=True)
@@ -79,17 +82,26 @@ def prepare_hold(directory, plan, work, *, role_overrides=None):
         'hold_sha256': lineage['source']['archive_sha256'],
         'hold_photos': len(lineage['source']['photo_sha256']), 'budget_reserved': False,
         'role_overrides': overrides,
-        'payload_sha256': sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+        'payload_sha256': payload_digest(payload),
     })
 
 
-def count_receipt(prepared, rate, post):
-    require_rate_check(rate, datetime.now(timezone.utc))
+def payload_digest(payload):
+    return sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
+
+def exact_count(prepared, post):
+    if (payload_digest(prepared.payload) != prepared.receipt['payload_sha256']
+            or prepared.payload.get('model') != TERRA or 'tools' in prepared.payload):
+        raise ValueError('P115_HYBRID_PAYLOAD_MISMATCH')
     wire = {key: prepared.payload[key] for key in COUNT_FIELDS if key in prepared.payload}
     tokens = post('/responses/input_tokens', wire).get('input_tokens')
     if type(tokens) is not int or tokens <= 0:
         raise ValueError('P115_HYBRID_INVALID_COUNT')
+    return tokens
+
+
+def priced_receipt(prepared, rate, tokens):
     maximum = cost(TERRA, tokens, OUTPUT_LIMIT, 0)
     return prepared.receipt | {
         'input_tokens': tokens, 'maximum_usd': str(maximum),
@@ -100,10 +112,36 @@ def count_receipt(prepared, rate, post):
     }
 
 
+def count_receipt(prepared, rate, post):
+    require_rate_check(rate, datetime.now(timezone.utc))
+    return priced_receipt(prepared, rate, exact_count(prepared, post))
+
+
 class CountOnly:
-    def __init__(self, key, rates_path):
-        self.rates_path = Path(rates_path)
-        self._post = provider(key)
+    def __init__(self, key, rates_path=None):
+        if not key or not key.strip():
+            raise ValueError('P115_COUNT_KEY_MISSING')
+        self._key = key
+        self.rates_path = Path(rates_path) if rates_path else None
+
+    def _post_count(self, path, wire):
+        if path != '/responses/input_tokens':
+            raise ValueError('P115_COUNT_ENDPOINT_DENIED')
+        with requests.post(API + '/responses/input_tokens', json=wire,
+                           headers={'Authorization': 'Bearer ' + self._key},
+                           allow_redirects=False, timeout=(5, 45)) as response:
+            if response.status_code != 200:
+                raise StopRun('P115_COUNT_PROVIDER_HTTP_' + str(response.status_code))
+            return response.json()
 
     def receipt(self, prepared):
-        return count_receipt(prepared, json.loads(self.rates_path.read_bytes()), self._post)
+        tokens = exact_count(prepared, self._post_count)
+        try:
+            rate = json.loads(self.rates_path.read_bytes()) if self.rates_path else {}
+            require_rate_check(rate, datetime.now(timezone.utc))
+        except (OSError, ValueError, StopRun):
+            return prepared.receipt | {
+                'input_tokens': tokens, 'status': 'COUNTED_RATE_UNVERIFIED',
+                'budget_reserved': False,
+            }
+        return priced_receipt(prepared, rate, tokens)

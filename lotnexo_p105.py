@@ -259,6 +259,7 @@ dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
 'OWNER_APPROVAL_REQUIRED':'Підрахунок завершено. Для аналізу потрібне окреме погодження.',
 'OVER_TARGET':'Розрахунок перевищує ціль $0,04. Потрібно скоригувати пакет.',
 'RATE_UNVERIFIED':'Потрібна актуальна перевірка офіційного тарифу.',
+'COUNTED_RATE_UNVERIFIED':'Токени підраховано. Для розрахунку вартості потрібен перевірений тариф.',
 'COUNT_UNAVAILABLE':'Підрахунок тимчасово недоступний.'}[receipt.status] }}</p>
 <dl><dt>Оригінальні фото</dt><dd>{{ receipt.hold_photos }}</dd>
 <dt>Відібрані фото</dt><dd>{{ receipt.source_indices|length }} · {{ receipt.candidate_bytes }} байт</dd>

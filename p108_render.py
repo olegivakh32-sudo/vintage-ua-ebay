@@ -123,7 +123,7 @@ def main():
         if acceptance and os.environ.get('LOTNEXO_P115_COUNT_ONLY') == '1':
             from p115_hybrid import CountOnly
 
-            hybrid_counter = CountOnly(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'])
+            hybrid_counter = CountOnly(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ.get('LOTNEXO_RATE_CHECK'))
         app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
                          photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions, hybrid_counter=hybrid_counter)
         if queue:

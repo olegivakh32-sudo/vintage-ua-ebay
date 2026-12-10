@@ -59,3 +59,27 @@ class HybridTests(TestCase):
             self.assertEqual(result.receipt['source_roles']['18'], 'product')
             self.assertEqual(result.receipt['source_roles']['1'], 'scale')
             self.assertEqual((case / 'originals.zip').read_bytes(), before)
+
+    def test_server_counter_uses_fixed_endpoint_and_returns_count_without_price(self):
+        from p115_hybrid import CountOnly, Prepared, payload_digest
+        from terra_live_plan import API
+
+        payload = {'model': TERRA, 'input': []}
+        prepared = Prepared(payload, {}, {'payload_sha256': payload_digest(payload),
+                                          'paid_requests': 0, 'budget_reserved': False})
+        counter = CountOnly('test-secret')
+        with mock.patch('p115_hybrid.requests.post') as post:
+            response = post.return_value.__enter__.return_value
+            response.status_code = 200
+            response.json.return_value = {'input_tokens': 27123}
+            result = counter.receipt(prepared)
+            self.assertEqual(post.call_args.args, (API + '/responses/input_tokens',))
+            self.assertFalse(post.call_args.kwargs['allow_redirects'])
+            self.assertEqual(result['input_tokens'], 27123)
+            self.assertEqual(result['status'], 'COUNTED_RATE_UNVERIFIED')
+            self.assertNotIn('maximum_usd', result)
+            payload['input'].append({'role': 'user'})
+            post.reset_mock()
+            with self.assertRaisesRegex(ValueError, 'P115_HYBRID_PAYLOAD_MISMATCH'):
+                counter.receipt(prepared)
+            post.assert_not_called()
