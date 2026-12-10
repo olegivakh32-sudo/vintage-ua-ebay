@@ -89,6 +89,13 @@ def main():
                     assert report['case']['main_photo'] == 2
                     assert report['case']['photo_order'] == [1, 2]
                     assert report['case']['photo_sha256'] == [sha256(data).hexdigest() for data in originals]
+                    from zipfile import ZipFile
+                    with page.expect_download() as export:
+                        page.get_by_role('link', name='Завантажити чернетку eBay').click()
+                    with ZipFile(export.value.path()) as draft_zip:
+                        assert draft_zip.testzip() is None
+                        assert 'review-uk.txt' in draft_zip.namelist()
+                        assert 'ebay-draft.json' in draft_zip.namelist()
                     with page.expect_response(lambda response: response.url.endswith('/hybrid-preflight')) as quote:
                         page.get_by_role('button', name='Підготувати пакет P109 · $0').click()
                     assert quote.value.status == 200

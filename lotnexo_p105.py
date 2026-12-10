@@ -115,6 +115,9 @@ progress{width:100%;height:1.15rem}
 <progress id="analysis-progress" max="3" value="{{ 3 if result else (2 if receipt else 1) }}"></progress>
 <p>{{ 'Звіт збережено' if result else ('Цілісність пакета перевірено · очікує комерційного аналізу' if receipt
      else 'Пакет підготовлено · очікує підписаного дозволу') }}</p>{% endif %}
+{% if permanent_queue and result %}
+<p><a class="backup-link" href="{{ url_for('ebay_draft_archive', case_id=case.id) }}">Завантажити чернетку eBay</a></p>
+{% endif %}
 {% if ebay_order %}<p>Фото для eBay: {{ ebay_order|join(', ') }}</p>
 <a href="{{ url_for('ebay_photos', case_id=case.id) }}">Завантажити фото для eBay</a>
 {% else %}<p>Виберіть головне фото без технічних деталей і дублікатів.</p>{% endif %}
@@ -963,6 +966,32 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if not re.fullmatch(r'LOT-[0-9]{3,8}', name):
             abort(409, 'Некоректний номер збереженого лота.')
         return name
+
+    @app.get('/case/<case_id>/ebay-draft.zip')
+    def ebay_draft_archive(case_id):
+        if analysis_queue is None or photo_analysis is None:
+            abort(404)
+        from tempfile import TemporaryFile
+        from p108_analysis import ebay_photo_order
+        from p113_card import estimate_commercial, structure
+        from p114_recognition import field_estimates
+        from p115_ebay_draft import draft_for, write_draft
+
+        directory = get_case(case_id)
+        data = read_card(directory)
+        case, card = data['case'], data['commercial']
+        if card is None:
+            abort(409, 'Спочатку виконайте аналіз товару.')
+        estimate_commercial(field_estimates(structure(card)))
+        output = TemporaryFile()
+        try:
+            draft = draft_for(case, card, ebay_photo_order(photo_analysis(directory), case))
+            write_draft(directory, case, draft, output)
+        except (OSError, ValueError, KeyError, TypeError, BadZipFile):
+            output.close()
+            abort(409, 'Не вдалося перевірити картку та фотографії HOLD.')
+        return send_file(output, mimetype='application/zip', as_attachment=True,
+                         download_name=lot_name(case) + '-ebay-draft.zip')
 
     @app.get('/case/<case_id>/card.json')
     def card_json(case_id):
