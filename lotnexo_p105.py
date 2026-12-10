@@ -115,9 +115,6 @@ progress{width:100%;height:1.15rem}
 <progress id="analysis-progress" max="3" value="{{ 3 if result else (2 if receipt else 1) }}"></progress>
 <p>{{ 'Звіт збережено' if result else ('Цілісність пакета перевірено · очікує комерційного аналізу' if receipt
      else 'Пакет підготовлено · очікує підписаного дозволу') }}</p>{% endif %}
-{% if permanent_queue and result %}
-<p><a class="backup-link" href="{{ url_for('ebay_draft_archive', case_id=case.id) }}">Завантажити чернетку eBay</a></p>
-{% endif %}
 {% if ebay_order %}<p>Фото для eBay: {{ ebay_order|join(', ') }}</p>
 <a href="{{ url_for('ebay_photos', case_id=case.id) }}">Завантажити фото для eBay</a>
 {% else %}<p>Виберіть головне фото без технічних деталей і дублікатів.</p>{% endif %}
@@ -173,6 +170,9 @@ progress{width:100%;height:1.15rem}
 <script defer src="{{ url_for('analysis_script') }}"></script>
 {% endif %}
 <div data-analysis-result>
+{% if permanent_queue and result %}
+<p><a class="backup-link" href="{{ url_for('ebay_draft_archive', case_id=case.id) }}">Завантажити чернетку eBay</a></p>
+{% endif %}
 {% if permanent_queue and result %}
 {% set photo_audit = (result.get('research') or {}).get('photo_audit') or {} %}
 {% if photo_audit.get('ocr_available') is sameas false %}
