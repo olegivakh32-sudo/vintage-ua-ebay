@@ -53,9 +53,9 @@ def require_rate_check(record, now):
         raise StopRun('P109_CURRENT_PRICE_NOT_VERIFIED')
 
 
-def verified_lineage(archive, source, mapping):
+def verified_lineage(archive, source, mapping, *, source_max_frames=None):
     seal, _ = verified_inputs(archive)
-    original, _ = verified_inputs(source)
+    original, _ = verified_inputs(source, **({"max_frames": source_max_frames} if source_max_frames is not None else {}))
     if (mapping['candidate'] != seal or mapping['source_sha256'] != original['archive_sha256']
             or original['lot'] != seal['lot'] or len(mapping['frames']) != len(seal['photo_sha256'])):
         raise StopRun('P109_LINEAGE_MISMATCH')

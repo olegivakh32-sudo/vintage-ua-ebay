@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 from lotnexo_p105 import create_app
 from p107_upload import Uploads
+from p108_analysis import PhotoAnalysis
 from p115_queue import AnalysisQueue
 from p115_worker import process
 from test_p107_upload import P107UploadTests, Remote
@@ -36,7 +37,8 @@ def main():
             uploads.restore()
             queue = AnalysisQueue(root / 'queue.db')
             app = create_app(uploads.root, password, render_origin=origin, storage=storage,
-                             uploads=uploads, owner_sessions=SessionStore(), analysis_queue=queue)
+                             uploads=uploads, owner_sessions=SessionStore(), analysis_queue=queue,
+                             photo_analysis=PhotoAnalysis(uploads))
 
             def application(environ, start_response):
                 environ['wsgi.url_scheme'] = 'https'
@@ -87,6 +89,13 @@ def main():
                     assert report['case']['main_photo'] == 2
                     assert report['case']['photo_order'] == [1, 2]
                     assert report['case']['photo_sha256'] == [sha256(data).hexdigest() for data in originals]
+                    with page.expect_response(lambda response: response.url.endswith('/hybrid-preflight')) as quote:
+                        page.get_by_role('button', name='Підготувати пакет P109 · $0').click()
+                    prepared = quote.value.json()
+                    assert prepared['hold_sha256'] == report['case']['archive_sha256']
+                    assert prepared['hold_photos'] == 2 and prepared['input_tokens'] is None
+                    assert not prepared['budget_reserved'] and prepared['paid_requests'] == 0
+                    page.goto(card_url)
                     other_tab.goto(card_url)
                     assert other_tab.get_by_role('button', name='Аналіз товару').is_visible()
                     page.get_by_role('button', name='Вийти').click()

@@ -7,13 +7,10 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from owner_photo_trial import verified_inputs
-from p109_economy import OUTPUT_LIMIT, TERRA, one_request, payload_for, product_card
-from p109_economy import provider, require_rate_check, token_count, verified_lineage
-from p110_photo_evidence import scan
-from p114_economy_prep import prepare
+from p109_economy import one_request, product_card, provider, require_rate_check
+from p115_hybrid import count_receipt, prepare_hold
 from p115_worker import checked_case
-from terra_live_plan import cost
+
 
 
 @dataclass(frozen=True)
@@ -25,7 +22,7 @@ class Proposal:
 
 
 class Economy:
-    def __init__(self, secret, rates_path, allowed_holds):
+    def __init__(self, secret, rates_path, allowed_holds, *, quotes_path=None, photo_analysis=None):
         if not secret:
             raise ValueError('P094 binding unavailable.')
         scope = json.loads(allowed_holds)
@@ -37,6 +34,8 @@ class Economy:
         self.allowed_holds = scope
         self.post = provider(secret)
         self.rates_path = Path(rates_path)
+        self.quotes_path = Path(quotes_path) if quotes_path else None
+        self.photo_analysis = photo_analysis
 
     def check_rates(self):
         require_rate_check(json.loads(self.rates_path.read_bytes()), datetime.now(timezone.utc))
@@ -44,25 +43,30 @@ class Economy:
     def prepare(self, job, root, work, free):
         if not job.get('seal') or self.allowed_holds.get(job.get('case_id')) != job['seal'] or job.get('result') is not None:
             return None
+        if self.quotes_path is None or self.photo_analysis is None:
+            return None
         self.check_rates()
         case, data = checked_case(root, job)
-        source = case / 'originals.zip'
         # Legacy grants remain isolated from permanent billing.
         decision = json.loads((case / 'commercial.json').read_bytes()) if (case / 'commercial.json').is_file() else {}
+        if len(set(data['photo_sha256'])) != len(data['photo_sha256']):
+            return None
         if decision.get('analysis_archive_sha256') or data['lot'] in {'LOT-001', 'LOT-002', 'LOT-003', 'LOT-004'}:
             return None
-        pack = work / 'optimized'
-        prepare(case, pack, scan(source))
-        candidate = pack / 'candidate.zip'
-        seal, lineage = verified_lineage(candidate, source, json.loads((pack / 'lineage-map.json').read_bytes()))
-        with TemporaryDirectory(dir=work) as location:
-            checked, paths = verified_inputs(candidate, Path(location))
-            if checked != seal:
-                raise ValueError('Analysis package changed.')
-            payload = payload_for(paths)
-        tokens = token_count(payload, self.post)
-        ceiling = int(cost(TERRA, tokens, OUTPUT_LIMIT, 0) * 1_000_000)
-        return Proposal(payload, lineage, tokens, ceiling) if ceiling <= 40_000 else None
+        approved = json.loads(self.quotes_path.read_bytes()).get(job['case_id'])
+        if not isinstance(approved, dict):
+            return None
+        prepared = prepare_hold(case, self.photo_analysis(case), work)
+        keys = ('hold_sha256', 'candidate_sha256', 'payload_sha256')
+        if any(approved.get(key) != prepared.receipt[key] for key in keys):
+            return None
+        rate = json.loads(self.rates_path.read_bytes())
+        receipt = count_receipt(prepared, rate, self.post)
+        if (receipt['status'] != 'OWNER_APPROVAL_REQUIRED'
+                or any(receipt[key] != approved.get(key) for key in ('input_tokens', 'maximum_usd'))):
+            return None
+        ceiling = int(Decimal(receipt['maximum_usd']) * 1_000_000)
+        return Proposal(prepared.payload, prepared.lineage, receipt['input_tokens'], ceiling)
 
     def send_once(self, proposal):
         self.check_rates()

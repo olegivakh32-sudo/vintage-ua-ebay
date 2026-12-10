@@ -10,8 +10,9 @@ from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 from PIL import Image, ImageOps
 
+from mobile_photos import PHOTO_DECODE_LOCK
 from owner_photo_trial import verified_inputs
-from p108_analysis import PhotoAnalysis
+from p108_analysis import INTAKE_LIMIT, PhotoAnalysis
 from p109_economy import OUTPUT_LIMIT, TERRA, cost, verified_lineage
 
 
@@ -36,12 +37,15 @@ def priority_frames(plan, audit, reviewed):
     return selected[:8]
 
 
-def prepare(directory, destination, audit, reviewed=()):
+def prepare(directory, destination, audit, reviewed=(), *, photo_plan=None):
     original = directory / 'originals.zip'
-    seal, _ = verified_inputs(original)
+    source_limits = {'max_frames': INTAKE_LIMIT} if photo_plan is not None else {}
+    seal, _ = verified_inputs(original, **source_limits)
     if audit.get('seal') != seal:
         raise ValueError('PHOTO_AUDIT_SCOPE_MISMATCH')
-    plan = PhotoAnalysis(type('SavedAlbum', (), {'drafts': {}})())(directory)
+    plan = photo_plan if photo_plan is not None else PhotoAnalysis(type('SavedAlbum', (), {'drafts': {}})())(directory)
+    if plan['hold_archive_sha256'] != seal['archive_sha256']:
+        raise ValueError('PHOTO_PLAN_SCOPE_MISMATCH')
     selected = priority_frames(plan, audit, reviewed)
     if not selected or any(type(index) is not int or not 1 <= index <= len(seal['photo_sha256']) for index in selected):
         raise ValueError('INVALID_SOURCE_PHOTO')
@@ -57,9 +61,12 @@ def prepare(directory, destination, audit, reviewed=()):
             if original_hash != seal['photo_sha256'][index - 1]:
                 raise ValueError('SOURCE_PHOTO_CHANGED')
             name = f'photos/{slot:02d}.jpg'
-            with Image.open(BytesIO(raw)) as original_image, BytesIO() as output:
+            with PHOTO_DECODE_LOCK, Image.open(BytesIO(raw)) as original_image, BytesIO() as output:
                 # Keep a larger raster for reviewed measurement and marking evidence.
                 limit = 1536 if index in reviewed or index in plan['technical'] else 1152
+                if photo_plan is not None:
+                    original_image.draft('RGB', (limit * 2, limit * 2))
+                    original_image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
                 im = ImageOps.exif_transpose(original_image)
                 im.thumbnail((limit, limit), Image.Resampling.LANCZOS)
                 im.convert('RGB').save(output, 'JPEG', quality=94, subsampling=0, optimize=True)
@@ -77,12 +84,13 @@ def prepare(directory, destination, audit, reviewed=()):
         raise ValueError('BUDGET_PROFILE_RATE_MISMATCH')
     candidate_seal, _ = verified_inputs(candidate)
     mapping = {'candidate': candidate_seal, 'source_sha256': seal['archive_sha256'], 'frames': frames}
-    verified_lineage(candidate, original, mapping)
-    if verified_inputs(original)[0] != seal:
+    verified_lineage(candidate, original, mapping, source_max_frames=source_limits.get('max_frames'))
+    if verified_inputs(original, **source_limits)[0] != seal:
         raise ValueError('SOURCE_ARCHIVE_CHANGED')
     (destination / 'lineage-map.json').write_text(json.dumps(mapping, indent=2) + '\n')
     return {'lot': seal['lot'], 'source_indices': selected, 'candidate_sha256': candidate_seal['archive_sha256'],
-            'candidate_bytes': candidate.stat().st_size, 'input_tokens': None, 'output_limit': OUTPUT_LIMIT,
+            'candidate_bytes': candidate.stat().st_size,
+            'source_roles': {str(index): plan.get('roles', {}).get(index, 'product') for index in selected}, 'input_tokens': None, 'output_limit': OUTPUT_LIMIT,
             'input_tokens_at_target': INPUT_TARGET, 'conditional_ceiling_usd': str(TARGET),
             'status': 'COUNT_AND_OWNER_APPROVAL_REQUIRED', 'paid_requests': 0}
 

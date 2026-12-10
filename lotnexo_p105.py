@@ -139,6 +139,11 @@ progress{width:100%;height:1.15rem}
 <form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button name="action" value="revoke">Відкликати дозвіл</button></form></details>
 {% endif %}
+{% if owner_session and permanent_queue and analysis %}
+<form method="post" action="{{ url_for('hybrid_preflight', case_id=case.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<button>Підготувати пакет P109 · $0</button></form>
+{% endif %}
 {% if permanent_queue %}
 <p id="queue-status" role="status" data-status="{{ queue_status.status if queue_status else '' }}">{{ queue_labels.get(queue_status.status, 'Потрібна перевірка') if queue_status else 'Готово до аналізу' }}</p>
 <progress id="queue-progress" aria-label="Прогрес аналізу" max="3" {% if not queue_status or queue_status.status not in ('PREPARING', 'IN_FLIGHT') %}value="{{ 3 if queue_status and queue_status.status == 'IMPORTED' else (1 if queue_status and queue_status.status == 'QUEUED' else 0) }}"{% endif %}></progress>
@@ -285,7 +290,7 @@ def case_directory(root, case_id):
     return root / case_id
 
 
-def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None, analysis_queue=None, owner_sessions=None):
+def create_app(root, password, *, preview_origin=None, storage=None, render_origin=None, uploads=None, photo_analysis=None, analysis_queue=None, owner_sessions=None, hybrid_counter=None):
     if preview_origin and not re.fullmatch(r'https://[a-z0-9-]+--[0-9]+--preview\.chatgpt\.site', preview_origin):
         raise ValueError('Потрібна точна адреса приватного Cloud Preview.')
     if not preview_origin and len(password) < 12:
@@ -492,6 +497,29 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                        revision=revision if re.fullmatch('[0-9a-f]{40}', revision) else None,
                        paid=False, authorization_enabled=analysis_queue.enabled('owner'),
                        instance=acceptance_boot)
+
+    @app.post('/case/<case_id>/hybrid-preflight')
+    def hybrid_preflight(case_id):
+        if owner_sessions is None or analysis_queue is None or photo_analysis is None:
+            abort(404)
+        from tempfile import TemporaryDirectory
+        from p115_hybrid import prepare_hold
+        from s1_acceptance import StopRun
+
+        directory = get_case(case_id)
+        from p115_worker import card_lock
+
+        with card_lock(case_id), TemporaryDirectory() as work:
+            try:
+                prepared = prepare_hold(directory, photo_analysis(directory), Path(work))
+            except (ValueError, OSError, StopRun):
+                return jsonify(error='Не вдалося перевірити пакет або прив’язку до HOLD.'), 409
+            if hybrid_counter is None:
+                return jsonify(prepared.receipt)
+            try:
+                return jsonify(hybrid_counter.receipt(prepared))
+            except (ValueError, OSError, StopRun):
+                return jsonify(prepared.receipt | {'status': 'COUNT_OR_RATE_UNAVAILABLE'}), 503
 
     @app.get('/diagnostics/p115-recognition')
     def p115_recognition():

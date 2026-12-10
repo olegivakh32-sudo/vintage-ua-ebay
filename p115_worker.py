@@ -141,6 +141,14 @@ def _import_results(queue, root, save, owner, case_id):
                 apply_research(card, result['discovery'] | {'research': result['free_analysis']})
             else:
                 card.setdefault('research', {}).update(result['free_analysis'])
+            case = load(directory / 'case.json')
+            evidence = scan(directory / 'originals.zip', ocr=False)
+            enrichment = research(directory, case, evidence, card)
+            # Retain the earlier OCR evidence while enriching the recognized identity.
+            for key in ('photo_audit', 'marking_review', 'catalogue_photo_leads'):
+                if key in result['free_analysis']:
+                    enrichment['research'][key] = result['free_analysis'][key]
+            apply_research(card, enrichment)
             card['p115_analysis'] = {'job':job['id'],'status':'PAID_COMPLETE','spent_usd_micros':job['spent']}
         save(directory, 'commercial.json', card)
         queue.imported(job)

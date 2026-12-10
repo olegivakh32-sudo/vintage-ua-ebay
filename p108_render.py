@@ -38,8 +38,9 @@ def main():
         project = os.environ.get('LOTNEXO_ANALYSIS_PROJECT')
         if (not project or os.environ.get('P115_SUPABASE_URL') != f'https://{project}.supabase.co'
                 or os.environ.get('LOTNEXO_ANALYSIS_DB') or os.environ.get('LOTNEXO_PERMANENT_PAID')
-                or os.environ.get('P094_PILOT_OPENAI_API_KEY')):
-            parser.error('P115 acceptance requires an isolated cloud queue and no paid provider binding.')
+                or (os.environ.get('P094_PILOT_OPENAI_API_KEY')
+                    and os.environ.get('LOTNEXO_P115_COUNT_ONLY') != '1')):
+            parser.error('P115 acceptance requires an isolated cloud queue and permits only an explicit count-only binding.')
         if os.environ.get('RENDER_SERVICE_NAME') != 'lotnexo-p115-acceptance':
             parser.error('P115 acceptance requires its dedicated Render service.')
     if acceptance and not any((args.ingest, args.collect, args.submit_zero)):
@@ -118,8 +119,13 @@ def main():
             owner_sessions = CloudSessions(project, os.environ['LOTNEXO_SUPABASE_KEY'])
             if owner_sessions.command('ready') is not True:
                 raise RuntimeError('P115 session storage is unavailable.')
+        hybrid_counter = None
+        if acceptance and os.environ.get('LOTNEXO_P115_COUNT_ONLY') == '1':
+            from p115_hybrid import CountOnly
+
+            hybrid_counter = CountOnly(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'])
         app = create_app(root, password, storage=storage, render_origin=origin, uploads=uploads,
-                         photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions)
+                         photo_analysis=analysis, analysis_queue=queue, owner_sessions=owner_sessions, hybrid_counter=hybrid_counter)
         if queue:
             from threading import Thread
             from p115_worker import serve_worker
@@ -129,7 +135,8 @@ def main():
                 from p115_economy import Economy
 
                 adapter = Economy(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'],
-                                  os.environ['LOTNEXO_PAID_HOLD_ALLOWLIST'])
+                                  os.environ['LOTNEXO_PAID_HOLD_ALLOWLIST'],
+                                  quotes_path=os.environ['LOTNEXO_APPROVED_QUOTES'], photo_analysis=analysis)
             Thread(target=serve_worker, args=(queue, root, adapter),
                    kwargs={'save': app.extensions['p115_save_state'],
                            'wakeup': app.extensions['p115_queue_wakeup']}, daemon=True).start()
