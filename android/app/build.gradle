@@ -15,6 +15,7 @@ if (!(startPath in ['/', '/mobile'])) {
 android {
     namespace 'ua.vintage.acceptance'
     compileSdk 36
+    buildToolsVersion '36.0.0'
 
     defaultConfig {
         applicationId 'ua.vintage.acceptance'
