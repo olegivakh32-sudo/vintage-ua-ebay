@@ -296,6 +296,8 @@ EBAY_BRIDGE_PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8">
 <title>Звірка eBay</title>
 {% if status == 'COUNT_PENDING' %}<script defer src="{{ url_for('github_receipt_script') }}"></script>{% endif %}
 <main data-count-state="{{ status }}"><h1>Звірка eBay</h1><p role="status">{{ message }}</p>
+{% if browse %}<p>eBay Browse · {{ browse.status }}</p>
+{% for offer in browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція</p>{% endfor %}{% endif %}
 {% if candidates %}<ul>{% for row in candidates %}<li>{{ row.name }} · №{{ row.id }}</li>{% endfor %}</ul>{% endif %}
 <a href="{{ url_for('display', case_id=case_id) }}">Повернутися до картки</a></main></html>"""
 
@@ -1068,6 +1070,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                                          or os.environ.get('LOTNEXO_EBAY_TAXONOMY') != '1'):
             from p115_ebay_metadata import specifics_digest
             from p115_hybrid import Prepared, payload_digest
+            from p115_research import verified_search_phrase
 
             if identifier and not re.fullmatch('[1-9][0-9]{0,11}', identifier):
                 abort(400, 'Перевірте ID категорії.')
@@ -1076,6 +1079,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             from datetime import datetime, timezone
 
             payload = {'checked_day': datetime.now(timezone.utc).date().isoformat(), 'kind': 'EBAY_READ', 'category_id': identifier, 'identity': verified_type or '',
+                       'market_query': verified_search_phrase(before['commercial']) or verified_type or '',
                        'hold_sha256': before['case']['archive_sha256'],
                        'specifics_sha256': specifics_digest(before['commercial']), 'condition_id': condition}
             receipt = payload | {'payload_sha256': payload_digest(payload)}
@@ -1114,6 +1118,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             abort(404)
         from p115_ebay_metadata import automatic_category, evidence_product_type, specifics_digest, store_category_check
         from p115_worker import card_lock
+        from p115_research import verified_search_phrase
 
         directory = get_case(case_id)
         row = github_bridge.store.command('read', id=job)
@@ -1129,6 +1134,11 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                         or specifics_digest(card) != scope['specifics_sha256']
                         or not scope['category_id'] and evidence_product_type(card) != scope['identity']):
                     abort(409, 'Картку змінено. Запустіть нову звірку eBay.')
+                browse = result.get('browse')
+                if (verified_search_phrase(card) or evidence_product_type(card) or '') != scope.get('market_query'):
+                    browse = None
+                if browse:
+                    card.setdefault('commercial', {})['ebay_browse'] = browse | {'checked_at': result['checked_at']}
                 metadata = result.get('metadata')
                 if metadata and (metadata['id'] == scope['category_id'] if scope['category_id'] else
                         automatic_category(card, result, metadata_for=lambda _: metadata) is not None):
@@ -1136,9 +1146,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                     card['commercial']['ebay_metadata']['verified_at'] = result['checked_at']
                     save_state(directory, 'commercial.json', card)
                     return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
-                                                  message='Метадані eBay збережено.')
+                                                  message='Метадані eBay збережено.', browse=browse)
+                if browse:
+                    save_state(directory, 'commercial.json', card)
+                category_status = result.get('category_status')
+                message = ('Метадані eBay недоступні · ' + category_status
+                           if category_status else 'Однозначної категорії не знайдено.')
                 return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
-                                              message='Однозначної категорії не знайдено.', candidates=result.get('candidates'))
+                                              message=message, candidates=result.get('candidates'), browse=browse)
         pending = row['state'] in ('STAGED', 'CLAIMED')
         message = 'Очікуємо відповідь eBay.' if pending else 'Звірка eBay не завершилася. Перевірте доступ у GitHub.'
         return render_template_string(EBAY_BRIDGE_PAGE, status='COUNT_PENDING' if pending else 'DONE',

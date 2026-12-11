@@ -49,6 +49,35 @@ function callback(operation, token, data) {
 let token;
 let countMode = false;
 const ebayBase = 'https://api.ebay.com';
+async function readBrowse(get, query, categoryId) {
+    if (typeof query !== 'string' || !query.trim() || query.length > 160)
+        return {status:'NO_VERIFIED_QUERY', offers:[]};
+    const tokens = query.toLowerCase().match(/[a-z0-9]+/g) || [];
+    if (!tokens.length) return {status:'NO_VERIFIED_QUERY', offers:[]};
+    try {
+        const params = {q:query, limit:'12'};
+        if (categoryId) params.category_ids = categoryId;
+        const data = await get('/buy/browse/v1/item_summary/search', params);
+        const offers = [];
+        const seen = new Set();
+        for (const row of (Array.isArray(data.itemSummaries) ? data.itemSummaries : []).slice(0,12)) {
+            const item = /^v1\|(\d{9,15})\|0$/.exec(row.itemId || '')?.[1];
+            const title = typeof row.title === 'string' ? row.title.slice(0,160) : '';
+            const words = new Set(title.toLowerCase().match(/[a-z0-9]+/g) || []);
+            const price = row.price?.value;
+            if (!item || seen.has(item) || !tokens.every(word => words.has(word))
+                    || (categoryId && !row.categories?.some(category => category.categoryId === categoryId))
+                    || !/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/.test(price || '')
+                    || Number(price) <= 0 || row.price?.currency !== 'USD') continue;
+            seen.add(item);
+            offers.push({url:'https://www.ebay.com/itm/' + item, title, price, currency:'USD'});
+        }
+        return {status:offers.length ? 'ACTIVE_LEADS' : 'NO_MATCHES', offers};
+    } catch (error) {
+        return {status:Number.isInteger(error?.status) ? 'HTTP_' + error.status : 'UNAVAILABLE', offers:[]};
+    }
+}
+
 async function readEbay(payload) {
     const client = process.env.VINTAGE_EBAY_TAXONOMY_CLIENT_ID;
     const pass = process.env.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET;
@@ -62,41 +91,46 @@ async function readEbay(payload) {
     const get = async (path, params) => {
         const url = new URL(ebayBase + path);
         url.search = new URLSearchParams(params);
-        const result = await request(url, {Authorization:'Bearer ' + access}, {}, 15000);
+        const result = await request(url, {Authorization:'Bearer ' + access, 'X-EBAY-C-MARKETPLACE-ID':'EBAY_US'}, {}, 15000);
         const body = await result.text();
         if (Buffer.byteLength(body) > 245000) throw new Error();
         return JSON.parse(body);
     };
-    const prefix = '/commerce/taxonomy/v1';
-    const tree = await get(prefix + '/get_default_category_tree_id', {marketplace_id:'EBAY_US'});
-    if (!/^\d+$/.test(tree.categoryTreeId) || !tree.categoryTreeVersion) throw new Error();
-    const root = prefix + '/category_tree/' + tree.categoryTreeId;
-    let id = payload.category_id;
-    let candidates = [];
-    if (!id) {
-        if (typeof payload.identity !== 'string' || payload.identity.length > 80) throw new Error();
-        const term = str => String(str).toLowerCase().match(/[a-z0-9]+/g)?.join(' ')
-            .replace(/([a-z]{3,}[^sui])s$/, '$1');
-        const suggested = await get(root + '/get_category_suggestions', {q:payload.identity});
-        candidates = (suggested.categorySuggestions || []).slice(0,5)
-            .map(row=>({id:String(row.category.categoryId),name:row.category.categoryName}));
-        const matches = [...new Set(candidates.filter(row=>term(row.name) && term(row.name) === term(payload.identity)).map(row=>row.id))];
-        if (matches.length !== 1) return {candidates};
-        [id] = matches;
+    try {
+        const prefix = '/commerce/taxonomy/v1';
+        const tree = await get(prefix + '/get_default_category_tree_id', {marketplace_id:'EBAY_US'});
+        if (!/^\d+$/.test(tree.categoryTreeId) || !tree.categoryTreeVersion) throw new Error();
+        const root = prefix + '/category_tree/' + tree.categoryTreeId;
+        let id = payload.category_id;
+        let candidates = [];
+        if (!id) {
+            if (typeof payload.identity !== 'string' || payload.identity.length > 80) throw new Error();
+            const term = str => String(str).toLowerCase().match(/[a-z0-9]+/g)?.join(' ')
+                .replace(/([a-z]{3,}[^sui])s$/, '$1');
+            const suggested = await get(root + '/get_category_suggestions', {q:payload.identity});
+            candidates = (suggested.categorySuggestions || []).slice(0,5)
+                .map(row=>({id:String(row.category.categoryId),name:row.category.categoryName}));
+            const matches = [...new Set(candidates.filter(row=>term(row.name) && term(row.name) === term(payload.identity)).map(row=>row.id))];
+            if (matches.length !== 1) return {candidates, browse:await readBrowse(get, payload.market_query)};
+            [id] = matches;
+        }
+        if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error();
+        const subtree = await get(root + '/get_category_subtree',{category_id:id});
+        const leaf = subtree.categorySubtreeNode;
+        if (leaf?.leafCategoryTreeNode !== true || String(leaf.category.categoryId)!==id
+            || String(subtree.categoryTreeVersion)!==String(tree.categoryTreeVersion)
+            || String(subtree.categoryTreeId)!==String(tree.categoryTreeId)) throw new Error();
+        const aspects=(await get(root+'/get_item_aspects_for_category',{category_id:id})).aspects;
+        const policies=(await get('/sell/metadata/v1/marketplace/EBAY_US/get_item_condition_policies',
+            {filter:'categoryIds:{'+id+'}'})).itemConditionPolicies;
+        const policy = policies.find(entry=>String(entry.categoryId)===id);
+        if (!Array.isArray(aspects) || typeof policy?.itemConditionRequired !== 'boolean') throw new Error();
+        return {candidates,browse:await readBrowse(get, payload.market_query, id),metadata:{id,name:leaf.category.categoryName,tree_id:String(tree.categoryTreeId),
+            tree_version:String(tree.categoryTreeVersion),aspects,condition_policy:policy}};
+    } catch (error) {
+        return {candidates:[], category_status:Number.isInteger(error?.status) ? 'HTTP_' + error.status : 'UNAVAILABLE',
+            browse:await readBrowse(get, payload.market_query)};
     }
-    if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error();
-    const subtree = await get(root + '/get_category_subtree',{category_id:id});
-    const leaf = subtree.categorySubtreeNode;
-    if (leaf?.leafCategoryTreeNode !== true || String(leaf.category.categoryId)!==id
-        || String(subtree.categoryTreeVersion)!==String(tree.categoryTreeVersion)
-        || String(subtree.categoryTreeId)!==String(tree.categoryTreeId)) throw new Error();
-    const aspects=(await get(root+'/get_item_aspects_for_category',{category_id:id})).aspects;
-    const policies=(await get('/sell/metadata/v1/marketplace/EBAY_US/get_item_condition_policies',
-        {filter:'categoryIds:{'+id+'}'})).itemConditionPolicies;
-    const policy = policies.find(entry=>String(entry.categoryId)===id);
-    if (!Array.isArray(aspects) || typeof policy?.itemConditionRequired !== 'boolean') throw new Error();
-    return {candidates,metadata:{id,name:leaf.category.categoryName,tree_id:String(tree.categoryTreeId),
-        tree_version:String(tree.categoryTreeVersion),aspects,condition_policy:policy}};
 }
 
 try {
