@@ -21,7 +21,7 @@ from mobile_photos import PHOTO_DECODE_LOCK, measurement_hint
 from owner_photo_trial import verified_inputs
 from p108_analysis import INTAKE_LIMIT
 from product_codes import read_retail_codes
-from p115_ocr import OCR_MAX_SIDE, ROOT as OCR_MODELS, bundled_command, runtime as ocr_runtime
+from p115_ocr import OCR_MAX_SIDE, bundled_command, runtime as ocr_runtime
 
 
 def image_signature(image):
@@ -121,7 +121,9 @@ def scan(archive, *, ocr=True, ocr_budget=18, preferred_photo=None, ocr_timeout=
     seal, _ = verified_inputs(archive, max_frames=INTAKE_LIMIT)
     executable = None
     if ocr:
-        executable = ('bundled' if ocr_runtime()['available'] else None) if OCR_MODELS.is_dir() else which('tesseract')
+        runtime = ocr_runtime()
+        if runtime['available']:
+            executable = 'bundled' if runtime['engine'] == 'bundled' else which('tesseract')
     frames, signatures = [], []
     ocr_remaining = ocr_budget
     readings = defaultdict(list)

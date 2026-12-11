@@ -56,7 +56,7 @@ class P110EvidenceTests(TestCase):
             root = Path(tmp)
             photos = P107UploadTests.pictures(3)
             case_id = save_case(root, 'LOT-907', list(map(BytesIO, photos)), 3)
-            with patch('p110_photo_evidence.OCR_MODELS', root / 'missing-models'), \
+            with patch('p110_photo_evidence.ocr_runtime', return_value={'available': True, 'engine': 'system'}), \
                     patch('p110_photo_evidence.which', return_value='tesseract'), patch(
                 'p110_photo_evidence.ocr_candidates', side_effect=[['cover'], ['front'], ['back']],
             ):

@@ -139,19 +139,28 @@ class Paid:
         from p110_photo_evidence import scan
 
         row = self.store.command('read', id=job)
-        if not row or row['state'] not in ('RECEIVED', 'RESULT_READY'):
+        if not row or row['state'] not in ('RECEIVED', 'RESULT_READY', 'IMPORTED'):
             return row
         with card_lock(row['case_id']):
             row = self.store.command('read', id=job)
             if row['state'] == 'RECEIVED':
                 row = self.prepare_result(job, row)
-            if row['state'] != 'RESULT_READY':
+            if row['state'] not in ('RESULT_READY', 'IMPORTED'):
                 return row
+            replay = row['state'] == 'IMPORTED'
             directory = directory_for(row['case_id'])
             case = load(directory / 'case.json')
             if case['archive_sha256'] != row['hold_sha']:
                 raise ValueError('Paid HOLD changed')
             result, lineage = row['result'], row['lineage']
+            current = load(directory / 'commercial.json') if (directory / 'commercial.json').is_file() else {}
+            if replay and current:
+                if (current.get('hold_archive_sha256') != row['hold_sha']
+                        or current.get('analysis_archive_sha256') != lineage['candidate']['archive_sha256']
+                        or (current.get('p115_analysis') or {}).get('job') != job):
+                    raise ValueError('Imported card scope changed')
+                if 'recognition_evidence' in current:
+                    return row
             with TemporaryDirectory() as tmp:
                 work = Path(tmp)
                 (work / 'case.json').write_bytes((directory / 'case.json').read_bytes())
@@ -167,9 +176,15 @@ class Paid:
                         archive.writestr(f'{APPROVAL}/{name}', json.dumps(value))
                 ingest(work, bundle, economy=True)
                 card = load(work / 'commercial.json')
-            album = scan(directory / 'originals.zip', ocr=False)
+            if replay and current:
+                current['recognition_evidence'] = card['recognition_evidence']
+                save(directory, 'commercial.json', current)
+                return row
+            album = scan(directory / 'originals.zip', ocr_budget=30, preferred_photo=case['main_photo'],
+                         ocr_timeout=10, max_ocr_attempts=3)
             apply_research(card, research(directory, case, album, card))
             card['p115_analysis'] = {'job': job, 'status': 'PAID_COMPLETE', 'spent_usd_micros': row['spent']}
             save(directory, 'commercial.json', card)
-            self.store.command('imported', id=job)
+            if not replay:
+                self.store.command('imported', id=job)
             return row | {'state': 'IMPORTED'}

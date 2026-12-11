@@ -31,3 +31,31 @@ class PaidRecoveryTests(TestCase):
         with self.assertRaisesRegex(ValueError, 'needs reconciliation'):
             paid.prepare_result('job', row)
         store.command.assert_not_called()
+
+    def test_imported_card_recovers_evidence_without_mutating_ledger_or_fields(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        bridge, store = mock.Mock(), mock.Mock()
+        evidence = {'material': [{'value': 'wood', 'photos': [7], 'status': 'HYPOTHESIS'}]}
+        current = {'hold_archive_sha256': 'hold', 'analysis_archive_sha256': 'candidate',
+                   'p115_analysis': {'job': 'job'}, 'owner_fields': {'type': 'Box'}}
+        store.command.return_value = {
+            'state': 'IMPORTED', 'case_id': 'case', 'hold_sha': 'hold',
+            'lineage': {'candidate': {'archive_sha256': 'candidate'}},
+            'result': {'ledger': {}, 'review': {}, 'card': {}},
+        }
+
+        def ingest(work, bundle, **kwargs):
+            (work / 'commercial.json').write_text(json.dumps({'recognition_evidence': evidence}))
+
+        with TemporaryDirectory() as tmp, mock.patch('lotnexo_p105.ingest', side_effect=ingest):
+            directory = Path(tmp)
+            (directory / 'case.json').write_text(json.dumps({'archive_sha256': 'hold', 'lot': 'LOT-002'}))
+            (directory / 'commercial.json').write_text(json.dumps(current))
+            save = mock.Mock()
+            Paid(bridge, store, None).import_ready('job', lambda _: directory, save)
+        save.assert_called_once_with(directory, 'commercial.json', current | {'recognition_evidence': evidence})
+        self.assertTrue(all(call == mock.call('read', id='job') for call in store.command.call_args_list))
+        bridge.assert_not_called()

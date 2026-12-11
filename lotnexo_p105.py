@@ -231,6 +231,14 @@ progress{width:100%;height:1.15rem}
 {% for source in proof.get('sources', []) %}<a href="{{ source }}">Джерело {{ loop.index }}</a> {% endfor %}
 {% endif %}</dd>{% endfor %}
 </dl><p>SEO: {{ (result.seo or {}).get('title') if result and result.seo else 'Потребує підтвердження' }}</p>
+{% if result and result.recognition_evidence is defined and result.recognition_evidence %}
+<details><summary>Спостереження розпізнавання та докази</summary>
+{% for field, entries in result.recognition_evidence.items() %}
+{% for entry in entries %}
+<p>{{ labels.get(field, field) }} · {{ entry.value }}{% if entry.photos %} · фото №{{ entry.photos|join(', ') }}{% endif %}</p>
+{% endfor %}
+{% endfor %}
+</details>{% endif %}
 {% if result and result.measurement_references is defined %}
 {% set references = result.measurement_references %}
 {% if references.catalogue or references.analogs %}
@@ -1336,6 +1344,7 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         'status': ((report.get('compliance') or {}).get('status')
                    if (report.get('compliance') or {}).get('status') in {'BLOCK', 'CLEAR'} else 'REVIEW'),
         'fields': fields, 'field_assessment': field_assessment(fields, evidence),
+        **({'recognition_evidence': evidence} if economy else {}),
         'seo': report['seo'], 'commercial': commercial,
         'measurement_references': measurement_references(
             report['manufacturer_reference'], fields, evidence, raw),

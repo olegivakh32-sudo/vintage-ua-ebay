@@ -21,19 +21,22 @@ def bundled_command():
 @lru_cache(maxsize=1)
 def runtime():
     """Check the installed model and native library before accepting OCR work."""
-    bundled = ROOT.is_dir()
+    candidates = []
+    if ROOT.is_dir():
+        candidates.append(('bundled', bundled_command() + ['--check']))
     executable = which('tesseract')
-    if not bundled and not executable:
-        return {'available': False, 'engine': 'missing', 'reason': 'TESSERACT_NOT_FOUND'}
-    command = bundled_command() + ['--check'] if bundled else [executable, '--list-langs']
-    try:
-        text = subprocess.run(command, capture_output=True, timeout=8, check=True, text=True).stdout
-        languages = sorted(set(text.splitlines()) & MODELS.keys())
-        if 'eng' not in languages or bundled and len(languages) != len(MODELS):
-            raise ValueError('Language data missing')
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return {'available': False, 'engine': 'bundled' if bundled else 'system', 'reason': 'TESSERACT_RUNTIME_FAILED'}
-    return {'available': True, 'engine': 'bundled' if bundled else 'system', 'languages': languages}
+    if executable:
+        candidates.append(('system', [executable, '--list-langs']))
+    for engine, command in candidates:
+        try:
+            text = subprocess.run(command, capture_output=True, timeout=8, check=True, text=True).stdout
+            languages = sorted(set(text.splitlines()) & MODELS.keys())
+            if 'eng' in languages and (engine == 'system' or len(languages) == len(MODELS)):
+                return {'available': True, 'engine': engine, 'languages': languages}
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+    return {'available': False, 'engine': candidates[0][0] if candidates else 'missing',
+            'reason': 'TESSERACT_RUNTIME_FAILED' if candidates else 'TESSERACT_NOT_FOUND'}
 
 
 def main():
