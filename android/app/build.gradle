@@ -21,7 +21,7 @@ android {
         applicationId 'ua.vintage.acceptance'
         minSdk 26
         targetSdk 36
-        versionCode 1
+        versionCode 2
         versionName(startPath == '/' ? 'P115-acceptance' : 'P094-acceptance')
         buildConfigField 'String', 'TEST_START_PATH', '"' + startPath + '"'
         buildConfigField 'String', 'TEST_ORIGIN', '"' + origin + '"'

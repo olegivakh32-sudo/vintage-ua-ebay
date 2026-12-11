@@ -48,57 +48,113 @@ function callback(operation, token, data) {
 
 let token;
 let countMode = false;
+const ebayBase = 'https://api.ebay.com';
+async function readEbay(payload) {
+    const client = process.env.VINTAGE_EBAY_TAXONOMY_CLIENT_ID;
+    const pass = process.env.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET;
+    if (!client || !pass || payload.kind !== 'EBAY_READ') throw new Error();
+    const auth = await request(ebayBase + '/identity/v1/oauth2/token',
+        {Authorization:'Basic ' + Buffer.from(client + ':' + pass).toString('base64'),
+         'Content-Type':'application/x-www-form-urlencoded'},
+        {method:'POST',body:new URLSearchParams({grant_type:'client_credentials',scope:ebayBase+'/oauth/api_scope'})}, 15000);
+    const access = (await auth.json()).access_token;
+    if (!access) throw new Error();
+    const get = async (path, params) => {
+        const url = new URL(ebayBase + path);
+        url.search = new URLSearchParams(params);
+        const result = await request(url, {Authorization:'Bearer ' + access}, {}, 15000);
+        const body = await result.text();
+        if (Buffer.byteLength(body) > 245000) throw new Error();
+        return JSON.parse(body);
+    };
+    const prefix = '/commerce/taxonomy/v1';
+    const tree = await get(prefix + '/get_default_category_tree_id', {marketplace_id:'EBAY_US'});
+    if (!/^\d+$/.test(tree.categoryTreeId) || !tree.categoryTreeVersion) throw new Error();
+    const root = prefix + '/category_tree/' + tree.categoryTreeId;
+    let id = payload.category_id;
+    let candidates = [];
+    if (!id) {
+        if (typeof payload.identity !== 'string' || payload.identity.length > 80) throw new Error();
+        const term = str => String(str).toLowerCase().match(/[a-z0-9]+/g)?.join(' ')
+            .replace(/([a-z]{3,}[^sui])s$/, '$1');
+        const suggested = await get(root + '/get_category_suggestions', {q:payload.identity});
+        candidates = (suggested.categorySuggestions || []).slice(0,5)
+            .map(row=>({id:String(row.category.categoryId),name:row.category.categoryName}));
+        const matches = [...new Set(candidates.filter(row=>term(row.name) && term(row.name) === term(payload.identity)).map(row=>row.id))];
+        if (matches.length !== 1) return {candidates};
+        [id] = matches;
+    }
+    if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error();
+    const subtree = await get(root + '/get_category_subtree',{category_id:id});
+    const leaf = subtree.categorySubtreeNode;
+    if (leaf?.leafCategoryTreeNode !== true || String(leaf.category.categoryId)!==id
+        || String(subtree.categoryTreeVersion)!==String(tree.categoryTreeVersion)
+        || String(subtree.categoryTreeId)!==String(tree.categoryTreeId)) throw new Error();
+    const aspects=(await get(root+'/get_item_aspects_for_category',{category_id:id})).aspects;
+    const policies=(await get('/sell/metadata/v1/marketplace/EBAY_US/get_item_condition_policies',
+        {filter:'categoryIds:{'+id+'}'})).itemConditionPolicies;
+    const policy = policies.find(entry=>String(entry.categoryId)===id);
+    if (!Array.isArray(aspects) || typeof policy?.itemConditionRequired !== 'boolean') throw new Error();
+    return {candidates,metadata:{id,name:leaf.category.categoryName,tree_id:String(tree.categoryTreeId),
+        tree_version:String(tree.categoryTreeVersion),aspects,condition_policy:policy}};
+}
+
 try {
-    if (!/^[a-f0-9]{32}$/.test(job ?? '') || !secret) throw new Error();
+    if (!/^[a-f0-9]{32}$/.test(job ?? '')) throw new Error();
     [token] = await step('oidc', oidc);
     const [claim, claimMs] = await step('claim_transfer', async () => {
         const response = await callback('claim', token);
-        countMode = response.headers.get('x-lotnexo-mode') === 'count';
+        countMode = ['count','ebay'].includes(response.headers.get('x-lotnexo-mode'));
         const bytes = Buffer.from(await response.arrayBuffer());
         const hash = createHash('sha256').update(bytes).digest('hex');
         if (hash !== response.headers.get('x-lotnexo-payload-sha256')) throw new Error();
         return {payload: JSON.parse(bytes.toString('ascii')), hash, mode: response.headers.get('x-lotnexo-mode')};
     });
     const {payload, hash, mode} = claim;
-    if (payload.model !== 'gpt-6.1-terra' || 'tools' in payload) throw new Error();
-    if (mode === 'paid') {
-        if (payload.service_tier !== 'default' || payload.store !== false || payload.max_output_tokens !== 2400
-            || payload.truncation !== 'disabled') throw new Error();
-        const [result] = await step('provider_paid_once', async () => {
-            const response = await request('https://api.openai.com/v1/responses',
-                {Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json',
-                    'X-Client-Request-Id': 'lotnexo-p115-' + job},
-                {method:'POST', body:JSON.stringify(payload)}, 180000);
-            const id = response.headers.get('x-request-id');
-            const checkpoint = id && /^[A-Za-z0-9_-]{1,128}$/.test(id)
-                ? callback('paid-checkpoint', token, {request_id:id}).catch(() => null) : null;
-            const result = await response.json();
-            await checkpoint;
-            return result;
-        });
-        await step('paid_receipt', async () => {
-            for (let attempt = 0; attempt < 3; attempt++) {
-                try {
-                    return await callback('paid-finish', await oidc(), result);
-                } catch (error) {
-                    if (attempt === 2 || [400, 403, 409].includes(error.status)) throw error;
-                }
-            }
-        });
+    if (mode === 'ebay') {
+        const [result] = await step('ebay_read_only', () => readEbay(payload));
+        await step('ebay_receipt', () => callback('ebay-finish', token, {payload_sha256: hash, metadata: result}));
     } else {
-        if (mode !== 'count') throw new Error();
-        const fields = ['model', 'input', 'reasoning', 'text', 'truncation'];
-        const wire = Object.fromEntries(fields.filter(key => key in payload).map(key => [key, payload[key]]));
-        await step('progress', () => callback('progress', token, {elapsed_ms: claimMs}));
-        const [result, countMs] = await step('provider_count', async () => {
-            const response = await request('https://api.openai.com/v1/responses/input_tokens',
-                {Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json'},
-                {method:'POST', body:JSON.stringify(wire)});
-            return response.json();
-        });
-        if (!Number.isSafeInteger(result.input_tokens) || result.input_tokens <= 0) throw new Error();
-        await step('receipt', () => callback('finish', token,
-            {payload_sha256: hash, tokens: result.input_tokens, elapsed_ms: countMs}));
+        if (!secret || payload.model !== 'gpt-6.1-terra' || 'tools' in payload) throw new Error();
+        if (mode === 'paid') {
+            if (payload.service_tier !== 'default' || payload.store !== false || payload.max_output_tokens !== 2400
+                || payload.truncation !== 'disabled') throw new Error();
+            const [result] = await step('provider_paid_once', async () => {
+                const response = await request('https://api.openai.com/v1/responses',
+                    {Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json',
+                        'X-Client-Request-Id': 'lotnexo-p115-' + job},
+                    {method:'POST', body:JSON.stringify(payload)}, 180000);
+                const id = response.headers.get('x-request-id');
+                const checkpoint = id && /^[A-Za-z0-9_-]{1,128}$/.test(id)
+                    ? callback('paid-checkpoint', token, {request_id:id}).catch(() => null) : null;
+                const result = await response.json();
+                await checkpoint;
+                return result;
+            });
+            await step('paid_receipt', async () => {
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    try {
+                        return await callback('paid-finish', await oidc(), result);
+                    } catch (error) {
+                        if (attempt === 2 || [400, 403, 409].includes(error.status)) throw error;
+                    }
+                }
+            });
+        } else {
+            if (mode !== 'count') throw new Error();
+            const fields = ['model', 'input', 'reasoning', 'text', 'truncation'];
+            const wire = Object.fromEntries(fields.filter(key => key in payload).map(key => [key, payload[key]]));
+            await step('progress', () => callback('progress', token, {elapsed_ms: claimMs}));
+            const [result, countMs] = await step('provider_count', async () => {
+                const response = await request('https://api.openai.com/v1/responses/input_tokens',
+                    {Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json'},
+                    {method:'POST', body:JSON.stringify(wire)});
+                return response.json();
+            });
+            if (!Number.isSafeInteger(result.input_tokens) || result.input_tokens <= 0) throw new Error();
+            await step('receipt', () => callback('finish', token,
+                {payload_sha256: hash, tokens: result.input_tokens, elapsed_ms: countMs}));
+        }
     }
 } catch {
     const failure = phase;

@@ -160,14 +160,17 @@ class Bridge:
             raise ValueError('Package changed')
         return path.read_bytes()
 
-    def claim(self, job, run):
+    def claim(self, job, run, *, include_mode=False):
         started = monotonic()
         row = self.store.command('claim', id=job, run=run, revision=self.revision)
         if not row:
             raise ValueError('Job unavailable')
         digest = row['receipt']['payload_sha256']
         try:
-            return self.verified_spool(job, digest), digest
+            packed = self.verified_spool(job, digest)
+            if include_mode:
+                return packed, digest, 'ebay' if row['receipt'].get('kind') == 'EBAY_READ' else 'count'
+            return packed, digest
         except (OSError, EOFError, ValueError):
             self.store.command('reject', id=job, run=run, revision=self.revision)
             self.discard(job)

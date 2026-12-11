@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS lotnexo_analysis.p115_count_requests (
 );
 ALTER TABLE lotnexo_analysis.p115_count_requests
     ADD COLUMN IF NOT EXISTS diagnostic jsonb,
+    ADD COLUMN IF NOT EXISTS ebay_result jsonb,
     ADD COLUMN IF NOT EXISTS last_dispatch timestamptz NOT NULL DEFAULT clock_timestamp();
 ALTER TABLE lotnexo_analysis.p115_count_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON lotnexo_analysis.p115_count_requests FROM PUBLIC, anon, authenticated, service_role;
@@ -71,10 +72,18 @@ BEGIN
             || jsonb_build_object('runner_phase', 'COUNT', 'claim_ms', (args->>'elapsed_ms')::integer)
             WHERE id=args->>'id' AND run=args->>'run' AND revision=args->>'revision' AND state='CLAIMED';
         RETURN to_jsonb(FOUND);
+    ELSIF operation = 'ebay_finish' THEN
+        UPDATE p115_count_requests SET state='EBAY_READY',ebay_result=args->'metadata' || jsonb_build_object('checked_at',clock_timestamp())
+            WHERE id=args->>'id' AND state='CLAIMED' AND run=args->>'run' AND revision=args->>'revision'
+            AND receipt->>'kind'='EBAY_READ' AND digest=args->>'payload_sha256'
+            AND octet_length((args->'metadata')::text) BETWEEN 1 AND 256000
+            AND created >= clock_timestamp()-interval '15 minutes';
+        RETURN to_jsonb(FOUND);
     ELSIF operation = 'finish' THEN
         UPDATE p115_count_requests SET state='COUNTED', tokens=(args->>'tokens')::integer,
             diagnostic=COALESCE(diagnostic,'{}'::jsonb) || jsonb_build_object('provider_ms',args->'elapsed_ms')
             WHERE id=args->>'id' AND state='CLAIMED' AND run=args->>'run' AND revision=args->>'revision'
+            AND COALESCE(receipt->>'kind','')<>'EBAY_READ'
             AND receipt->>'payload_sha256'=args->>'payload_sha256'
             AND created >= clock_timestamp() - interval '15 minutes';
         RETURN to_jsonb(FOUND);
@@ -97,7 +106,7 @@ BEGIN
                 AND state IN ('STAGED','CLAIMED') RETURNING * INTO row;
             IF NOT FOUND THEN SELECT * INTO row FROM p115_count_requests WHERE id=args->>'id'; END IF;
         END IF;
-        RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt,'state',row.state,'tokens',row.tokens,'run',row.run,'diagnostic',row.diagnostic);
+        RETURN jsonb_build_object('case',row.case_id,'receipt',row.receipt,'state',row.state,'tokens',row.tokens,'run',row.run,'ebay_result',row.ebay_result,'diagnostic',row.diagnostic);
     ELSE
         RAISE EXCEPTION 'INVALID_OPERATION';
     END IF;

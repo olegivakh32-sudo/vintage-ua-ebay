@@ -37,6 +37,18 @@ BEGIN
        has_function_privilege('authenticated','lotnexo_analysis.count_bridge(text,text,jsonb)','EXECUTE') THEN
         RAISE EXCEPTION 'public access';
     END IF;
+    args := jsonb_build_object('id',repeat('8',32),'case',repeat('9',32),'revision',revision,
+               'receipt',jsonb_build_object('kind','EBAY_READ','payload_sha256',repeat('c',64)));
+    PERFORM lotnexo_analysis.count_bridge('stage','owner',args);
+    args := args || jsonb_build_object('run','456','payload_sha256',repeat('c',64),'tokens',10000,
+                                     'metadata',jsonb_build_object('candidates','[]'::jsonb));
+    PERFORM lotnexo_analysis.count_bridge('claim','owner',args);
+    IF lotnexo_analysis.count_bridge('finish','owner',args) IS DISTINCT FROM 'false'::jsonb OR
+       lotnexo_analysis.count_bridge('ebay_finish','owner',args || '{"run":"wrong"}') IS DISTINCT FROM 'false'::jsonb OR
+       lotnexo_analysis.count_bridge('ebay_finish','owner',args) IS DISTINCT FROM 'true'::jsonb OR
+       lotnexo_analysis.count_bridge('read','owner',args)->>'state' IS DISTINCT FROM 'EBAY_READY' THEN
+        RAISE EXCEPTION 'eBay receipt scope failed';
+    END IF;
 END;
 $$;
 ROLLBACK;

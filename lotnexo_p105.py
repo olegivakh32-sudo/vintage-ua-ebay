@@ -280,6 +280,15 @@ progress{width:100%;height:1.15rem}
 </div></section>{% endif %}</html>"""
 
 
+EBAY_BRIDGE_PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Звірка eBay</title>
+{% if status == 'COUNT_PENDING' %}<script defer src="{{ url_for('github_receipt_script') }}"></script>{% endif %}
+<main data-count-state="{{ status }}"><h1>Звірка eBay</h1><p role="status">{{ message }}</p>
+{% if candidates %}<ul>{% for row in candidates %}<li>{{ row.name }} · №{{ row.id }}</li>{% endfor %}</ul>{% endif %}
+<a href="{{ url_for('display', case_id=case_id) }}">Повернутися до картки</a></main></html>"""
+
+
 HYBRID_RECEIPT = '''<!doctype html><html lang="uk"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% if receipt.status == "COUNT_PENDING" %}<script defer src="{{ url_for('github_receipt_script') }}"></script>{% endif %}
@@ -662,7 +671,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
         case = read_case(get_case(case_id))
         receipt = github_bridge.receipt(job, case_id)
-        if not receipt or receipt['hold_sha256'] != case['archive_sha256'] or receipt['lot'] != case['lot']:
+        if not receipt or receipt.get('kind') == 'EBAY_READ' or receipt['hold_sha256'] != case['archive_sha256'] or receipt['lot'] != case['lot']:
             abort(404)
         paid_quote = None
         if github_bridge.paid is not None and receipt['status'] == 'OWNER_APPROVAL_REQUIRED':
@@ -704,7 +713,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.post('/bridge/p115-count/<job>/<operation>')
     def github_count_worker(job, operation):
-        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'progress', 'finish', 'reject', 'paid-finish', 'paid-checkpoint'):
+        if github_bridge is None or not re.fullmatch(r'[a-f0-9]{32}', job) or operation not in ('claim', 'progress', 'finish', 'reject', 'paid-finish', 'paid-checkpoint', 'ebay-finish'):
             abort(404)
         from cryptography.exceptions import InvalidSignature
         from p115_github_bridge import github_identity
@@ -719,10 +728,20 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         try:
             if operation == 'claim':
                 paid = github_bridge.paid.claim(job, run) if github_bridge.paid else None
-                payload, digest = paid if paid else github_bridge.claim(job, run)
+                payload, digest, mode = (*paid, 'paid') if paid else github_bridge.claim(job, run, include_mode=True)
                 return payload, 200, {'Content-Type': 'application/json', 'Content-Encoding': 'gzip',
                                       'X-LOTNEXO-Payload-SHA256': digest,
-                                      'X-LOTNEXO-Mode': 'paid' if paid else 'count'}
+                                      'X-LOTNEXO-Mode': mode}
+            if operation == 'ebay-finish':
+                data = request.get_json(silent=True)
+                if (not isinstance(data, dict) or not isinstance(data.get('metadata'), dict)
+                        or not isinstance(data.get('payload_sha256'), str)):
+                    abort(400)
+                if github_bridge.store.command('ebay_finish', id=job, run=run, revision=github_bridge.revision,
+                        payload_sha256=data['payload_sha256'], metadata=data['metadata']) is not True:
+                    abort(409)
+                github_bridge.discard(job)
+                return jsonify(ok=True)
             if operation == 'paid-checkpoint':
                 if github_bridge.paid is None:
                     abort(404)
@@ -1003,6 +1022,26 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if before['commercial'] is None:
             abort(409, 'Спочатку виконайте аналіз товару.')
         verified_type = evidence_product_type(before['commercial'])
+        if github_bridge is not None and (not os.environ.get('EBAY_CLIENT_ID') or not os.environ.get('EBAY_CLIENT_SECRET')
+                                         or os.environ.get('LOTNEXO_EBAY_TAXONOMY') != '1'):
+            from p115_ebay_metadata import specifics_digest
+            from p115_hybrid import Prepared, payload_digest
+
+            if identifier and not re.fullmatch('[1-9][0-9]{0,11}', identifier):
+                abort(400, 'Перевірте ID категорії.')
+            if not identifier and not verified_type:
+                abort(409, 'Спочатку підтвердьте тип предмета.')
+            from datetime import datetime, timezone
+
+            payload = {'checked_day': datetime.now(timezone.utc).date().isoformat(), 'kind': 'EBAY_READ', 'category_id': identifier, 'identity': verified_type or '',
+                       'hold_sha256': before['case']['archive_sha256'],
+                       'specifics_sha256': specifics_digest(before['commercial']), 'condition_id': condition}
+            receipt = payload | {'payload_sha256': payload_digest(payload)}
+            try:
+                job = github_bridge.stage(case_id, Prepared(payload, {}, receipt))
+            except (RuntimeError, OSError, ValueError):
+                abort(503, 'Захищена черга eBay тимчасово недоступна.')
+            return redirect(url_for('github_ebay_result', case_id=case_id, job=job), code=303)
         try:
             if identifier:
                 metadata = category_metadata(identifier)
@@ -1026,6 +1065,42 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 abort(409, 'Дані eBay не вдалося звірити з карткою.')
             save_state(directory, 'commercial.json', card)
         return redirect(url_for('display', case_id=case_id), code=303)
+
+    @app.get('/case/<case_id>/ebay-result/<job>')
+    def github_ebay_result(case_id, job):
+        if github_bridge is None or not re.fullmatch('[a-f0-9]{32}', job):
+            abort(404)
+        from p115_ebay_metadata import automatic_category, evidence_product_type, specifics_digest, store_category_check
+        from p115_worker import card_lock
+
+        directory = get_case(case_id)
+        row = github_bridge.store.command('read', id=job)
+        if not row or row['case'] != case_id or row['receipt'].get('kind') != 'EBAY_READ':
+            abort(404)
+        scope = row['receipt']
+        result = row.get('ebay_result') or {}
+        if row['state'] == 'EBAY_READY':
+            with card_lock(case_id):
+                data = read_card(directory)
+                card = data['commercial']
+                if (not card or data['case']['archive_sha256'] != scope['hold_sha256']
+                        or specifics_digest(card) != scope['specifics_sha256']
+                        or not scope['category_id'] and evidence_product_type(card) != scope['identity']):
+                    abort(409, 'Картку змінено. Запустіть нову звірку eBay.')
+                metadata = result.get('metadata')
+                if metadata and (metadata['id'] == scope['category_id'] if scope['category_id'] else
+                        automatic_category(card, result, metadata_for=lambda _: metadata) is not None):
+                    store_category_check(card, metadata, scope['condition_id'])
+                    card['commercial']['ebay_metadata']['verified_at'] = result['checked_at']
+                    save_state(directory, 'commercial.json', card)
+                    return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
+                                                  message='Метадані eBay збережено.')
+                return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
+                                              message='Однозначної категорії не знайдено.', candidates=result.get('candidates'))
+        pending = row['state'] in ('STAGED', 'CLAIMED')
+        message = 'Очікуємо відповідь eBay.' if pending else 'Звірка eBay не завершилася. Перевірте доступ у GitHub.'
+        return render_template_string(EBAY_BRIDGE_PAGE, status='COUNT_PENDING' if pending else 'DONE',
+                                      case_id=case_id, message=message)
 
     @app.get('/case/<case_id>/ebay-draft.zip')
     def ebay_draft_archive(case_id):
