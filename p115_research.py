@@ -104,7 +104,9 @@ def research(directory, case, album, current):
     from p115_ebay_metadata import automatic_category, evidence_product_type, verify_specifics
     from requests import RequestException
 
-    category_phrase = evidence_product_type(current) or phrase
+    from catalog_policy import p115_category_type
+
+    category_phrase = p115_category_type(evidence_product_type(current) or phrase)
     suggestion = taxonomy(category_phrase) if online and category_phrase else None
     metadata = None
     if suggestion and (current.get('commercial') or {}).get('category', {}).get('status') != 'TAXONOMY_MATCH':
@@ -126,6 +128,8 @@ def card_identity(card):
 
 
 def verified_search_phrase(card):
+    from catalog_policy import p115_category_type
+
     fields = card.get('fields') or {}
     proof = card.get('field_assessment') or {}
     values = {}
@@ -135,7 +139,7 @@ def verified_search_phrase(card):
         if (isinstance(value, str) and re.fullmatch(r"[\w .,'&()/+-]{2,80}", value)
                 and (assessment.get('status') == 'DOCUMENTED_REFERENCE' or
                      (name != 'model' and assessment.get('status') == 'DIRECT_EVIDENCE'))):
-            values[name] = value
+            values[name] = p115_category_type(value) if name == 'type' else value
     if 'brand' in values and 'model' in values:
         return ' '.join(dict.fromkeys(values.values()))[:160]
     if not values.get('type'):

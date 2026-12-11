@@ -120,6 +120,17 @@ def evidence_product_type(card):
     return None
 
 
+def category_facts(card):
+    fields, proof = card.get('fields') or {}, card.get('field_assessment') or {}
+    facts = [fields[key] for key in ('purpose', 'material', 'country', 'period')
+             if isinstance(fields.get(key), str)
+             and (proof.get(key) or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')]
+    facts.extend(row['value'] for row in (card.get('recognition_evidence') or {}).get('symbol', [])[:4]
+                 if row.get('status') == 'PHOTO_OBSERVATION' and len(set(row.get('photos') or [])) >= 2
+                 and isinstance(row.get('value'), str))
+    return [fact for fact in facts if re.fullmatch(r"[\w .,'&()/+-]{2,80}", fact)]
+
+
 def automatic_category(card, suggestion, *, metadata_for=category_metadata):
     """Resolve a unique compatible category, then check its live leaf metadata."""
     from catalog_policy import p115_category_candidate
@@ -128,7 +139,7 @@ def automatic_category(card, suggestion, *, metadata_for=category_metadata):
     if not product:
         return None
     candidates = (suggestion or {}).get('candidates', [])
-    category_id = p115_category_candidate(product, candidates)
+    category_id = p115_category_candidate(product, candidates, category_facts(card))
     if category_id is None:
         return None
     candidate = next(row for row in candidates if str(row['id']) == category_id)

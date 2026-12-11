@@ -97,6 +97,25 @@ async function readEbay(payload) {
         if (Buffer.byteLength(body) > 245000) throw new Error();
         return JSON.parse(body);
     };
+    async function market(categoryId) {
+        const browse = await readBrowse(get, payload.market_query, categoryId);
+        if (!payload.search_image) return {browse};
+        const image = payload.search_image;
+        if (typeof image !== 'string' || image.length > 700000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
+            return {browse,image_browse:{status:'INVALID_IMAGE',offers:[]}};
+        const imageGet = async (_path, params) => {
+            const url = new URL(ebayBase + '/buy/browse/v1/item_summary/search_by_image');
+            url.searchParams.set('limit', params.limit);
+            if (params.category_ids) url.searchParams.set('category_ids', params.category_ids);
+            const reply = await request(url, {Authorization:'Bearer ' + access,
+                'X-EBAY-C-MARKETPLACE-ID':'EBAY_US','Content-Type':'application/json'},
+                {method:'POST',body:JSON.stringify({image})}, 15000);
+            const body = await reply.text();
+            if (Buffer.byteLength(body) > 245000) throw new Error();
+            return JSON.parse(body);
+        };
+        return {browse,image_browse:await readBrowse(imageGet, payload.market_query, categoryId)};
+    }
     try {
         const prefix = '/commerce/taxonomy/v1';
         const tree = await get(prefix + '/get_default_category_tree_id', {marketplace_id:'EBAY_US'});
@@ -106,18 +125,18 @@ async function readEbay(payload) {
         let candidates = [];
         if (!id) {
             if (typeof payload.identity !== 'string' || payload.identity.length > 80) throw new Error();
-            const suggested = await get(root + '/get_category_suggestions', {q:payload.identity});
+            const suggested = await get(root + '/get_category_suggestions', {q:payload.category_query || payload.identity});
             candidates = (suggested.categorySuggestions || []).slice(0,5)
                 .map(row=>({id:String(row.category.categoryId),name:row.category.categoryName,
                     ancestors:(row.categoryTreeNodeAncestors || []).map(node=>node.categoryName)
                         .filter(name=>typeof name === 'string').slice(0,20)}));
             const selection = spawnSync('python3', ['-c',
-                'import json,sys; from catalog_policy import p115_category_candidate; d=json.load(sys.stdin); print(p115_category_candidate(d["identity"], d["candidates"]) or "")'],
-                {input:JSON.stringify({identity:payload.identity,candidates}), encoding:'utf8', timeout:5000,
+                'import json,sys; from catalog_policy import p115_category_candidate; d=json.load(sys.stdin); print(p115_category_candidate(d["identity"], d["candidates"], d["facts"]) or "")'],
+                {input:JSON.stringify({identity:payload.identity,candidates,facts:payload.category_facts || []}), encoding:'utf8', timeout:5000,
                     env:{PATH:process.env.PATH}});
             if (selection.status !== 0) throw new Error();
             id = selection.stdout.trim();
-            if (!id) return {candidates, browse:await readBrowse(get, payload.market_query)};
+            if (!id) return {candidates, ...await market()};
         }
         if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error();
         const subtree = await get(root + '/get_category_subtree',{category_id:id});
@@ -130,11 +149,11 @@ async function readEbay(payload) {
             {filter:'categoryIds:{'+id+'}'})).itemConditionPolicies;
         const policy = policies.find(entry=>String(entry.categoryId)===id);
         if (!Array.isArray(aspects) || typeof policy?.itemConditionRequired !== 'boolean') throw new Error();
-        return {candidates,browse:await readBrowse(get, payload.market_query, id),metadata:{id,name:leaf.category.categoryName,tree_id:String(tree.categoryTreeId),
+        return {candidates,...await market(id),metadata:{id,name:leaf.category.categoryName,tree_id:String(tree.categoryTreeId),
             tree_version:String(tree.categoryTreeVersion),aspects,condition_policy:policy}};
     } catch (error) {
         return {candidates:[], category_status:Number.isInteger(error?.status) ? 'HTTP_' + error.status : 'UNAVAILABLE',
-            browse:await readBrowse(get, payload.market_query)};
+            ...await market()};
     }
 }
 

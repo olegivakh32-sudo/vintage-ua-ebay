@@ -185,6 +185,7 @@ progress{width:100%;height:1.15rem}
 <label>Стан за правилами eBay <select name="condition_id"><option value="">Потребує підтвердження</option>
 {% for identifier, name in checked.condition_choices.items() %}<option value="{{ identifier }}" {% if checked.condition_id == identifier %}selected{% endif %}>{{ name or identifier }}</option>{% endfor %}
 </select></label>{% endif %}
+{% if github_count_enabled %}<label><input type="checkbox" name="ebay_image" value="1"> Додати головне фото до пошуку eBay</label>{% endif %}
 <button>Звірити з eBay</button>
 {% if checked.get('condition_descriptors_pending') %}<p>Потрібно підтвердити додаткові характеристики стану.</p>{% endif %}
 {% if checked.get('missing_required') %}<p>Потрібно підтвердити {{ checked.missing_required|join(', ') }}</p>{% endif %}
@@ -302,6 +303,8 @@ EBAY_BRIDGE_PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8">
 <title>Звірка eBay</title>
 {% if status == 'COUNT_PENDING' %}<script defer src="{{ url_for('github_receipt_script') }}"></script>{% endif %}
 <main data-count-state="{{ status }}"><h1>Звірка eBay</h1><p role="status">{{ message }}</p>
+{% if image_browse %}<p>eBay · пошук за фото · {{ image_browse.status }}</p>
+{% for offer in image_browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · кандидат за фото і назвою</p>{% endfor %}{% endif %}
 {% if browse %}<p>eBay Browse · {{ browse.status }}</p>
 {% for offer in browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція</p>{% endfor %}{% endif %}
 {% if candidates %}<ul>{% for row in candidates %}<li>{{ row.name }} · №{{ row.id }}</li>{% endfor %}</ul>{% endif %}
@@ -1073,9 +1076,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if before['commercial'] is None:
             abort(409, 'Спочатку виконайте аналіз товару.')
         verified_type = evidence_product_type(before['commercial'])
-        if github_bridge is not None and (not os.environ.get('EBAY_CLIENT_ID') or not os.environ.get('EBAY_CLIENT_SECRET')
+        with_image = request.form.get('ebay_image') == '1'
+        if with_image and (github_bridge is None or photo_analysis is None):
+            abort(409, 'Пошук за фото недоступний.')
+        if github_bridge is not None and (with_image or not os.environ.get('EBAY_CLIENT_ID') or not os.environ.get('EBAY_CLIENT_SECRET')
                                          or os.environ.get('LOTNEXO_EBAY_TAXONOMY') != '1'):
-            from p115_ebay_metadata import specifics_digest
+            from catalog_policy import p115_category_type
+            from p115_ebay_metadata import category_facts, specifics_digest
             from p115_hybrid import Prepared, payload_digest
             from p115_research import verified_search_phrase
 
@@ -1086,20 +1093,35 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             from datetime import datetime, timezone
 
             payload = {'checked_day': datetime.now(timezone.utc).date().isoformat(), 'kind': 'EBAY_READ', 'category_id': identifier, 'identity': verified_type or '',
+                       'category_query': p115_category_type(verified_type or ''),
+                       'category_facts': category_facts(before['commercial']),
                        'market_query': verified_search_phrase(before['commercial']) or verified_type or '',
                        'hold_sha256': before['case']['archive_sha256'],
                        'specifics_sha256': specifics_digest(before['commercial']), 'condition_id': condition}
-            receipt = payload | {'payload_sha256': payload_digest(payload)}
+            receipt = dict(payload)
+            if with_image:
+                from base64 import b64encode
+                from p108_analysis import ebay_search_image
+
+                try:
+                    image = ebay_search_image(directory, before['case'], photo_analysis(directory))
+                except (OSError, ValueError, KeyError, TypeError, BadZipFile):
+                    abort(409, 'Головне фото не пройшло перевірку для пошуку.')
+                payload['search_image'] = b64encode(image).decode('ascii')
+                receipt['search_photo'] = before['case']['main_photo']
+            receipt['payload_sha256'] = payload_digest(payload)
             try:
                 job = github_bridge.stage(case_id, Prepared(payload, {}, receipt))
             except (RuntimeError, OSError, ValueError):
                 abort(503, 'Захищена черга eBay тимчасово недоступна.')
             return redirect(url_for('github_ebay_result', case_id=case_id, job=job), code=303)
         try:
+            from catalog_policy import p115_category_type
+
             if identifier:
                 metadata = category_metadata(identifier)
             else:
-                suggestion = taxonomy(verified_type) if verified_type else None
+                suggestion = taxonomy(p115_category_type(verified_type)) if verified_type else None
                 metadata = automatic_category(before['commercial'], suggestion)
                 if metadata is None:
                     return 'Однозначну категорію eBay не підтверджено. Перевірте докази або виберіть наявну підказку.', 409
@@ -1123,7 +1145,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     def github_ebay_result(case_id, job):
         if github_bridge is None or not re.fullmatch('[a-f0-9]{32}', job):
             abort(404)
-        from p115_ebay_metadata import automatic_category, evidence_product_type, specifics_digest, store_category_check
+        from p115_ebay_metadata import automatic_category, category_facts, evidence_product_type, specifics_digest, store_category_check
         from p115_worker import card_lock
         from p115_research import verified_search_phrase
 
@@ -1139,7 +1161,8 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 card = data['commercial']
                 if (not card or data['case']['archive_sha256'] != scope['hold_sha256']
                         or specifics_digest(card) != scope['specifics_sha256']
-                        or not scope['category_id'] and evidence_product_type(card) != scope['identity']):
+                        or not scope['category_id'] and (evidence_product_type(card) != scope['identity']
+                            or category_facts(card) != scope.get('category_facts', []))):
                     abort(409, 'Картку змінено. Запустіть нову звірку eBay.')
                 browse = result.get('browse')
                 if (verified_search_phrase(card) or evidence_product_type(card) or '') != scope.get('market_query'):
@@ -1147,6 +1170,12 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 if browse:
                     card.setdefault('commercial', {})['ebay_browse'] = browse | {'checked_at': result['checked_at'],
                                                                                 'query': scope.get('market_query')}
+                image_browse = result.get('image_browse') if (browse is not None
+                    and scope.get('search_photo') == data['case']['main_photo']) else None
+                if image_browse:
+                    card.setdefault('commercial', {})['ebay_image_browse'] = image_browse | {
+                        'checked_at': result['checked_at'], 'photo': scope['search_photo'],
+                        'query': scope.get('market_query')}
                 metadata = result.get('metadata')
                 if metadata and (metadata['id'] == scope['category_id'] if scope['category_id'] else
                         automatic_category(card, result, metadata_for=lambda _: metadata) is not None):
@@ -1154,14 +1183,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                     card['commercial']['ebay_metadata']['verified_at'] = result['checked_at']
                     save_state(directory, 'commercial.json', card)
                     return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
-                                                  message='Метадані eBay збережено.', browse=browse)
+                                                  message='Метадані eBay збережено.', browse=browse, image_browse=image_browse)
                 if browse:
                     save_state(directory, 'commercial.json', card)
                 category_status = result.get('category_status')
                 message = ('Метадані eBay недоступні · ' + category_status
                            if category_status else 'Однозначної категорії не знайдено.')
                 return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
-                                              message=message, candidates=result.get('candidates'), browse=browse)
+                                              message=message, candidates=result.get('candidates'), browse=browse, image_browse=image_browse)
         pending = row['state'] in ('STAGED', 'CLAIMED')
         message = 'Очікуємо відповідь eBay.' if pending else 'Звірка eBay не завершилася. Перевірте доступ у GitHub.'
         return render_template_string(EBAY_BRIDGE_PAGE, status='COUNT_PENDING' if pending else 'DONE',

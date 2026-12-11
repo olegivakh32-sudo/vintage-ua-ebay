@@ -119,6 +119,35 @@ def ebay_photo_order(plan, case):
                     if index in eligible and index != main)][:MAX_FRAMES]
 
 
+def ebay_search_image(directory, case, plan):
+    """Derive one bounded, metadata-free cover image for an explicitly requested eBay search."""
+    from hashlib import file_digest
+    from PIL import ImageOps
+
+    order = ebay_photo_order(plan, case)
+    if not order:
+        raise ValueError('No eligible cover image')
+    index = order[0] - 1
+    with (directory / 'originals.zip').open('rb') as source:
+        if file_digest(source, 'sha256').hexdigest() != case['archive_sha256']:
+            raise ValueError('HOLD digest mismatch')
+        source.seek(0)
+        with ZipFile(source) as archive:
+            names = json.loads(archive.read('lot.json'))['photos']
+            raw = archive.read(names[index])
+    if sha256(raw).hexdigest() != case['photo_sha256'][index]:
+        raise ValueError('Cover digest mismatch')
+    with Image.open(BytesIO(raw)) as original, BytesIO() as output:
+        original.draft('RGB', (1280, 1280))
+        with ImageOps.exif_transpose(original) as image:
+            image.thumbnail((640, 640), Image.Resampling.LANCZOS)
+            image.convert('RGB').save(output, 'JPEG', quality=85)
+        data = output.getvalue()
+    if len(data) > 512 * 1024:
+        raise ValueError('Search image too large')
+    return data
+
+
 def write_ebay_photos(directory, case, ordered, target):
     with ZipFile(directory / 'originals.zip') as source, ZipFile(target, 'w', compression=ZIP_STORED) as result:
         names = json.loads(source.read('lot.json'))['photos']

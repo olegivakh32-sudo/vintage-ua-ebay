@@ -101,3 +101,22 @@ class PhotoAnalysisTests(TestCase):
                 uploads.accept(identifier, index, 0, raw, info[index]['sha256'])
             uploads.finish(identifier, 2)
         return identifier
+
+    def test_image_search_uses_only_the_checked_cover_and_preserves_hold(self):
+        from PIL import Image
+        from lotnexo_p105 import save_case
+        from p108_analysis import ebay_search_image
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = list(map(BytesIO, test_p107_upload.P107UploadTests.pictures(2)))
+            directory = root / save_case(root, 'LOT-901', files, 2)
+            case = load(directory / 'case.json')
+            hold = (directory / 'originals.zip').read_bytes()
+            plan = {'technical': [], 'duplicates': [], 'listing_eligible': [1, 2]}
+            with Image.open(BytesIO(ebay_search_image(directory, case, plan))) as image:
+                self.assertEqual(image.format, 'JPEG')
+                self.assertFalse(image.getexif())
+            with self.assertRaises(ValueError):
+                ebay_search_image(directory, case, plan | {'technical': [2]})
+            self.assertEqual((directory / 'originals.zip').read_bytes(), hold)

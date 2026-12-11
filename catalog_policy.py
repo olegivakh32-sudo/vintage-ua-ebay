@@ -140,28 +140,45 @@ def compatible_category_leaf(primary, leaf, *, ancestors=()):
         for types, aliases, branches in CONTEXTUAL_LEAVES)
 
 
-def p115_category_candidate(product, candidates):
-    """Select one compatible leaf with support from its taxonomy ancestors."""
-    def normalized_type(text):
-        terms = _purpose_words(text).split()
-        if terms and len(terms[-1]) > 3 and terms[-1].endswith('s') and not terms[-1].endswith(('ss', 'us', 'is')):
-            terms[-1] = terms[-1][:-1]
-        return terms
+def p115_category_type(text):
+    """Strip a leading count descriptor while retaining the object and its modifiers."""
+    return re.sub(r'^(?:(?:a|one) )?(?:pair|set|lot|pack|bundle|group) of '
+                  r'|^\d{1,3}\s+(?=\D)', '', text.strip(), flags=re.I)
 
-    product_terms = normalized_type(product)
-    ids = set()
+
+def p115_category_candidate(product, candidates, facts=()):
+    """Require object correspondence, then use taxonomy context to resolve overlap."""
+    def terms(text):
+        return [word[:-1] if len(word) > 3 and word.endswith('s') and not word.endswith(('ss', 'us', 'is'))
+                else word for word in _purpose_words(text).split() if word not in ('and', 'of', 'the')]
+
+    product = p115_category_type(product)
+    product_terms = terms(product)
+    context = {word for fact in facts if isinstance(fact, str) for word in terms(fact)} - set(product_terms)
+    matches = []
     for row in candidates:
         leaf = row.get('name')
         identifier = str(row.get('id', ''))
         if not isinstance(leaf, str) or not re.fullmatch(r'[1-9][0-9]{0,11}', identifier):
             continue
         parents = [parent for parent in row.get('ancestors', []) if isinstance(parent, str)]
-        if not category_purpose_supported(product, parents):
+        if not product_terms or not category_purpose_supported(product, parents):
             continue
-        leaf_terms = normalized_type(leaf)
-        if ((product_terms and leaf_terms == product_terms)
-                or (parents and compatible_category_leaf(product, leaf, ancestors=parents))):
-            ids.add(identifier)
+        leaf_terms = terms(leaf)
+        family = {word for parent in parents for word in terms(parent)}
+        if leaf_terms == product_terms or (parents and compatible_category_leaf(product, leaf, ancestors=parents)):
+            rank = 3
+        elif (parents and len(product_terms) >= 2 and product_terms[-1] in leaf_terms
+              and set(product_terms) <= set(leaf_terms) | family
+              and set(leaf_terms) <= set(product_terms) | context):
+            rank = 2
+        else:
+            continue
+        matches.append(((rank, min(3, len(context & (family | set(leaf_terms))))), identifier))
+    if not matches:
+        return None
+    best = max(score for score, _ in matches)
+    ids = {identifier for score, identifier in matches if score == best}
     return next(iter(ids)) if len(ids) == 1 else None
 
 

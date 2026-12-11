@@ -81,3 +81,15 @@ class EbayMetadataTests(TestCase):
         self.assertEqual(p115_category_candidate(product, [candidate]), '12')
         self.assertIsNone(p115_category_candidate(product, [candidate | {'ancestors': ['Pet Supplies']}]))
         self.assertIsNone(p115_category_candidate(product, [candidate, candidate | {'id': '13'}]))
+
+    def test_quantity_prefix_and_branch_context_do_not_require_product_alias(self):
+        from catalog_policy import p115_category_candidate, p115_category_type
+
+        self.assertEqual(p115_category_type('Pair of shoulder boards'), 'shoulder boards')
+        ambiguous = [{'id': '12', 'name': 'Shoulder Boards', 'ancestors': ['Militaria']},
+                     {'id': '13', 'name': 'Shoulder Boards', 'ancestors': ['Costumes']}]
+        self.assertIsNone(p115_category_candidate('Pair of shoulder boards', ambiguous))
+        self.assertEqual(p115_category_candidate('Pair of shoulder boards', ambiguous, ['Militaria']), '12')
+        generic = [{'id': '20', 'name': 'Tripods', 'ancestors': ['Travel Photography']}]
+        self.assertEqual(p115_category_candidate('Set of travel tripods', generic), '20')
+        self.assertIsNone(p115_category_candidate('Set of studio tripods', generic))
