@@ -10,6 +10,7 @@ import re
 from tempfile import TemporaryDirectory
 from time import monotonic, time
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -25,7 +26,7 @@ ENVIRONMENT = 'p094-vision-pilot'
 WORKFLOW = 'lotnexo-managed-transport.yml'
 WORKFLOW_ID = 441387055
 LOG = logging.getLogger(__name__)
-REVIEWED_RATES = Path(__file__).parent / 'deploy/p115/rates/2026-12-10.json'
+REVIEWED_RATES_DIR = Path(__file__).parent / 'deploy/p115/rates'
 ISSUER = 'https://token.actions.githubusercontent.com'
 AUDIENCE = 'lotnexo-p115-count'
 SUBJECT = 'repo:olegivakh32-sudo@326086844/vintage-ua-ebay@1360288723:environment:' + ENVIRONMENT
@@ -81,7 +82,7 @@ class Bridge:
         self.dispatch_token = dispatch_token
         self.revision = revision
         self.paid = None
-        self.rates_path = Path(rates_path) if rates_path else REVIEWED_RATES
+        self.rates_path = Path(rates_path) if rates_path else None
         self.spool = Path(spool) if spool else None
         if self.spool is not None:
             self.spool.mkdir(mode=0o700, exist_ok=True)
@@ -183,10 +184,15 @@ class Bridge:
             LOG.info('P115 count phase=CLAIM duration_ms=%d', round((monotonic()-started)*1000))
 
     def checked_rates(self):
-        for path in dict.fromkeys((self.rates_path, REVIEWED_RATES)):
+        now = datetime.now(timezone.utc)
+        reviewed_day = now.astimezone(ZoneInfo('Europe/Kyiv')).date()
+        reviewed_path = REVIEWED_RATES_DIR / f'{reviewed_day.isoformat()}.json'
+        for path in dict.fromkeys((self.rates_path, reviewed_path)):
+            if path is None:
+                continue
             try:
                 rate = json.loads(path.read_bytes())
-                require_rate_check(rate, datetime.now(timezone.utc))
+                require_rate_check(rate, now)
                 return rate
             except (OSError, ValueError, StopRun):
                 continue
