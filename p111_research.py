@@ -12,10 +12,33 @@ from market_profit import amount
 from product_codes import canonical_gtin
 
 
+UKRAINIAN_TERMS = {
+    'shoulder boards': 'погони', 'epaulettes': 'погони', 'military': 'військові',
+    'film camera': 'плівковий фотоапарат', 'camera': 'фотоапарат', 'lens': 'об’єктив',
+    'single-board computer': 'одноплатний комп’ютер', 'wristwatch': 'наручний годинник',
+    'watch': 'годинник', 'teapot': 'чайник', 'figurine': 'статуетка', 'trading cards': 'колекційні картки',
+    'storage box': 'скринька', 'toy': 'іграшка', 'plate': 'тарілка', 'radio': 'радіоприймач',
+}
+
+
+def ukrainian_query(phrase):
+    text = phrase.casefold()
+    localized = []
+    for term, translated in UKRAINIAN_TERMS.items():
+        if re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text):
+            localized.append(translated)
+            text = re.sub(r'(?<!\w)' + re.escape(term) + r'(?!\w)', ' ', text)
+    native = re.findall(r"[а-яіїєґ][а-яіїєґ’'-]+", text)
+    identifiers = [word for word in re.findall(r"[A-Za-z0-9][A-Za-z0-9-]{1,23}", phrase)
+                   if re.search('[A-Za-z]', word) and re.search('[0-9]', word)]
+    return ' '.join(dict.fromkeys([*localized[:2], *native[:4], *identifiers[:2]]))[:96]
+
+
 def regional_queries(phrase):
     if not phrase:
         return []
     query = phrase[:160]
+    ua_query = ukrainian_query(query)
     return [
         {'region': 'US', 'provider': 'Met', 'url':
          'https://www.metmuseum.org/art/collection/search?' + urlencode({'q': query})},
@@ -24,10 +47,10 @@ def regional_queries(phrase):
         {'region': 'EU', 'provider': 'Europeana', 'url':
          'https://www.europeana.eu/en/search?' + urlencode({'query': query})},
         {'region': 'UA', 'provider': 'OLX asking prices', 'url':
-         'https://www.olx.ua/uk/list/q-' + quote(query, safe='') + '/'},
+         'https://www.olx.ua/uk/list/q-' + quote('-'.join(ua_query.split()), safe='') + '/'},
         {'region': 'UA', 'provider': 'Violity auction search', 'url':
-         'https://violity.com/ua/search/result?' + urlencode({'q': query})},
-    ]
+         'https://violity.com/ua/search/result?' + urlencode({'q': ua_query})},
+    ][:5 if ua_query else 3]
 
 
 def met_discovery(phrase, *, get=requests.get):

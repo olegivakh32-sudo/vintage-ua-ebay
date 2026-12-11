@@ -69,17 +69,33 @@ def research(directory, case, album, current):
                         for index in row['photos'])
             ]
     search_phrase = phrase or evidence_phrase('', evidence)
+    from sellable_scope import scope_components
+
+    fields = current.get('fields') or {}
+    proof = current.get('field_assessment') or {}
+    inventory = scope_components(fields.get('inventory'), len(case['photo_sha256']))
+    count = fields.get('item_count')
+    scoped = bool(case.get('archive_sha256') and current.get('hold_archive_sha256') == case['archive_sha256']
+                  and inventory and all(row['role'] != 'UNKNOWN' for row in inventory)
+                  and type(count) is int and count > 0
+                  and count == sum(row['quantity'] for row in inventory if row['role'] == 'PRODUCT')
+                  and (proof.get('item_count') or {}).get('status') == 'DIRECT_EVIDENCE')
+    condition = fields.get('condition') if (proof.get('condition') or {}).get('status') == 'DIRECT_EVIDENCE' else None
+    completeness = fields.get('completeness') if (proof.get('completeness') or {}).get('status') == 'DIRECT_EVIDENCE' else None
     online = os.environ.get('LOTNEXO_FREE_RESEARCH', '1') == '1'
     report = commercial_audit(
-        {'lot': case['lot'], 'review_card': {'evidence': evidence}},
+        {'lot': case['lot'], 'review_card': {'evidence': evidence},
+         'condition': condition, 'completeness': completeness, 'sellable_scope': inventory if scoped else None},
         {'recognition': {'type': search_phrase}, 'attributes': {}},
         {'metered_usd': '0'},
-        {'photo_audit': album, 'bound_photo_sha256': case['photo_sha256']},
+        {'photo_audit': album, 'bound_photo_sha256': case['photo_sha256'],
+         'sale_scope_verified': scoped, 'sale_quantity': count if scoped else None,
+         'sale_identity': known},
         ResearchCache(directory / 'research.db'), today=date.today(), online=online and bool(search_phrase),
     )
     selected = {key: report[key] for key in (
         'source_plan', 'regional_queries', 'archive_search', 'catalogue_fallback', 'alternative_catalogue',
-        'visual_listing_leads', 'visual_candidates', 'cached_source_leads', 'visual_search_plan')}
+        'visual_listing_leads', 'observed_offers', 'visual_candidates', 'cached_source_leads', 'visual_search_plan')}
     if not online or not search_phrase:
         reason = 'DISABLED_BY_CONFIGURATION' if not online else 'NO_VERIFIED_QUERY'
         for key in ('archive_search', 'catalogue_fallback'):

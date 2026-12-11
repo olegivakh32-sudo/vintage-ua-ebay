@@ -47,19 +47,31 @@ def visual_candidates(audit, urls):
     return sorted(rows, key=lambda row: row.get('distance', 65))
 
 
-def listing_thumbnails(urls):
+def listing_thumbnails(urls, *, phrase=None, observations=None):
     """Read a few already discovered public OLX listings for their preview images."""
     from html.parser import HTMLParser
     from urllib.parse import urlsplit
 
     class Preview(HTMLParser):
         image = None
+        title = ''
+        price = ''
+        currency = ''
+        category = ''
 
         def handle_starttag(self, tag, attributes):
             if tag == 'meta':
                 values = dict(attributes)
                 if values.get('property') == 'og:image':
                     self.image = values.get('content')
+                if values.get('property') == 'og:title':
+                    self.title = values.get('content') or ''
+                if values.get('property') == 'product:price:amount':
+                    self.price = values.get('content') or ''
+                if values.get('property') == 'product:price:currency':
+                    self.currency = values.get('content') or ''
+                if values.get('property') == 'product:category':
+                    self.category = values.get('content') or ''
 
     found = []
     for url in urls[:6]:
@@ -75,18 +87,34 @@ def listing_thumbnails(urls):
                 for index, chunk in enumerate(response.iter_content(16 * 1024), 1):
                     text = chunk.decode('utf-8', errors='replace')
                     parser.feed(text)
-                    if parser.image or '</head>' in text.lower():
+                    if '</head>' in text.lower():
                         break
                     if len(parser.rawdata) > 64 * 1024:
                         break
                     # Bound the number of bytes processed even on malformed pages.
                     if index >= 8:
                         break
-                if parser.image and IMAGE_URL.fullmatch(parser.image):
+                if (parser.image and IMAGE_URL.fullmatch(parser.image)
+                        and (phrase is None or matching_olx_title(phrase, parser.title))):
                     found.append(parser.image)
+                    if observations is not None:
+                        observations.append({'url': url, 'title': parser.title[:160],
+                                             'category': parser.category[:120], 'status': 'ASKING_PRICE_LEAD',
+                                             'price': parser.price if parser.currency == 'UAH' and
+                                             re.fullmatch(r'[0-9]{1,9}(?:\.[0-9]{1,2})?', parser.price) else None,
+                                             'currency': 'UAH' if parser.currency == 'UAH' else None})
         except (requests.RequestException, OSError, ValueError):
             continue
     return found
+
+
+def matching_olx_title(phrase, title):
+    expected = set(re.findall(r"[\w’'-]{3,}", phrase.casefold()))
+    words = set(re.findall(r"[\w’'-]{3,}", title.casefold()))
+    if not expected or not words:
+        return False
+    return all(token in words or any(len(token) >= 5 and re.fullmatch(r'[а-яіїєґ]+', token) and word.startswith(token[:-1]) for word in words)
+               for token in expected)
 
 
 def discover_olx_listings(phrase):

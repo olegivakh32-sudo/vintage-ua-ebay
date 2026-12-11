@@ -58,3 +58,12 @@ class ResearchTests(TestCase):
         self.assertEqual(photo_audit_leads(audit, ['a'])['frames_with_ocr'], 1)
         with self.assertRaisesRegex(ValueError, 'P111_PHOTO_AUDIT_SCOPE_MISMATCH'):
             photo_audit_leads(audit, ['b'])
+
+    def test_localized_model_with_unrelated_and_wrong_variant_titles(self):
+        from p111_research import ukrainian_query
+        from p112_visual_search import matching_olx_title
+        query = ukrainian_query('Vintage film camera AE-1 with leather strap')
+        self.assertEqual(query, 'плівковий фотоапарат AE-1')
+        self.assertTrue(matching_olx_title(query, 'Плівковий фотоапарат Canon AE-1'))
+        self.assertFalse(matching_olx_title(query, 'Плівковий фотоапарат Canon AE-2'))
+        self.assertFalse(matching_olx_title(query, 'Черевики шкіряні'))

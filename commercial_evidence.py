@@ -17,7 +17,7 @@ from catalog_policy import category_purpose_supported, compatible_category_leaf
 from customs_evidence import tariff_candidates
 from market_profit import amount
 from official_product_sources import manufacturer_reference
-from p111_research import compare_verified_analogues, evidence_phrase, met_discovery, photo_audit_leads, regional_queries, visual_search_plan
+from p111_research import compare_verified_analogues, evidence_phrase, met_discovery, photo_audit_leads, regional_queries, ukrainian_query, visual_search_plan
 from p112_commercial import provisional_shipping
 from p112_visual_search import discover_olx_listings, listing_thumbnails, visual_candidates
 from s1_acceptance import durable_report
@@ -277,7 +277,8 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     discovered = [*archive['urls'], *fallback['urls'], *alternative['urls']]
     cache.exchange(search_plan, discovered, now=time())
     cache.exchange(plan, [*sources, *discovered], now=time())
-    subject = {'identity': identity, 'condition': card.get('condition'), 'completeness': card.get('completeness')}
+    subject = {'identity': supplied.get('sale_identity') or identity,
+               'condition': card.get('condition'), 'completeness': card.get('completeness')}
     from lotnexo_markets import active_asking_estimate, compare_markets
 
     markets = (compare_markets(supplied.get('sales', []), supplied.get('ua_sales', []), subject,
@@ -296,19 +297,20 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     photo_summary = photo_audit_leads(photo_audit, supplied.get('bound_photo_sha256', []))
     visual_matches = []
     listing_leads = []
+    observed_offers = []
     if online and photo_audit:
-        candidate_images = supplied.get('candidate_images') or listing_thumbnails([*sources, *cached])
-        if not candidate_images:
-            visual_phrase = next((row['phrase'] for row in visual_plan if row['kind'] == 'VISIBLE_FEATURE'), identity)
-            listing_leads = discover_olx_listings(visual_phrase)
-            if not listing_leads and visual_phrase != identity:
-                listing_leads = discover_olx_listings(identity)
-            candidate_images = listing_thumbnails(listing_leads)
+        visual_phrase = next((row['phrase'] for row in visual_plan if row['kind'] == 'VISIBLE_FEATURE'), identity)
+        ua_phrase = ukrainian_query(visual_phrase) or ukrainian_query(identity)
+        candidate_images = supplied.get('candidate_images') or []
+        if not candidate_images and ua_phrase:
+            listing_leads = discover_olx_listings(ua_phrase)
+            candidate_images = listing_thumbnails(list(dict.fromkeys([*listing_leads, *sources, *cached])),
+                                                 phrase=ua_phrase, observations=observed_offers)
         visual_matches = visual_candidates(photo_audit, candidate_images)
     return {
         'lot': card['lot'], 'source_plan': plan + photo_search_leads(evidence),
         'regional_queries': regional, 'visual_search_plan': visual_plan, 'alternative_catalogue': alternative,
-        'photo_audit': photo_summary, 'visual_candidates': visual_matches, 'visual_listing_leads': listing_leads,
+        'photo_audit': photo_summary, 'visual_candidates': visual_matches, 'visual_listing_leads': listing_leads, 'observed_offers': observed_offers,
         'verified_analogues': compare_verified_analogues(supplied.get('analogues', []), confirmed,
                                                        supplied.get('bound_photo_sha256', [])), 'archived_source_leads': sources,
         'manufacturer_reference': manufacturer_reference(confirmed.get('brand'), confirmed.get('model')),
