@@ -5,9 +5,34 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from statistics import median
 from urllib.parse import parse_qsl, urlsplit
 
+import requests
+
 _EBAY_DOMAIN = re.compile(r'(?:[a-z0-9-]+\.)*ebay\.(?:com(?:\.au)?|co\.uk|ca|de|fr|it|es|at|ie|ch|be)')
 _EBAY_ITEM = re.compile(r'/itm/(?:[^/]+/)?([0-9]{9,15})/?$')
 _TRACKING = {'mkcid', 'mkevt', 'mkrid', 'campid', 'toolid', 'customid', '_trksid', '_trkparms'}
+
+
+def discover_ebay_completed(phrase):
+    """Read public completed-search item IDs. Individual sale terms still need verification."""
+    if not phrase:
+        return {'status': 'NOT_APPLICABLE', 'urls': []}
+    try:
+        with requests.get('https://www.ebay.com/sch/i.html',
+                          params={'_nkw': phrase[:120], 'LH_Sold': '1', 'LH_Complete': '1'},
+                          timeout=(4, 7), stream=True, allow_redirects=False) as response:
+            if response.status_code != 200:
+                return {'status': f'HTTP_{response.status_code}', 'urls': []}
+            data = bytearray()
+            for block in response.iter_content(16 * 1024):
+                data.extend(block[:384 * 1024 - len(data)])
+                if len(data) >= 384 * 1024:
+                    break
+        identifiers = re.findall(rb'https://www\.ebay\.com/itm/(?:[^/?"<> ]{1,150}/)?([0-9]{9,15})(?=[/?"&#< ])', data)
+        urls = ['https://www.ebay.com/itm/' + item.decode('ascii')
+                for item in list(dict.fromkeys(identifiers))[:8]]
+        return {'status': 'DISCOVERY_ONLY' if urls else 'NO_PUBLIC_MATCHES', 'urls': urls}
+    except requests.RequestException:
+        return {'status': 'UNAVAILABLE', 'urls': []}
 
 
 def comparable_reference(url):

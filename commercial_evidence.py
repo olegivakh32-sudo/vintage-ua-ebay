@@ -277,20 +277,6 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     discovered = [*archive['urls'], *fallback['urls'], *alternative['urls']]
     cache.exchange(search_plan, discovered, now=time())
     cache.exchange(plan, [*sources, *discovered], now=time())
-    subject = {'identity': supplied.get('sale_identity') or identity,
-               'condition': card.get('condition'), 'completeness': card.get('completeness')}
-    from lotnexo_markets import active_asking_estimate, compare_markets
-
-    markets = (compare_markets(supplied.get('sales', []), supplied.get('ua_sales', []), subject,
-                               as_of=today, rate=supplied.get('nbu_rate'))
-               if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
-    if supplied.get('sale_scope_verified') is True:
-        subject['quantity'] = supplied.get('sale_quantity')
-        markets['active_asking'] = {
-            region: active_asking_estimate(supplied.get('active_offers') or [], subject, region=region, as_of=today)
-            for region in ('US', 'UA') if (markets.get(region) or {}).get('price') is None
-        }
-    sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
     package = supplied.get('packed_measurements') or {}
     shipping = provisional_shipping(shipping_review(package, card.get('draft') or {}), package)
     photo_audit = supplied.get('photo_audit')
@@ -307,6 +293,33 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
             candidate_images = listing_thumbnails(list(dict.fromkeys([*listing_leads, *sources, *cached])),
                                                  phrase=ua_phrase, observations=observed_offers)
         visual_matches = visual_candidates(photo_audit, candidate_images)
+    from market_evidence import discover_ebay_completed
+
+    # Public search records are discovery leads. The verified datasets below
+    # require matched sale terms or independently reviewed active offers.
+    completed_discovery = discover_ebay_completed(supplied.get('sale_identity') or identity) if online else {
+        'status': 'OFFLINE', 'urls': []}
+    observed = {row['url']: row for row in observed_offers if row.get('price') and row.get('currency') == 'UAH'}
+    verified_offers = supplied.get('active_offers') or []
+    # If an independently reviewed offer was re-read, reject a changed asking price.
+    verified_offers = [row for row in verified_offers if row.get('url') not in observed
+                       or amount(row.get('item_price')) == amount(observed[row['url']]['price'])]
+    subject = {'identity': supplied.get('sale_identity') or identity,
+               'condition': card.get('condition'), 'completeness': card.get('completeness')}
+    from lotnexo_markets import active_asking_estimate, compare_markets
+
+    markets = (compare_markets(supplied.get('sales', []), supplied.get('ua_sales', []), subject,
+                               as_of=today, rate=supplied.get('nbu_rate'))
+               if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
+    if supplied.get('sale_scope_verified') is True:
+        subject['quantity'] = supplied.get('sale_quantity')
+        markets['active_asking'] = {
+            region: active_asking_estimate(verified_offers, subject, region=region, as_of=today)
+            for region in ('US', 'UA') if (markets.get(region) or {}).get('price') is None
+        }
+    sales = markets.get('US', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
+    markets['observed_asking'] = list(observed.values())
+    markets['completed_discovery'] = {'US': completed_discovery}
     return {
         'lot': card['lot'], 'source_plan': plan + photo_search_leads(evidence),
         'regional_queries': regional, 'visual_search_plan': visual_plan, 'alternative_catalogue': alternative,

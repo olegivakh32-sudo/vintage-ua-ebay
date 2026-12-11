@@ -275,6 +275,9 @@ progress{width:100%;height:1.15rem}
 {% if market_row.get('price') is not none %}<p>{{ label }} · {{ market_row.price }} {{ market_row.get('currency', '') }}</p>
 {% for sale in market_row.get('sales', []) %}{% if sale.get('url') %}<a href="{{ sale.url }}">Продаж {{ loop.index }}</a> {% endif %}{% endfor %}
 {% endif %}{% endfor %}
+{% for offer in market.get('observed_asking', []) %}
+<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} {{ offer.currency }} · ціна оголошення, зіставність потребує перевірки</p>
+{% endfor %}
 {% for region, estimate in market.get('active_asking', {}).items() %}
 {% if estimate.get('price') is not none %}<p>{{ 'США' if region == 'US' else 'Україна' }} · попередня оцінка за {{ estimate.count }} активними оголошеннями: {{ estimate.price }} {{ estimate.currency }} · низька достовірність.</p>
 {% for source in estimate.sources %}<a href="{{ source }}">Оголошення {{ loop.index }}</a> {% endfor %}

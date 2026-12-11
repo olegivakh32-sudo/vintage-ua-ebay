@@ -67,15 +67,16 @@ BEGIN
     WHEN 'enqueue' THEN
         INSERT INTO lotnexo_analysis.jobs(owner,case_id,seal) VALUES (tenant,args->>'case_id',args->>'seal')
         ON CONFLICT (owner,case_id,seal) DO NOTHING;
-        IF args->>'refresh_revision' IN ('2', '3', '4', '5', '6') THEN
+        IF args->>'refresh_revision' IN ('2', '3', '4', '5', '6', '7') THEN
             UPDATE lotnexo_analysis.jobs SET status='QUEUED',lease=NULL,lease_until=NULL
                 WHERE owner=tenant AND case_id=args->>'case_id' AND seal=args->>'seal'
                 AND status='IMPORTED' AND reserved=0 AND spent IS NULL AND charged_on IS NULL
                 AND result IS NOT NULL AND ((result::jsonb->>'recognition_revision') IS NULL
-                  OR (args->>'refresh_revision' IN ('3', '4', '5', '6') AND result::jsonb->>'recognition_revision' = '2')
-                  OR (args->>'refresh_revision' IN ('4', '5', '6') AND result::jsonb->>'recognition_revision' = '3')
-                  OR (args->>'refresh_revision' IN ('5', '6') AND result::jsonb->>'recognition_revision' = '4')
-                  OR (args->>'refresh_revision' = '6' AND result::jsonb->>'recognition_revision' = '5'));
+                  OR (args->>'refresh_revision' IN ('3', '4', '5', '6', '7') AND result::jsonb->>'recognition_revision' = '2')
+                  OR (args->>'refresh_revision' IN ('4', '5', '6', '7') AND result::jsonb->>'recognition_revision' = '3')
+                  OR (args->>'refresh_revision' IN ('5', '6', '7') AND result::jsonb->>'recognition_revision' = '4')
+                  OR (args->>'refresh_revision' IN ('6', '7') AND result::jsonb->>'recognition_revision' = '5')
+                  OR (args->>'refresh_revision' = '7' AND result::jsonb->>'recognition_revision' = '6'));
         END IF;
         SELECT * INTO job FROM lotnexo_analysis.jobs WHERE owner=tenant
             AND case_id=args->>'case_id' AND seal=args->>'seal';

@@ -153,6 +153,9 @@ def merge_commercial_evidence(commercial, discovered):
 
     markets = commercial.setdefault('market_comparison', {'status': 'NEEDS_SALE_SCOPE'})
     incoming = discovered.get('market_comparison') or {}
+    for key in ('observed_asking', 'completed_discovery'):
+        if incoming.get(key):
+            markets[key] = incoming[key]
     if markets.get('status') != 'COMPARABLE_GROSS_ITEM_PRICES':
         merged = dict(markets)
         for region in ('US', 'UA'):
