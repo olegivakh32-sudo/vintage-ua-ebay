@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 
 const job = process.env.LOTNEXO_JOB;
 const secret = process.env.P094_PILOT_OPENAI_API_KEY;
@@ -105,14 +106,18 @@ async function readEbay(payload) {
         let candidates = [];
         if (!id) {
             if (typeof payload.identity !== 'string' || payload.identity.length > 80) throw new Error();
-            const term = str => String(str).toLowerCase().match(/[a-z0-9]+/g)?.join(' ')
-                .replace(/([a-z]{3,}[^sui])s$/, '$1');
             const suggested = await get(root + '/get_category_suggestions', {q:payload.identity});
             candidates = (suggested.categorySuggestions || []).slice(0,5)
-                .map(row=>({id:String(row.category.categoryId),name:row.category.categoryName}));
-            const matches = [...new Set(candidates.filter(row=>term(row.name) && term(row.name) === term(payload.identity)).map(row=>row.id))];
-            if (matches.length !== 1) return {candidates, browse:await readBrowse(get, payload.market_query)};
-            [id] = matches;
+                .map(row=>({id:String(row.category.categoryId),name:row.category.categoryName,
+                    ancestors:(row.categoryTreeNodeAncestors || []).map(node=>node.categoryName)
+                        .filter(name=>typeof name === 'string').slice(0,20)}));
+            const selection = spawnSync('python3', ['-c',
+                'import json,sys; from catalog_policy import p115_category_candidate; d=json.load(sys.stdin); print(p115_category_candidate(d["identity"], d["candidates"]) or "")'],
+                {input:JSON.stringify({identity:payload.identity,candidates}), encoding:'utf8', timeout:5000,
+                    env:{PATH:process.env.PATH}});
+            if (selection.status !== 0) throw new Error();
+            id = selection.stdout.trim();
+            if (!id) return {candidates, browse:await readBrowse(get, payload.market_query)};
         }
         if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error();
         const subtree = await get(root + '/get_category_subtree',{category_id:id});

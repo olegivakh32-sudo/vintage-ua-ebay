@@ -121,20 +121,32 @@ def evidence_product_type(card):
 
 
 def automatic_category(card, suggestion, *, metadata_for=category_metadata):
-    """Accept a unique equivalent leaf name supported by the product evidence."""
+    """Resolve a unique compatible category, then check its live leaf metadata."""
+    from catalog_policy import p115_category_candidate
+
     product = evidence_product_type(card)
     if not product:
         return None
-    term = category_term(product)
-    choices = {str(row['id']) for row in (suggestion or {}).get('candidates', [])
-               if isinstance(row.get('name'), str) and term and category_term(row['name']) == term
-               and re.fullmatch(r'[1-9][0-9]{0,11}', str(row.get('id')))}
-    if len(choices) != 1:
+    candidates = (suggestion or {}).get('candidates', [])
+    category_id = p115_category_candidate(product, candidates)
+    if category_id is None:
         return None
-    category_id, = choices
+    candidate = next(row for row in candidates if str(row['id']) == category_id)
     metadata = metadata_for(category_id)
-    if metadata['id'] != category_id or category_term(metadata['name']) != term:
+    if metadata['id'] != category_id or category_term(metadata['name']) != category_term(candidate['name']):
         return None
+    if candidate.get('ancestors'):
+        from app import _category_period_check, _p057_category_material_check, _p077_category_scope
+
+        fields, proof = card.get('fields') or {}, card.get('field_assessment') or {}
+        facts = {key: fields.get(key) for key in ('material', 'item_count')
+                 if (proof.get(key) or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')}
+        path = ' > '.join([*candidate['ancestors'], candidate['name']])
+        draft = {'confirmed_material': facts.get('material'), 'primary_type': product,
+                 'physical_item_count': facts.get('item_count')}
+        if (not _p057_category_material_check(draft, path)[0] or not _category_period_check(draft, path)[0]
+                or not _p077_category_scope(draft, candidate['name'])[0]):
+            return None
     return metadata
 
 

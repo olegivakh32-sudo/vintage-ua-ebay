@@ -60,13 +60,24 @@ class EbayMetadataTests(TestCase):
 
         card = {'fields': {'type': 'Film camera'},
                 'field_assessment': {'type': {'status': 'DIRECT_EVIDENCE'}}}
-        leaves = {'candidates': [{'id': '12', 'name': 'Film Cameras'}, {'id': '34', 'name': 'Digital Cameras'}]}
+        leaves = {'candidates': [{'id': '12', 'name': 'Film Cameras', 'ancestors': ['Cameras & Photo']},
+                                  {'id': '34', 'name': 'Digital Cameras', 'ancestors': ['Cameras & Photo']}]}
         fetch = Mock(return_value={'id': '12', 'name': 'Film Cameras'})
         self.assertEqual(automatic_category(card, leaves, metadata_for=fetch)['id'], '12')
         fetch.assert_called_once_with('12')
         self.assertIsNone(automatic_category(card, {'candidates': leaves['candidates'] +
-                                                   [{'id': '56', 'name': 'Film Cameras'}]}, metadata_for=fetch))
+                                                   [{'id': '56', 'name': 'Film Cameras', 'ancestors': ['Cameras & Photo']}]}, metadata_for=fetch))
         self.assertIsNone(automatic_category(card | {'owner_fields': {'type': 'Camera lens'}},
                                              leaves, metadata_for=fetch))
         self.assertIsNone(automatic_category({'fields': {'type': 'Film camera'}}, leaves, metadata_for=fetch))
         self.assertEqual(fetch.call_count, 1)
+
+    def test_category_alias_requires_compatible_ancestry(self):
+        from catalog_policy import p115_category_candidate
+
+        product = 'computer mouse'
+        candidate = {'id': '12', 'name': 'Mice, Trackballs & Touchpads',
+                     'ancestors': ['Computers, Tablets & Networking', 'Keyboards, Mice & Pointers']}
+        self.assertEqual(p115_category_candidate(product, [candidate]), '12')
+        self.assertIsNone(p115_category_candidate(product, [candidate | {'ancestors': ['Pet Supplies']}]))
+        self.assertIsNone(p115_category_candidate(product, [candidate, candidate | {'id': '13'}]))

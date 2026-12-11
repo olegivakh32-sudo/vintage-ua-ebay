@@ -138,7 +138,20 @@ def verified_search_phrase(card):
             values[name] = value
     if 'brand' in values and 'model' in values:
         return ' '.join(dict.fromkeys(values.values()))[:160]
-    return values.get('type', '')
+    if not values.get('type'):
+        return ''
+    terms = list(dict.fromkeys(values.values()))
+    material = fields.get('material')
+    if (isinstance(material, str) and re.fullmatch(r"[\w -]{3,24}", material)
+            and (proof.get('material') or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')):
+        terms.append(material)
+    for row in (card.get('recognition_evidence') or {}).get('symbol', []):
+        value = row.get('value')
+        if (row.get('status') == 'PHOTO_OBSERVATION' and len(set(row.get('photos') or [])) >= 2
+                and isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z -]{4,44}", value)):
+            terms.append(value)
+            break
+    return ' '.join(dict.fromkeys(terms))[:160]
 
 
 def verified_sale(entry):

@@ -140,6 +140,31 @@ def compatible_category_leaf(primary, leaf, *, ancestors=()):
         for types, aliases, branches in CONTEXTUAL_LEAVES)
 
 
+def p115_category_candidate(product, candidates):
+    """Select one compatible leaf with support from its taxonomy ancestors."""
+    def normalized_type(text):
+        terms = _purpose_words(text).split()
+        if terms and len(terms[-1]) > 3 and terms[-1].endswith('s') and not terms[-1].endswith(('ss', 'us', 'is')):
+            terms[-1] = terms[-1][:-1]
+        return terms
+
+    product_terms = normalized_type(product)
+    ids = set()
+    for row in candidates:
+        leaf = row.get('name')
+        identifier = str(row.get('id', ''))
+        if not isinstance(leaf, str) or not re.fullmatch(r'[1-9][0-9]{0,11}', identifier):
+            continue
+        parents = [parent for parent in row.get('ancestors', []) if isinstance(parent, str)]
+        if not category_purpose_supported(product, parents):
+            continue
+        leaf_terms = normalized_type(leaf)
+        if ((product_terms and leaf_terms == product_terms)
+                or (parents and compatible_category_leaf(product, leaf, ancestors=parents))):
+            ids.add(identifier)
+    return next(iter(ids)) if len(ids) == 1 else None
+
+
 class CategoryAmbiguityError(RuntimeError):
     """More than one distinct category path fits the available item facts."""
 

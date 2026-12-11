@@ -87,7 +87,9 @@ def taxonomy(identity):
         for row in response.json().get('categorySuggestions', [])[:5]:
             category = row['category']
             if str(category['categoryId']).isdigit():
-                candidates.append({'id': category['categoryId'], 'name': category['categoryName']})
+                candidates.append({'id': category['categoryId'], 'name': category['categoryName'],
+                                   'ancestors': [node['categoryName'] for node in row.get('categoryTreeNodeAncestors', [])
+                                                 if isinstance(node.get('categoryName'), str)]})
         return {'status': 'REVIEW', 'candidates': candidates[:5],
                 'source': 'https://developer.ebay.com/api-docs/commerce/taxonomy/overview.html'}
     except (requests.RequestException, ValueError, TypeError, KeyError):
