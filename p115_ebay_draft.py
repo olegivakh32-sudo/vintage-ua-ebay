@@ -21,6 +21,33 @@ BLOCKERS = {
 }
 
 
+def active_browse_evidence(card):
+    from p115_ebay_metadata import evidence_product_type
+    from p115_research import verified_search_phrase
+
+    browse = (card.get('commercial') or {}).get('ebay_browse') or {}
+    query = verified_search_phrase(card) or evidence_product_type(card)
+    if not query or browse.get('query') != query:
+        return None
+    try:
+        checked_at = datetime.fromisoformat(browse['checked_at'])
+        fresh = timedelta(0) <= datetime.now(timezone.utc) - checked_at <= timedelta(hours=24)
+    except (KeyError, ValueError, TypeError):
+        return None
+    offers = []
+    for row in (browse.get('offers') or [])[:12]:
+        if not isinstance(row, dict):
+            continue
+        url, title = row.get('url'), row.get('title')
+        price = amount(row.get('price'))
+        if (isinstance(url, str) and re.fullmatch(r'https://www\.ebay\.com/itm/[0-9]{9,15}', url)
+                and isinstance(title, str) and title.strip() and row.get('currency') == 'USD'
+                and price is not None and price > 0):
+            offers.append({'url': url, 'title': title[:160], 'price': str(price), 'currency': 'USD'})
+    return {'status': 'ACTIVE_LEADS' if fresh and offers else 'STALE' if not fresh else 'NO_ACTIVE_LEADS',
+            'checked_at': browse['checked_at'], 'offers': offers}
+
+
 def draft_for(case, card, order):
     card = card or {}
     if card.get('hold_archive_sha256', case['archive_sha256']) != case['archive_sha256']:
@@ -64,6 +91,7 @@ def draft_for(case, card, order):
         'category_suggestions': category.get('candidates') or [],
         'asking_price_usd': str(price) if checks['price'] else None,
         'market_valuation': commercial.get('valuation'),
+        'active_market_evidence': active_browse_evidence(card),
         'shipping_estimate': shipping, 'customs': commercial.get('customs'),
         'compliance': compliance or 'REVIEW', 'photo_order': order if not blocked else [],
         'blockers': [key for key, passed in checks.items() if not passed],

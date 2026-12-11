@@ -275,6 +275,12 @@ progress{width:100%;height:1.15rem}
 {% if market_row.get('price') is not none %}<p>{{ label }} · {{ market_row.price }} {{ market_row.get('currency', '') }}</p>
 {% for sale in market_row.get('sales', []) %}{% if sale.get('url') %}<a href="{{ sale.url }}">Продаж {{ loop.index }}</a> {% endif %}{% endfor %}
 {% endif %}{% endfor %}
+{% if browse_evidence and browse_evidence.offers %}
+<details><summary>Активні пропозиції eBay</summary>
+{% if browse_evidence.status == 'STALE' %}<p>Звірка старша за 24 години.</p>{% endif %}
+{% for offer in browse_evidence.offers %}
+<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · ціна пропозиції</p>
+{% endfor %}</details>{% endif %}
 {% for offer in market.get('observed_asking', []) %}
 <p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} {{ offer.currency }} · ціна оголошення, зіставність потребує перевірки</p>
 {% endfor %}
@@ -1025,11 +1031,12 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
             estimate_commercial(field_estimates(structure(result)))
         from p115_hybrid import ROLE_LABELS
+        from p115_ebay_draft import active_browse_evidence
 
         return render_template_string(PAGE, case=case, hybrid_roles=ROLE_LABELS,
                                       github_count_enabled=github_bridge is not None, bridge_paid_status=bridge_paid_status,
                                       permanent_queue=analysis_queue is not None, queue_labels=queue_labels, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
-                                      result=result, manual_labels=manual_labels,
+                                      result=result, manual_labels=manual_labels, browse_evidence=active_browse_evidence(result or {}),
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
                                       uploads=uploads is not None, analysis=analysis,
@@ -1138,7 +1145,8 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 if (verified_search_phrase(card) or evidence_product_type(card) or '') != scope.get('market_query'):
                     browse = None
                 if browse:
-                    card.setdefault('commercial', {})['ebay_browse'] = browse | {'checked_at': result['checked_at']}
+                    card.setdefault('commercial', {})['ebay_browse'] = browse | {'checked_at': result['checked_at'],
+                                                                                'query': scope.get('market_query')}
                 metadata = result.get('metadata')
                 if metadata and (metadata['id'] == scope['category_id'] if scope['category_id'] else
                         automatic_category(card, result, metadata_for=lambda _: metadata) is not None):

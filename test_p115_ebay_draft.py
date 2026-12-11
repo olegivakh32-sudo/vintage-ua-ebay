@@ -33,3 +33,26 @@ class EbayDraftTests(TestCase):
             write_draft(directory, case, draft_for(case, card | {'status': 'BLOCK'}, [2, 1]), blocked)
             with ZipFile(blocked) as archive:
                 self.assertEqual(set(archive.namelist()), {'ebay-draft.json', 'review-uk.txt'})
+
+    def test_active_browse_sources_are_bound_to_identity_and_stay_separate_from_price(self):
+        from datetime import datetime, timedelta, timezone
+        from p115_ebay_draft import active_browse_evidence
+
+        now = datetime.now(timezone.utc)
+        browse = {'query': 'Film camera', 'checked_at': (now - timedelta(days=2)).isoformat(),
+                  'offers': [{'url': 'https://www.ebay.com/itm/123456789', 'title': 'Film camera',
+                              'price': '50', 'currency': 'USD'},
+                             {'url': 'https://example.com/itm/123456789', 'title': 'Film camera',
+                              'price': '40', 'currency': 'USD'}]}
+        card = {'fields': {'type': 'Film camera'},
+                'field_assessment': {'type': {'status': 'DIRECT_EVIDENCE'}},
+                'commercial': {'ebay_browse': browse}}
+        evidence = active_browse_evidence(card)
+        self.assertEqual(evidence['status'], 'STALE')
+        self.assertEqual(len(evidence['offers']), 1)
+        draft = draft_for({'lot': 'LOT-901', 'archive_sha256': 'a' * 64}, card, [1])
+        self.assertIsNone(draft['market_valuation'])
+        self.assertIsNone(draft['asking_price_usd'])
+        self.assertEqual(draft['active_market_evidence'], evidence)
+        card['fields']['type'] = 'Radio'
+        self.assertIsNone(active_browse_evidence(card))
