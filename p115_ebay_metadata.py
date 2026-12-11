@@ -53,15 +53,33 @@ def category_metadata(category_id):
             'tree_version': version, 'aspects': aspects, 'condition_policy': policy}
 
 
+def listing_specifics(card):
+    raw = dict((card.get('seo') or {}).get('item_specifics') or {})
+    present = {key.casefold() for key in raw}
+    fields, proof = card.get('fields') or {}, card.get('field_assessment') or {}
+    owner = card.get('owner_fields') or {}
+    for key, names in (
+        ('brand', ('Brand',)), ('model', ('Model',)), ('material', ('Material',)),
+        ('country', ('Country of Origin', 'Country/Region of Manufacture')),
+    ):
+        value = fields.get(key)
+        if (not isinstance(value, str) or not value.strip() or owner.get(key, value) != value
+                or (proof.get(key) or {}).get('status') not in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')):
+            continue
+        for name in names:
+            if name.casefold() not in present:
+                raw[name] = value
+    return raw
+
+
 def specifics_digest(card):
     seo = card.get('seo') or {}
-    return sha256(json.dumps([seo.get('item_specifics'), seo.get('condition_note')],
+    return sha256(json.dumps([listing_specifics(card) or seo.get('item_specifics'), seo.get('condition_note')],
                              sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def verify_specifics(card, metadata, condition_id=None):
-    seo = card.get('seo') or {}
-    raw = {key.casefold(): value for key, value in (seo.get('item_specifics') or {}).items()}
+    raw = {key.casefold(): value for key, value in listing_specifics(card).items()}
     accepted, missing = {}, []
     for aspect in metadata['aspects']:
         name = aspect['localizedAspectName']

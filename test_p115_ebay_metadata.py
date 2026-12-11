@@ -122,3 +122,20 @@ class EbayMetadataTests(TestCase):
         card['field_assessment']['item_count'] = {'status': 'DIRECT_EVIDENCE'}
         self.assertEqual(analogue_context(card)['quantity'], 2)
         self.assertIsNone(analogue_context(card)['quantity_hint'])
+
+    def test_verified_card_fields_supply_missing_specifics_and_bind_receipt(self):
+        from p115_ebay_metadata import specifics_digest
+
+        card = {'fields': {'material': 'Wool', 'country': 'Unknown'},
+                'field_assessment': {'material': {'status': 'DIRECT_EVIDENCE'}}}
+        metadata = {'id': '123', 'name': 'Fixture', 'tree_id': '0', 'tree_version': '1',
+                    'condition_policy': {'itemConditionRequired': False},
+                    'aspects': [{'localizedAspectName':'Material',
+                                 'aspectConstraint': {'aspectRequired':True,'aspectMode':'SELECTION_ONLY'},
+                                 'aspectValues':[{'localizedValue':'Wool'}]}]}
+        checked = verify_specifics(card, metadata)
+        self.assertEqual(checked['accepted'], {'Material':['Wool']})
+        self.assertEqual(checked['status'], 'METADATA_CHECKED')
+        card['field_assessment']['material']['status'] = 'REVIEW'
+        self.assertNotEqual(specifics_digest(card), checked['specifics_sha256'])
+        self.assertEqual(verify_specifics(card, metadata)['missing_required'], ['Material'])

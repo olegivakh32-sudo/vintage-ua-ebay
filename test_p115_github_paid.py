@@ -59,3 +59,69 @@ class PaidRecoveryTests(TestCase):
         save.assert_called_once_with(directory, 'commercial.json', current | {'recognition_evidence': evidence})
         self.assertTrue(all(call == mock.call('read', id='job') for call in store.command.call_args_list))
         bridge.assert_not_called()
+
+    def test_saved_provider_scope_replays_through_real_importer_and_context(self):
+        import json
+        from io import BytesIO
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from lotnexo_p105 import load, save_case
+        from p109_economy import product_card
+        from p115_ebay_metadata import analogue_context, category_facts
+        from s1_acceptance import durable_report
+        from test_p107_upload import P107UploadTests
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case_id = save_case(root, 'LOT-906', list(map(BytesIO, P107UploadTests.pictures(2))), 1)
+            directory = root / case_id
+            case = load(directory / 'case.json')
+            original = (directory / 'originals.zip').read_bytes()
+            seal = {key: case[key] for key in ('lot', 'archive_sha256', 'photo_sha256')}
+            lineage = {'source': seal, 'candidate': seal, 'frames': [
+                {'source_index': i, 'analysis_index': i, 'original_sha256': digest, 'analysis_sha256': digest}
+                for i, digest in enumerate(seal['photo_sha256'], 1)
+            ]}
+            def observed(field, value, **extra):
+                return {'field': field, 'value': value, 'photos': [1, 2], 'confidence': 96,
+                        'basis': 'Visible in both frames', **extra}
+            response = {'output_text': json.dumps({
+                'photos': [{'photo': i, 'role': 'FRONT', 'scene': 'product', 'confidence': 96} for i in (1, 2)],
+                'observations': [observed('type', 'Dinner plates'), observed('material', 'Ceramic'),
+                                 observed('feature', 'Blue floral border', name='Pattern')],
+                'scope': {'scope': 'MULTIPLE_PHYSICAL_ITEMS', 'physical_item_count': 2, 'confidence': 96,
+                          'components': [{'role': 'PRODUCT', 'label': 'Dinner plates', 'photos': [1, 2], 'quantity': 2}]},
+            })}
+            ledger = {'profile': 'P109_ECONOMY', 'blind_sha256': seal['archive_sha256'],
+                      'attempts': [{'metered_usd': '0.018783'}], 'metered_usd': '0.018783'}
+            raw, review = product_card(response, seal, ledger)
+            self.assertEqual(raw.pop('sellable_scope')['physical_item_count'], 2)
+            payment = {'job': 'job', 'status': 'PAID_COMPLETE', 'spent_usd_micros': 18783}
+            destination = directory / 'commercial.json'
+            durable_report(destination, {
+                'hold_archive_sha256': seal['archive_sha256'], 'analysis_archive_sha256': seal['archive_sha256'],
+                'p115_analysis': payment, 'cost_usd': '0.018783', 'recognition_evidence': raw['review_card']['evidence'],
+                'fields': {'material': 'Ceramic'}, 'field_assessment': {'material': {'status': 'DIRECT_EVIDENCE'}},
+            })
+            store, bridge = mock.Mock(), mock.Mock()
+            store.command.return_value = {
+                'state': 'IMPORTED', 'case_id': case_id, 'hold_sha': seal['archive_sha256'],
+                'lineage': lineage, 'provider_response': response,
+                'result': {'ledger': ledger, 'review': review, 'card': raw},
+            }
+            paid = Paid(bridge, store, None)
+            save = mock.Mock(side_effect=lambda path, name, data: durable_report(path / name, data))
+            for _ in range(2):
+                paid.import_ready('job', lambda _: directory, save)
+            updated = load(destination)
+            self.assertEqual(updated['fields']['inventory'][0]['photos'], [1, 2])
+            self.assertEqual(analogue_context(updated)['quantity'], 2)
+            self.assertEqual(analogue_context(updated)['aspects']['material'], 'Ceramic')
+            self.assertIn('Blue floral border', category_facts(updated))
+            self.assertEqual(updated['p115_analysis'], payment)
+            self.assertEqual(updated['cost_usd'], '0.018783')
+            self.assertEqual((directory / 'originals.zip').read_bytes(), original)
+            save.assert_called_once()
+            self.assertTrue(all(call == mock.call('read', id='job') for call in store.command.call_args_list))
+            bridge.assert_not_called()

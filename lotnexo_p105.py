@@ -1449,6 +1449,8 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
         result['fields']['inventory'] = inventory
         result['field_assessment']['item_count'] = {'status': 'DIRECT_EVIDENCE',
                                                     'photos': sorted({i for row in products for i in row['photos']})}
+        result['field_coverage'] = {'answered': sum(value not in (None, '', []) for value in result['fields'].values()),
+                                    'total': len(result['fields'])}
     estimate_commercial(structure(result))
     persist('commercial.json', result)
 
