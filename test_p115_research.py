@@ -127,3 +127,24 @@ class P115ResearchTests(TestCase):
         unverified = {'fields': {'type': 'Film camera'}}
         apply_research(unverified, discovery)
         self.assertFalse(unverified['seo'].get('title'))
+
+    def test_saved_visual_symbols_generate_leads_only_for_bound_hold(self):
+        hashes = ['a' * 64]
+        album = {'seal': {'photo_sha256': hashes}, 'frames': [{'photo': 1}]}
+        case = {'lot': 'LOT-905', 'archive_sha256': 'hold', 'photo_sha256': hashes}
+        card = {'hold_archive_sha256': 'hold', 'recognition_evidence': {
+            'symbol': [{'value': 'Crowned eagle emblem', 'status': 'PHOTO_OBSERVATION', 'photos': [1]},
+                       {'value': 'Guessed crest', 'status': 'HYPOTHESIS', 'photos': [1]},
+                       {'value': 'Wrong frame', 'status': 'PHOTO_OBSERVATION', 'photos': [2]}],
+            'marking': [{'value': 'PRIVATE-SERIAL', 'status': 'PHOTO_OBSERVATION', 'photos': [1],
+                         'marking_kind': 'SERIAL_NUMBER'}],
+        }}
+        with TemporaryDirectory() as tmp, patch.dict('os.environ', {'LOTNEXO_FREE_RESEARCH': '0'}):
+            discovery = research(Path(tmp), case, album, card)
+            wrong = research(Path(tmp), case, album, card | {'hold_archive_sha256': 'other'})
+        self.assertIn('Crowned+eagle+emblem', str(discovery['research']['source_plan']))
+        for excluded in ('Guessed', 'PRIVATE', 'Wrong'):
+            self.assertNotIn(excluded, str(discovery['research']['source_plan']))
+        self.assertEqual(wrong['research']['source_plan'], [])
+        self.assertFalse(discovery['candidate'])
+        self.assertIsNone(discovery['category'])

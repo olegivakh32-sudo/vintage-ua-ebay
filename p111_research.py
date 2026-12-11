@@ -105,7 +105,7 @@ def compare_verified_analogues(rows, subject, photo_hashes):
 def evidence_phrase(identity, evidence):
     """Use visible typed identifiers and bounded descriptions as search terms."""
     tokens = []
-    for field in ('marking', 'feature'):
+    for field in ('marking', 'feature', 'symbol'):
         for row in evidence.get(field, []):
             value = str(row.get('value', '')).strip()
             # Exclude serial numbers and raw OCR from external lookup.
@@ -119,7 +119,7 @@ def evidence_phrase(identity, evidence):
 def visual_search_plan(identity, evidence):
     """Search observed motifs, model markings, and visible numbered sequences separately."""
     candidates = []
-    for field in ('marking', 'feature'):
+    for field in ('marking', 'feature', 'symbol'):
         for row in evidence.get(field, []):
             value = str(row.get('value', '')).strip()
             if (row.get('status') != 'PHOTO_OBSERVATION' or not row.get('photos')

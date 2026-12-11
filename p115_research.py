@@ -10,7 +10,7 @@ from commercial_evidence import ResearchCache, archive_search, catalogue_fallbac
 from commercial_evidence import audit as commercial_audit, shipping_review
 from listing_review import hold_seo_preview
 from p108_assessment import measurement_references
-from p111_research import met_discovery, photo_audit_leads
+from p111_research import evidence_phrase, met_discovery, photo_audit_leads
 from p115_ocr import runtime as ocr_runtime
 from p112_commercial import provisional_shipping
 from p113_card import estimate_commercial, structure, taxonomy
@@ -58,18 +58,29 @@ def research(directory, case, album, current):
     gtin = summary['queries'][0]['value'] if len(summary['queries']) == 1 else ''
     known = verified_search_phrase(current)
     phrase = known or ' '.join(filter(None, (candidate.get('brand'), candidate.get('model')))) or gtin
+    saved = current.get('recognition_evidence') or {}
+    evidence = {}
+    if current.get('hold_archive_sha256') == case.get('archive_sha256') and case.get('archive_sha256'):
+        for field in ('marking', 'feature', 'symbol'):
+            evidence[field] = [
+                row for row in saved.get(field, [])
+                if row.get('status') == 'PHOTO_OBSERVATION' and row.get('photos')
+                and all(type(index) is int and 1 <= index <= len(case['photo_sha256'])
+                        for index in row['photos'])
+            ]
+    search_phrase = phrase or evidence_phrase('', evidence)
     online = os.environ.get('LOTNEXO_FREE_RESEARCH', '1') == '1'
     report = commercial_audit(
-        {'lot': case['lot']},
-        {'recognition': {'type': phrase}, 'attributes': {}},
+        {'lot': case['lot'], 'review_card': {'evidence': evidence}},
+        {'recognition': {'type': search_phrase}, 'attributes': {}},
         {'metered_usd': '0'},
         {'photo_audit': album, 'bound_photo_sha256': case['photo_sha256']},
-        ResearchCache(directory / 'research.db'), today=date.today(), online=online and bool(phrase),
+        ResearchCache(directory / 'research.db'), today=date.today(), online=online and bool(search_phrase),
     )
     selected = {key: report[key] for key in (
         'source_plan', 'regional_queries', 'archive_search', 'catalogue_fallback', 'alternative_catalogue',
-        'visual_listing_leads', 'visual_candidates', 'cached_source_leads')}
-    if not online or not phrase:
+        'visual_listing_leads', 'visual_candidates', 'cached_source_leads', 'visual_search_plan')}
+    if not online or not search_phrase:
         reason = 'DISABLED_BY_CONFIGURATION' if not online else 'NO_VERIFIED_QUERY'
         for key in ('archive_search', 'catalogue_fallback'):
             selected[key] = {'status': reason, 'urls': []}

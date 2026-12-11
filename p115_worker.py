@@ -11,7 +11,7 @@ from p110_photo_evidence import scan
 from p115_research import apply_research, research
 
 
-RECOGNITION_REVISION = 4
+RECOGNITION_REVISION = 5
 _card_locks = WeakValueDictionary()
 _locks_guard = RLock()
 
