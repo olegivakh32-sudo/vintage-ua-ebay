@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: Registered transport job UUID
+        description: Registered transport job UUID or p116-backup
         type: string
         required: true
 permissions:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   transport:
-    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/p115-permanent-automation' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/p115-permanent-automation' && inputs.job != 'p116-backup' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     environment: p094-vision-pilot
     timeout-minutes: 15
@@ -69,7 +69,7 @@ jobs:
           }
           JS
   p115-count:
-    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job != 'p116-backup' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     environment: p094-vision-pilot
     timeout-minutes: 10
@@ -87,3 +87,29 @@ jobs:
           VINTAGE_EBAY_TAXONOMY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
           VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
         run: node deploy/p115/github-count.mjs
+
+  p116-backup:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'p116-backup' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: p094-vision-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Create and verify encrypted P116 backup
+        env:
+          P116_FREE_QUOTA_CHECKED_ON: ${{ vars.P116_FREE_QUOTA_CHECKED_ON }}
+          P116_MAX_BACKUP_MIB: ${{ vars.P116_MAX_BACKUP_MIB }}
+          P116_BACKUP_PROJECT: ${{ vars.P116_BACKUP_PROJECT }}
+          P116_BACKUP_BUCKET: ${{ vars.P116_BACKUP_BUCKET }}
+          P116_SOURCE_STORAGE_KEY: ${{ secrets.P116_SOURCE_STORAGE_KEY }}
+          P116_SOURCE_DATABASE_URL: ${{ secrets.P116_SOURCE_DATABASE_URL }}
+          P116_BACKUP_STORAGE_KEY: ${{ secrets.P116_BACKUP_STORAGE_KEY }}
+          P116_BACKUP_PASSPHRASE: ${{ secrets.P116_BACKUP_PASSPHRASE }}
+        run: |
+          export P116_PG_BIN="$(pg_config --bindir)"
+          export P116_SOURCE_CA=/etc/ssl/certs/ca-certificates.crt
+          python3 -B deploy/p115/backup.py
