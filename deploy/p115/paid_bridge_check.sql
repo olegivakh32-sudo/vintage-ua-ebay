@@ -11,6 +11,9 @@ DECLARE
  spec jsonb;
  claim jsonb;
 BEGIN
+ IF lotnexo_analysis.paid_bridge('read','owner',jsonb_build_object('id',repeat('9',32))) IS NOT NULL THEN
+    RAISE EXCEPTION 'missing paid request must be NULL';
+ END IF;
  INSERT INTO lotnexo_analysis.p115_count_requests(id,case_id,revision,receipt,state,run,tokens)
  VALUES(q,c,r,jsonb_build_object('hold_sha256',h,'payload_sha256',d,'candidate_sha256',a),'COUNTED','48552940373',15485);
  IF lotnexo_analysis.count_bridge('latest','owner',jsonb_build_object('case',c,'hold',h))

@@ -117,3 +117,33 @@ class GithubCountIdentityTests(TestCase):
                 bridge.claim(job, '123')
             store.command.assert_any_call('reject', id=job, run='123', revision='a' * 40)
             self.assertFalse((bridge.spool / job).exists())
+
+    def test_free_claim_with_paid_recovery_and_legacy_null_row(self):
+        from gzip import decompress
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from p115_github_bridge import Bridge
+        from p115_github_paid import Paid
+        from p115_hybrid import Prepared, payload_digest
+
+        job, run = 'b' * 32, '123'
+        payload = {'input': [], 'model': 'gpt-6.1-terra'}
+        receipt = {'payload_sha256': payload_digest(payload)}
+        with TemporaryDirectory() as work:
+            count_store, paid_store = mock.Mock(), mock.Mock()
+            count_store.command.return_value = {'receipt': receipt}
+            bridge = Bridge(count_store, 'fixture', 'a' * 40, spool=Path(work))
+            bridge.paid = Paid(bridge, paid_store, None)
+            bridge.stage_payload(job, Prepared(payload, {}, receipt), record=False)
+            for missing in (None, {'id': None, 'state': None, 'digest': None}):
+                paid_store.reset_mock()
+                paid_store.command.return_value = missing
+                data, digest, mode = bridge.claim_transfer(job, run)
+                self.assertEqual((json.loads(decompress(data)), digest, mode),
+                                 (payload, receipt['payload_sha256'], 'count'))
+                paid_store.command.assert_called_once_with('read', id=job)
+            count_store.reset_mock()
+            paid_store.command.return_value = {'id': job, 'state': 'IN_FLIGHT'}
+            with self.assertRaisesRegex(ValueError, 'admission disabled'):
+                bridge.claim_transfer(job, run)
+            count_store.command.assert_not_called()

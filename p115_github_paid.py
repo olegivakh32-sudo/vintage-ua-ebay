@@ -75,8 +75,10 @@ class Paid:
 
     def claim(self, job, run):
         row = self.store.command('read', id=job)
-        if not row:
+        if row is None or (isinstance(row, dict) and all(value is None for value in row.values())):
             return None
+        if not isinstance(row, dict) or row.get('id') != job:
+            raise ValueError('Paid request identity mismatch')
         approved = self.approval()
         self.rate()
         if (row['case_id'], row['hold_sha'], row['count_id'], row['ceiling']) != (

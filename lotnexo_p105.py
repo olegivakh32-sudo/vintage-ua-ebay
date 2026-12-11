@@ -326,6 +326,11 @@ dd{margin:0 0 .75rem} code{overflow-wrap:anywhere} a{color:#184533}</style>
 <h2>Відбір кадрів</h2><ol>{% for index in receipt.source_indices %}
 <li>Фото №{{ index }} · {{ roles.get(receipt.source_roles[index|string], 'Товар') }}</li>
 {% endfor %}</ol>
+{% if recovery_job %}
+<form method="post" action="{{ url_for('github_recover_count', case_id=case_id, job=recovery_job) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<button>Відновити безкоштовний підрахунок</button></form>
+{% endif %}
 {% if paid_quote %}
 <form method="post" action="{{ url_for('github_stage_paid', case_id=case_id, quote=paid_quote) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -683,7 +688,34 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             except (OSError, ValueError, KeyError, TypeError):
                 pass
         return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id,
-                                      roles=ROLE_LABELS, paid_quote=paid_quote)
+                                      roles=ROLE_LABELS, paid_quote=paid_quote,
+                                      recovery_job=job if receipt.get('can_recover') else None)
+
+    @app.post('/case/<case_id>/hybrid-recover/<job>')
+    def github_recover_count(case_id, job):
+        if github_bridge is None or not re.fullmatch('[a-f0-9]{32}', job):
+            abort(404)
+        from p115_hybrid import rebuild_counted
+        from p115_worker import card_lock
+        from tempfile import TemporaryDirectory
+
+        directory = get_case(case_id)
+        with card_lock(case_id), TemporaryDirectory() as work:
+            case = read_case(directory)
+            row = github_bridge.store.command('read', id=job)
+            if not row or row['case'] != case_id:
+                abort(404)
+            quote = row['receipt']
+            if (row['state'] not in ('FAILED', 'RETRYABLE') or row['run'] is not None or row['tokens'] is not None
+                    or quote.get('kind') == 'EBAY_READ' or quote.get('lot') != case['lot']
+                    or quote.get('hold_sha256') != case['archive_sha256']):
+                abort(409, 'Підрахунок ще триває або попередню квитанцію неможливо відновити.')
+            try:
+                prepared = rebuild_counted(directory, quote, Path(work))
+                replacement = github_bridge.stage(case_id, prepared)
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+                abort(409, 'Не вдалося відновити перевірений пакет підрахунку.')
+        return redirect(url_for('github_count_receipt', case_id=case_id, job=replacement), code=303)
 
     @app.post('/case/<case_id>/hybrid-paid/<quote>')
     def github_stage_paid(case_id, quote):
@@ -727,8 +759,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             abort(403)
         try:
             if operation == 'claim':
-                paid = github_bridge.paid.claim(job, run) if github_bridge.paid else None
-                payload, digest, mode = (*paid, 'paid') if paid else github_bridge.claim(job, run, include_mode=True)
+                payload, digest, mode = github_bridge.claim_transfer(job, run)
                 return payload, 200, {'Content-Type': 'application/json', 'Content-Encoding': 'gzip',
                                       'X-LOTNEXO-Payload-SHA256': digest,
                                       'X-LOTNEXO-Mode': mode}

@@ -160,6 +160,10 @@ class Bridge:
             raise ValueError('Package changed')
         return path.read_bytes()
 
+    def claim_transfer(self, job, run):
+        paid = self.paid.claim(job, run) if self.paid is not None else None
+        return (*paid, 'paid') if paid is not None else self.claim(job, run, include_mode=True)
+
     def claim(self, job, run, *, include_mode=False):
         started = monotonic()
         row = self.store.command('claim', id=job, run=run, revision=self.revision)
@@ -200,6 +204,7 @@ class Bridge:
                 'status': 'COUNT_UNAVAILABLE' if row['state'] in ('FAILED', 'RETRYABLE') else 'COUNT_PENDING',
                 'bridge_diagnostic': row.get('diagnostic') or {},
                 'bridge_state': row['state'],
+                'can_recover': row['state'] in ('FAILED', 'RETRYABLE') and row['run'] is None,
             }
         result = result | {'bridge_diagnostic': row.get('diagnostic') or {}}
         tokens = row['tokens']

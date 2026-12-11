@@ -99,6 +99,7 @@ BEGIN
         RETURN to_jsonb(job.id);
     ELSIF operation = 'read' THEN
         SELECT * INTO job FROM p115_paid_requests WHERE id=args->>'id';
+        IF NOT FOUND THEN RETURN NULL; END IF;
         RETURN to_jsonb(job);
     ELSE
         RAISE EXCEPTION 'INVALID_OPERATION';
