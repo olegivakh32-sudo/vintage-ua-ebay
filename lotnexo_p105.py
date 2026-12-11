@@ -175,7 +175,7 @@ progress{width:100%;height:1.15rem}
 <form method="post" action="{{ url_for('verify_ebay_metadata', case_id=case.id) }}">
 {% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 {% set checked = (result.commercial or {}).get('ebay_metadata') or {} %}
-<label>ID листової категорії <input name="category_id" list="ebay-category-candidates" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required value="{{ checked.get('category_id','') }}"></label>
+<label>ID листової категорії <input name="category_id" list="ebay-category-candidates" inputmode="numeric" pattern="[1-9][0-9]{0,11}" placeholder="Автоматично" value="{{ checked.get('category_id','') }}"></label>
 <datalist id="ebay-category-candidates">
 {% for candidate in ((result.commercial or {}).get('category') or {}).get('candidates', []) %}
 <option value="{{ candidate.id }}">{{ candidate.name }}</option>
@@ -991,30 +991,39 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     def verify_ebay_metadata(case_id):
         if analysis_queue is None:
             abort(404)
-        from p115_ebay_metadata import category_metadata, verify_specifics
+        from p113_card import taxonomy
+        from p115_ebay_metadata import automatic_category, category_metadata, evidence_product_type, store_category_check
         from p115_worker import card_lock
         from requests import RequestException
 
         directory = get_case(case_id)
-        identifier = request.form.get('category_id', '')
+        identifier = request.form.get('category_id', '').strip()
         condition = request.form.get('condition_id') or None
+        before = read_card(directory)
+        if before['commercial'] is None:
+            abort(409, 'Спочатку виконайте аналіз товару.')
+        verified_type = evidence_product_type(before['commercial'])
         try:
-            metadata = category_metadata(identifier)
+            if identifier:
+                metadata = category_metadata(identifier)
+            else:
+                suggestion = taxonomy(verified_type) if verified_type else None
+                metadata = automatic_category(before['commercial'], suggestion)
+                if metadata is None:
+                    return 'Однозначну категорію eBay не підтверджено. Перевірте докази або виберіть наявну підказку.', 409
         except (ValueError, KeyError, TypeError, RequestException):
-            return 'Не вдалося підтвердити категорію та метадані eBay. Перевірте підключення й ID категорії.', 503
+            return 'Не вдалося підтвердити категорію та метадані eBay. Перевірте підключення й категорію.', 503
         with card_lock(case_id):
             data = read_card(directory)
             card = data['commercial']
-            if card is None or card.get('hold_archive_sha256', data['case']['archive_sha256']) != data['case']['archive_sha256']:
+            if (card is None or data['case']['archive_sha256'] != before['case']['archive_sha256']
+                    or card.get('hold_archive_sha256', data['case']['archive_sha256']) != data['case']['archive_sha256']
+                    or not identifier and evidence_product_type(card) != verified_type):
                 abort(409)
             try:
-                checked = verify_specifics(card, metadata, condition)
+                store_category_check(card, metadata, condition)
             except (ValueError, KeyError, TypeError):
                 abort(409, 'Дані eBay не вдалося звірити з карткою.')
-            commercial = card.setdefault('commercial', {})
-            commercial['ebay_metadata'] = checked
-            commercial['category'] = (commercial.get('category') or {}) | {'status': 'TAXONOMY_MATCH', 'category_id': identifier,
-                                      'category_name': metadata['name'], 'source': 'https://developer.ebay.com/api-docs/commerce/taxonomy/overview.html'}
             save_state(directory, 'commercial.json', card)
         return redirect(url_for('display', case_id=case_id), code=303)
 

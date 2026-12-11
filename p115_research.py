@@ -74,10 +74,23 @@ def research(directory, case, album, current):
         for key in ('archive_search', 'catalogue_fallback'):
             selected[key] = {'status': reason, 'urls': []}
     selected.update(photo_audit=summary, catalogue_photo_leads=catalogue, marking_review=repeated_markings(album))
-    return {'research': selected, 'candidate': candidate, 'reference': reference if candidate else {},
+    from p115_ebay_metadata import automatic_category, evidence_product_type, verify_specifics
+    from requests import RequestException
+
+    category_phrase = evidence_product_type(current) or phrase
+    suggestion = taxonomy(category_phrase) if online and category_phrase else None
+    metadata = None
+    if suggestion and (current.get('commercial') or {}).get('category', {}).get('status') != 'TAXONOMY_MATCH':
+        try:
+            candidate_metadata = automatic_category(current, suggestion)
+            if candidate_metadata:
+                metadata = verify_specifics(current, candidate_metadata)
+        except (ValueError, KeyError, TypeError, RequestException):
+            pass
+    return {'ebay_metadata': metadata, 'ebay_type': evidence_product_type(current), 'research': selected, 'candidate': candidate, 'reference': reference if candidate else {},
             'photo_matches': catalogue[0]['photos'] if candidate else [],
             'commercial': {key: report[key] for key in ('valuation', 'market_comparison', 'customs')},
-            'category': taxonomy(phrase) if online and phrase else None}
+            'category': suggestion}
 
 
 def card_identity(card):
@@ -134,6 +147,13 @@ def apply_research(card, discovery):
     suggestion = discovery.get('category')
     if suggestion and commercial.get('category', {}).get('status') != 'TAXONOMY_MATCH':
         commercial['category'] = suggestion
+    if discovery.get('ebay_metadata') and commercial.get('category', {}).get('status') != 'TAXONOMY_MATCH':
+        from p115_ebay_metadata import evidence_product_type, specifics_digest, store_checked_category
+
+        metadata = discovery['ebay_metadata']
+        if (evidence_product_type(card) == discovery.get('ebay_type')
+                and specifics_digest(card) == metadata['specifics_sha256']):
+            store_checked_category(card, metadata)
     verified = (card.get('research') or {}).get('verified_analogues') or {}
     analogues = card.setdefault('measurement_references', {}).setdefault('analogs', {})
     for field, value in (verified.get('measurements') or {}).items():

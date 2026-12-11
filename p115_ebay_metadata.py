@@ -99,3 +99,54 @@ def verify_specifics(card, metadata, condition_id=None):
             'missing_required': missing, 'condition_required': policy['itemConditionRequired'],
             'condition_choices': conditions, 'condition_id': condition, 'condition_descriptors_pending': descriptors_pending,
             'status': 'METADATA_CHECKED' if not missing and condition_ready else 'REVIEW'}
+
+
+def category_term(value):
+    terms = re.findall(r'[a-z0-9]+', value.casefold())
+    if terms and len(terms[-1]) > 3 and terms[-1].endswith('s') and not terms[-1].endswith(('ss', 'us', 'is')):
+        terms[-1] = terms[-1][:-1]
+    return ' '.join(terms)
+
+
+def evidence_product_type(card):
+    fields = card.get('fields') or {}
+    verified = (card.get('field_assessment') or {}).get('type') or {}
+    value = fields.get('type')
+    if (verified.get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')
+            and isinstance(value, str) and re.fullmatch(r"[\w .,'&()/+-]{2,80}", value)):
+        owner_type = (card.get('owner_fields') or {}).get('type')
+        if not owner_type or isinstance(owner_type, str) and category_term(owner_type) == category_term(value):
+            return value
+    return None
+
+
+def automatic_category(card, suggestion, *, metadata_for=category_metadata):
+    """Accept a unique equivalent leaf name supported by the product evidence."""
+    product = evidence_product_type(card)
+    if not product:
+        return None
+    term = category_term(product)
+    choices = {str(row['id']) for row in (suggestion or {}).get('candidates', [])
+               if isinstance(row.get('name'), str) and term and category_term(row['name']) == term
+               and re.fullmatch(r'[1-9][0-9]{0,11}', str(row.get('id')))}
+    if len(choices) != 1:
+        return None
+    category_id, = choices
+    metadata = metadata_for(category_id)
+    if metadata['id'] != category_id or category_term(metadata['name']) != term:
+        return None
+    return metadata
+
+
+def store_category_check(card, metadata, condition=None):
+    store_checked_category(card, verify_specifics(card, metadata, condition))
+
+
+def store_checked_category(card, checked):
+    commercial = card.setdefault('commercial', {})
+    commercial['ebay_metadata'] = checked
+    commercial['category'] = (commercial.get('category') or {}) | {
+        'status': 'TAXONOMY_MATCH', 'category_id': checked['category_id'],
+        'category_name': checked['category_name'],
+        'source': 'https://developer.ebay.com/api-docs/commerce/taxonomy/overview.html',
+    }

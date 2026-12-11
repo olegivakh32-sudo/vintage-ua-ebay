@@ -53,3 +53,20 @@ class EbayMetadataTests(TestCase):
             self.assertEqual(get.call_count, 4)
             self.assertEqual(get.call_args.kwargs['params'], {'filter':'categoryIds:{123}'})
             self.assertTrue(all(not call.kwargs['allow_redirects'] for call in get.call_args_list))
+
+    def test_automatic_category_accepts_unique_exact_leaf_and_keeps_ambiguity(self):
+        from unittest.mock import Mock
+        from p115_ebay_metadata import automatic_category
+
+        card = {'fields': {'type': 'Film camera'},
+                'field_assessment': {'type': {'status': 'DIRECT_EVIDENCE'}}}
+        leaves = {'candidates': [{'id': '12', 'name': 'Film Cameras'}, {'id': '34', 'name': 'Digital Cameras'}]}
+        fetch = Mock(return_value={'id': '12', 'name': 'Film Cameras'})
+        self.assertEqual(automatic_category(card, leaves, metadata_for=fetch)['id'], '12')
+        fetch.assert_called_once_with('12')
+        self.assertIsNone(automatic_category(card, {'candidates': leaves['candidates'] +
+                                                   [{'id': '56', 'name': 'Film Cameras'}]}, metadata_for=fetch))
+        self.assertIsNone(automatic_category(card | {'owner_fields': {'type': 'Camera lens'}},
+                                             leaves, metadata_for=fetch))
+        self.assertIsNone(automatic_category({'fields': {'type': 'Film camera'}}, leaves, metadata_for=fetch))
+        self.assertEqual(fetch.call_count, 1)
