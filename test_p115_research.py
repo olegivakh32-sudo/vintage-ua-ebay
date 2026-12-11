@@ -148,3 +148,56 @@ class P115ResearchTests(TestCase):
         self.assertEqual(wrong['research']['source_plan'], [])
         self.assertFalse(discovery['candidate'])
         self.assertIsNone(discovery['category'])
+
+    def test_free_enrichment_preserves_imported_paid_job_and_updates_evidence(self):
+        from hashlib import sha256
+        from io import BytesIO
+        from unittest.mock import Mock
+        from lotnexo_p105 import load, save_case
+        from p115_queue import AnalysisQueue
+        from s1_acceptance import durable_report
+        from test_p107_upload import P107UploadTests
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case_id = save_case(root, 'LOT-906', list(map(BytesIO, P107UploadTests.pictures(2))), 2)
+            directory = root / case_id
+            hold = (directory / 'originals.zip').read_bytes()
+            seal = sha256(hold).hexdigest()
+            paid = {'job': 'paid-original', 'status': 'PAID_COMPLETE', 'spent_usd_micros': 18783}
+            evidence = {'material': [{'value': 'wood', 'photos': [1], 'status': 'PHOTO_OBSERVATION'}]}
+            existing_us = {'status': 'MEDIAN_COMPLETED_SALES', 'price': '35', 'sales': [{'url': 'https://www.ebay.com/itm/123'}]}
+            durable_report(directory / 'commercial.json', {
+                'p115_analysis': paid, 'cost_usd': '0.018783', 'hold_archive_sha256': seal,
+                'analysis_archive_sha256': 'a' * 64, 'recognition_evidence': evidence,
+                'fields': {'material': 'wood'}, 'owner_fields': {'type': 'Box'},
+                'commercial': {'valuation': {'price': None}, 'market_comparison': {'US': existing_us},
+                               'customs': {'status': 'UNVERIFIED'}},
+            })
+            incoming_us = existing_us | {'price': '40'}
+            incoming_ua = existing_us | {'price': '1200', 'currency': 'UAH'}
+            customs = {'status': 'SOURCE_REVIEW', 'candidates': [{'code': '4420909900'}]}
+            discovery = {'research': {}, 'candidate': {}, 'reference': {}, 'commercial': {
+                'valuation': incoming_us, 'market_comparison': {'US': incoming_us, 'UA': incoming_ua},
+                'customs': customs,
+            }}
+            queue = AnalysisQueue(root / 'queue.db')
+            queue.authorize('owner', lot=30000, day=60000, month=60000)
+            job = queue.enqueue('owner', case_id, seal)
+            adapter = Mock()
+            with patch('p115_worker.research', return_value=discovery), patch('p115_worker.scan', return_value={}):
+                process(queue, root, adapter, save=lambda path, name, data: durable_report(path / name, data))
+            loaded = load(directory / 'commercial.json')
+            self.assertEqual(queue.lookup('owner', case_id, seal)['status'], 'IMPORTED')
+            self.assertEqual(loaded['p115_analysis'], paid)
+            self.assertEqual(loaded['p115_enrichment']['job'], job['id'])
+            self.assertEqual(loaded['cost_usd'], '0.018783')
+            self.assertEqual(loaded['recognition_evidence'], evidence)
+            self.assertEqual(loaded['fields']['material'], 'wood')
+            self.assertEqual(loaded['owner_fields']['type'], 'Box')
+            self.assertEqual((directory / 'originals.zip').read_bytes(), hold)
+            self.assertEqual(loaded['commercial']['valuation'], incoming_us)
+            self.assertEqual(loaded['commercial']['market_comparison']['US'], existing_us)
+            self.assertEqual(loaded['commercial']['market_comparison']['UA'], incoming_ua)
+            self.assertEqual(loaded['commercial']['customs'], customs)
+            self.assertFalse(adapter.mock_calls)

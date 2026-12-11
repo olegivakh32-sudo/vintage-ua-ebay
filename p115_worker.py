@@ -44,7 +44,9 @@ def free_result(root, job):
                  ocr_timeout=25, max_ocr_attempts=8)
     discovery = research(path, case, album, card)
     return {'hold_archive_sha256': case['archive_sha256'], 'recognition_revision': RECOGNITION_REVISION,
-            'free_analysis': discovery.pop('research'), 'discovery': discovery}
+            'free_analysis': discovery.pop('research'), 'discovery': discovery,
+            'paid_card_exists': bool(card.get('analysis_archive_sha256')
+                                     or (card.get('p115_analysis') or {}).get('status') == 'PAID_COMPLETE')}
 
 
 def process(queue, root, paid_adapter=None, *, save=None):
@@ -57,7 +59,8 @@ def process(queue, root, paid_adapter=None, *, save=None):
     except (ValueError, OSError):
         queue.reject(job)
         return True
-    if paid_adapter is not None and job.get('result') is None and queue.enabled(job['owner']):
+    if (paid_adapter is not None and job.get('result') is None
+            and not result.get('paid_card_exists') and queue.enabled(job['owner'])):
         from p115_queue import QueueBlocked
         from s1_acceptance import StopRun
 
@@ -113,7 +116,11 @@ def _import_results(queue, root, save, owner, case_id):
             apply_research(card, result['discovery'] | {'research': result['free_analysis']})
         else:
             card.setdefault('research', {}).update(result['free_analysis'])
-        card['p115_analysis'] = {'job': job['id'], 'status': result.get('paid_status', 'FREE_COMPLETE')}
+        analysis = {'job': job['id'], 'status': result.get('paid_status', 'FREE_COMPLETE')}
+        if (card.get('p115_analysis') or {}).get('status') == 'PAID_COMPLETE':
+            card['p115_enrichment'] = analysis
+        else:
+            card['p115_analysis'] = analysis
         if 'paid_analysis' in result:
             from zipfile import ZipFile
             from lotnexo_p105 import ingest

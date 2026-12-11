@@ -125,6 +125,49 @@ def verified_search_phrase(card):
     return values.get('type', '')
 
 
+def verified_sale(entry):
+    return entry.get('status') == 'MEDIAN_COMPLETED_SALES' and bool(entry.get('sales')) and entry.get('price') is not None
+
+
+def merge_commercial_evidence(commercial, discovered):
+    valuation = commercial.setdefault('valuation', {'status': 'NEEDS_SALE_SCOPE', 'price': None})
+    fresh = discovered.get('valuation') or {}
+    if valuation.get('price') is None and verified_sale(fresh):
+        commercial['valuation'] = fresh
+
+    markets = commercial.setdefault('market_comparison', {'status': 'NEEDS_SALE_SCOPE'})
+    incoming = discovered.get('market_comparison') or {}
+    if markets.get('status') != 'COMPARABLE_GROSS_ITEM_PRICES':
+        merged = dict(markets)
+        for region in ('US', 'UA'):
+            prior = merged.get(region) or {}
+            new = incoming.get(region) or {}
+            if prior.get('price') is None and verified_sale(new):
+                merged[region] = new
+        if (incoming.get('status') == 'COMPARABLE_GROSS_ITEM_PRICES'
+                and all(verified_sale(incoming.get(region) or {}) and merged.get(region) == incoming[region]
+                        for region in ('US', 'UA'))):
+            merged.update(incoming)
+        elif merged != markets:
+            merged['status'] = ('NEEDS_CURRENT_NBU_RATE' if all(
+                verified_sale(merged.get(region) or {}) for region in ('US', 'UA'))
+                else 'NEEDS_COMPARABLE_SALES')
+        active = dict(merged.get('active_asking') or {})
+        for region, estimate in (incoming.get('active_asking') or {}).items():
+            if (region in ('US', 'UA') and estimate.get('status') == 'ACTIVE_ASKING_ESTIMATE'
+                    and not (active.get(region) or {}).get('price')):
+                active[region] = estimate
+        if active:
+            merged['active_asking'] = active
+        commercial['market_comparison'] = merged
+
+    customs = commercial.setdefault('customs', {'status': 'UNVERIFIED', 'candidates': []})
+    fresh = discovered.get('customs') or {}
+    if (customs.get('status') == 'UNVERIFIED' and not customs.get('candidates') and not customs.get('conflicts')
+            and fresh.get('status') == 'SOURCE_REVIEW' and (fresh.get('candidates') or fresh.get('conflicts'))):
+        commercial['customs'] = fresh
+
+
 def apply_research(card, discovery):
     from app import _p083_compliance
 
@@ -181,6 +224,7 @@ def apply_research(card, discovery):
         source = next((url for url in value.get('sources', []) if isinstance(url, str) and url.startswith('https://')), None)
         analogues.setdefault(field, value | {'source': source})
 
+    merge_commercial_evidence(commercial, discovery.get('commercial') or {})
     draft = {'title': (card.get('seo') or {}).get('title'), 'description': (card.get('seo') or {}).get('description'),
              'primary_type': identity.get('type') or candidate.get('type'), 'confirmed_material': identity.get('material'),
              'condition_note': identity.get('condition'), 'customs_review': commercial.get('customs'), 'hold_preview': True}
@@ -196,12 +240,6 @@ def apply_research(card, discovery):
         commercial['shipping'] = provisional_shipping(shipping_review(package, draft), package)
 
     commercial.setdefault('category', {'status': 'REVIEW'})
-    discovered = discovery.get('commercial') or {}
-    # A fresh discovery may lack verified sold prices or legal classification.
-    # Preserve verified values and previous market/cost provenance.
-    commercial.setdefault('valuation', discovered.get('valuation') or {'status': 'NEEDS_SALE_SCOPE', 'price': None})
-    commercial.setdefault('market_comparison', discovered.get('market_comparison') or {'status': 'NEEDS_SALE_SCOPE'})
-    commercial.setdefault('customs', discovered.get('customs') or {'status': 'UNVERIFIED', 'candidates': []})
     commercial.setdefault('profit', {'status': 'REVIEW', 'markets': {}})
     estimate_commercial(field_estimates(structure(card)))
     return card
