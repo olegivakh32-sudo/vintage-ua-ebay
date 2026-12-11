@@ -142,6 +142,19 @@ def category_facts(card):
     return list(dict.fromkeys([*facts, *visual_category_facts(card)]))
 
 
+def analogue_context(card):
+    fields, proof = card.get('fields') or {}, card.get('field_assessment') or {}
+    quantity = fields.get('item_count')
+    if type(quantity) is not int or (proof.get('item_count') or {}).get('status') != 'DIRECT_EVIDENCE':
+        quantity = None
+    aspects = {label: fields[key] for key, label in (
+        ('material', 'material'), ('country', 'country/region of manufacture'),
+        ('purpose', 'use'), ('period', 'era'))
+        if isinstance(fields.get(key), str) and re.fullmatch(r"[\w .,'&()/+-]{2,80}", fields[key])
+        and (proof.get(key) or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')}
+    return {'quantity': quantity, 'aspects': aspects}
+
+
 def automatic_category(card, suggestion, *, metadata_for=category_metadata):
     """Resolve a unique compatible category, then check its live leaf metadata."""
     from catalog_policy import p115_category_candidate

@@ -147,6 +147,8 @@ def analogue_search_hints(card, identity):
     candidates = {}
     accepted = {'material', 'country of origin', 'country/region of manufacture', 'era', 'period', 'model'}
     for offer in matches.get('offers', [])[:12]:
+        if offer.get('quantity_match') == 'CONFLICT' or offer.get('conflicts'):
+            continue
         url = offer.get('url', '')
         if not re.fullmatch(r'https://www\.ebay\.com/itm/[0-9]{9,15}', url):
             continue

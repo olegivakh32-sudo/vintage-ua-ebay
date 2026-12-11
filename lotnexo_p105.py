@@ -306,6 +306,8 @@ EBAY_BRIDGE_PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8">
 {% if analogues %}<h2>Зіставлені пропозиції eBay</h2>
 {% for offer in analogues %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція
 {% if 'image' in offer.channels %} · знайдено за фото{% endif %}{% if 'text' in offer.channels %} · знайдено за текстом{% endif %}</p>
+{% if offer.quantity_match == 'CONFLICT' %}<p>Кількість в оголошенні не збігається.</p>{% endif %}
+{% if offer.conflicts %}<p>Потребують звірки: {{ offer.conflicts|join(', ') }}.</p>{% endif %}
 {% if offer.specifics %}<details><summary>Характеристики за даними продавця</summary><ul>
 {% for row in offer.specifics %}<li>{{ row.name }} · {{ row.value }}</li>{% endfor %}</ul></details>{% endif %}
 {% endfor %}{% endif %}
@@ -1090,7 +1092,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if github_bridge is not None and (with_image or not os.environ.get('EBAY_CLIENT_ID') or not os.environ.get('EBAY_CLIENT_SECRET')
                                          or os.environ.get('LOTNEXO_EBAY_TAXONOMY') != '1'):
             from catalog_policy import p115_category_type
-            from p115_ebay_metadata import category_facts, specifics_digest, visual_category_facts
+            from p115_ebay_metadata import analogue_context, category_facts, specifics_digest, visual_category_facts
             from p115_hybrid import Prepared, payload_digest
             from p115_research import verified_search_phrase
 
@@ -1104,6 +1106,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                        'category_query': p115_category_type(verified_type or ''),
                        'category_facts': category_facts(before['commercial']),
                        'visual_facts': visual_category_facts(before['commercial']),
+                       'analogue_context': analogue_context(before['commercial']),
                        'market_query': verified_search_phrase(before['commercial'], include_visual=False) or verified_type or '',
                        'refined_query': verified_search_phrase(before['commercial']) or verified_type or '',
                        'hold_sha256': before['case']['archive_sha256'],
@@ -1155,7 +1158,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     def github_ebay_result(case_id, job):
         if github_bridge is None or not re.fullmatch('[a-f0-9]{32}', job):
             abort(404)
-        from p115_ebay_metadata import automatic_category, category_facts, evidence_product_type, specifics_digest, store_category_check
+        from p115_ebay_metadata import analogue_context, automatic_category, category_facts, evidence_product_type, specifics_digest, store_category_check
         from p115_worker import card_lock
         from p115_research import verified_search_phrase
 
@@ -1183,6 +1186,8 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                 image_browse = result.get('image_browse') if (browse is not None
                     and scope.get('search_photo') == data['case']['main_photo']) else None
                 analogues = result.get('analogues') if browse is not None and (not scope.get('search_photo') or image_browse) else None
+                if analogues is not None and scope.get('analogue_context', analogue_context(card)) != analogue_context(card):
+                    analogues = None
                 if analogues is not None:
                     card.setdefault('commercial', {})['ebay_analogues'] = {
                         'offers': analogues, 'checked_at': result['checked_at'], 'query': scope.get('market_query')}

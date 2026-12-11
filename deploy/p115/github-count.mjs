@@ -62,7 +62,7 @@ async function readBrowse(get, query, categoryId, facts = [], requiredQuery = qu
         const data = await get('/buy/browse/v1/item_summary/search', params);
         const offers = [];
         const seen = new Set();
-        for (const row of (Array.isArray(data.itemSummaries) ? data.itemSummaries : []).slice(0,12)) {
+        for (const [provider_rank, row] of (Array.isArray(data.itemSummaries) ? data.itemSummaries : []).slice(0,12).entries()) {
             const item = /^v1\|(\d{9,15})\|0$/.exec(row.itemId || '')?.[1];
             const title = typeof row.title === 'string' ? row.title.slice(0,160) : '';
             const words = new Set(title.toLowerCase().match(/[a-z0-9]+/g) || []);
@@ -77,7 +77,7 @@ async function readBrowse(get, query, categoryId, facts = [], requiredQuery = qu
                 return feature.length > 0 && feature.every(word => words.has(word));
             });
             offers.push({url:'https://www.ebay.com/itm/' + item, title, price, currency:'USD',
-                matched_features:matchedFeatures});
+                matched_features:matchedFeatures, provider_rank});
         }
         return {status:offers.length ? 'ACTIVE_LEADS' : 'NO_MATCHES',
             offers:offers.sort((a,b)=>b.matched_features.length-a.matched_features.length)};
@@ -106,12 +106,13 @@ async function readEbay(payload) {
     };
     async function market(categoryId) {
         const facts = (payload.visual_facts || []).slice(0,8);
+        const context = {facts:payload.category_facts || [], ...payload.analogue_context};
         const base = payload.market_query;
         const refined = payload.refined_query || base;
         let browse = await readBrowse(get, refined, categoryId, facts, base);
         if (refined !== base && browse.status === 'NO_MATCHES')
             browse = await readBrowse(get, base, categoryId, facts);
-        if (!payload.search_image) return {browse, analogues:await researchAnalogues(browse.offers, [], get)};
+        if (!payload.search_image) return {browse, analogues:await researchAnalogues(browse.offers, [], get, context)};
         const image = payload.search_image;
         if (typeof image !== 'string' || image.length > 700000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
             return {browse,image_browse:{status:'INVALID_IMAGE',offers:[]}};
@@ -127,7 +128,7 @@ async function readEbay(payload) {
             return JSON.parse(body);
         };
         const image_browse = await readBrowse(imageGet, payload.market_query, categoryId, facts);
-        const analogues = await researchAnalogues(browse.offers, image_browse.offers, get);
+        const analogues = await researchAnalogues(browse.offers, image_browse.offers, get, context);
         return {browse,image_browse,analogues};
     }
     try {
