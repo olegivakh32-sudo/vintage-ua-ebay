@@ -1,0 +1,8 @@
+{
+  "checked_on": "2026-12-11",
+  "source": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+  "model": "gpt-6.1-terra",
+  "tier": "default",
+  "input_per_million_usd": "1.00",
+  "output_per_million_usd": "5.00"
+}
