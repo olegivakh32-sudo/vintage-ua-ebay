@@ -159,8 +159,14 @@ class Paid:
                         or current.get('analysis_archive_sha256') != lineage['candidate']['archive_sha256']
                         or (current.get('p115_analysis') or {}).get('job') != job):
                     raise ValueError('Imported card scope changed')
-                if 'recognition_evidence' in current:
+                if ('recognition_evidence' in current and
+                        (current.get('scope_recovery_checked') is True or not row.get('provider_response'))):
                     return row
+            raw_card = result['card']
+            if replay and row.get('provider_response') and 'sellable_scope' not in raw_card:
+                recovered, _ = product_card(row['provider_response'], lineage['candidate'], result['ledger'])
+                if recovered.get('sellable_scope'):
+                    raw_card = raw_card | {'sellable_scope': recovered['sellable_scope']}
             with TemporaryDirectory() as tmp:
                 work = Path(tmp)
                 (work / 'case.json').write_bytes((directory / 'case.json').read_bytes())
@@ -171,13 +177,25 @@ class Paid:
                     for name, value in {
                         'lineage.json': lineage, 'reservation.json': lineage['candidate'],
                         'evidence/run.json': result['ledger'], 'evidence/commercial-review.json': result['review'],
-                        f"evidence/{case['lot']}-card.json": result['card'],
+                        f"evidence/{case['lot']}-card.json": raw_card,
                     }.items():
                         archive.writestr(f'{APPROVAL}/{name}', json.dumps(value))
                 ingest(work, bundle, economy=True)
                 card = load(work / 'commercial.json')
             if replay and current:
-                current['recognition_evidence'] = card['recognition_evidence']
+                current.setdefault('recognition_evidence', card['recognition_evidence'])
+                if row.get('provider_response'):
+                    fields = current.setdefault('fields', {})
+                    recovered_fields = card.get('fields') or {}
+                    if ('inventory' in recovered_fields and fields.get('item_count') in (None, recovered_fields['item_count'])
+                            and fields.get('inventory') in (None, recovered_fields['inventory'])):
+                        fields.update(inventory=recovered_fields['inventory'], item_count=recovered_fields['item_count'])
+                        current.setdefault('field_assessment', {}).setdefault('item_count', card['field_assessment']['item_count'])
+                        current['field_coverage'] = {
+                            'answered': sum(value not in (None, '', []) for value in current['fields'].values()),
+                            'total': len(current['fields']),
+                        }
+                    current['scope_recovery_checked'] = True
                 save(directory, 'commercial.json', current)
                 return row
             album = scan(directory / 'originals.zip', ocr_budget=30, preferred_photo=case['main_photo'],

@@ -152,7 +152,15 @@ def analogue_context(card):
         ('purpose', 'use'), ('period', 'era'))
         if isinstance(fields.get(key), str) and re.fullmatch(r"[\w .,'&()/+-]{2,80}", fields[key])
         and (proof.get(key) or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')}
-    return {'quantity': quantity, 'aspects': aspects}
+    observed = (card.get('recognition_evidence') or {}).get('material', [])
+    material_hints = {row['value'] for row in observed
+                      if row.get('status') == 'PHOTO_OBSERVATION' and row.get('photos')
+                      and isinstance(row.get('value'), str) and re.fullmatch(r"[\w .,'&()/+-]{2,80}", row['value'])}
+    kind = evidence_product_type(card) or ''
+    pair_hint = 2 if re.match(r'^(?:a )?pair of\b', kind, re.I) else None
+    return {'quantity': quantity, 'quantity_hint': pair_hint if quantity is None else None,
+            'aspects': aspects, 'visual_features': visual_category_facts(card)
+            + (sorted(material_hints) if len(material_hints) == 1 else [])}
 
 
 def automatic_category(card, suggestion, *, metadata_for=category_metadata):

@@ -23,7 +23,7 @@ export async function researchAnalogues(text, image, get, context = {}) {
             match.matched_features = [...new Set([...match.matched_features, ...(offer.matched_features || [])])];
         }
     }
-    const facts = [...new Set(context.facts || [])].map(words).filter(tokens=>tokens.size);
+    const facts = [...new Set([...(context.facts || []), ...(context.visual_features || [])])].map(words).filter(tokens=>tokens.size);
     const ranked = [...byUrl.values()].map(offer => {
         const title = words(offer.title);
         const similarity = facts.reduce((sum, tokens) =>
@@ -32,8 +32,11 @@ export async function researchAnalogues(text, image, get, context = {}) {
         const quantity_match = quantity === null || !context.quantity ? 'UNKNOWN'
             : quantity === context.quantity ? 'MATCH' : 'CONFLICT';
         const providerRank = Math.min(...Object.values(offer.ranks));
+        const imageRank = offer.ranks.image;
+        const visualSupport = imageRank === undefined ? 0 : (similarity > 0 ? 0.6 : 0.25) / (imageRank + 1);
+        const softQuantity = context.quantity_hint && quantity === context.quantity_hint ? 0.35 : 0;
         return {...offer, quantity_match, score:similarity + offer.channels.length * 0.25 + 1 / (providerRank + 1)
-            + (quantity_match === 'MATCH' ? 1 : 0)};
+            + (quantity_match === 'MATCH' ? 1 : 0) + visualSupport + softQuantity};
     }).sort((a,b)=>b.score-a.score || a.url.localeCompare(b.url));
 
     const eligible = ranked.filter(row=>row.quantity_match !== 'CONFLICT');

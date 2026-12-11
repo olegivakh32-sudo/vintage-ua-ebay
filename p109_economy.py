@@ -178,6 +178,9 @@ def product_card(result, seal, ledger):
     card = {'lot': seal['lot'], 'identity': reviewed['type'], 'stage_http': {'visual': 200},
             'measurement': measures, 'draft': draft,
             'review_card': {'evidence': evidence, 'draft_status': 'HOLD'}}
+    scope = app._scope_from_analysis(normalized)
+    if scope and scope.get('confidence', 0) >= 90 and scope.get('components'):
+        card['sellable_scope'] = scope
     return card, review(card, ledger)
 
 

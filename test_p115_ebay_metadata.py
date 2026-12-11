@@ -106,3 +106,19 @@ class EbayMetadataTests(TestCase):
         self.assertEqual(category_facts(card), ['Stars', 'Anchor-design round buttons', 'Gold-tone patterned textile'])
         self.assertEqual(visual_category_facts(card), category_facts(card))
         self.assertNotIn('fields', card)
+
+    def test_context_recovers_pair_hint_without_confirming_quantity_or_material(self):
+        from p115_ebay_metadata import analogue_context
+        card = {'fields': {'type': 'Pair of shoulder boards'},
+                'field_assessment': {'type': {'status': 'DIRECT_EVIDENCE'}},
+                'recognition_evidence': {'feature': [
+                    {'status': 'PHOTO_OBSERVATION', 'value': 'Gold-tone patterned textile', 'photos': [4]}]}}
+        context = analogue_context(card)
+        self.assertIsNone(context['quantity'])
+        self.assertEqual(context['quantity_hint'], 2)
+        self.assertEqual(context['aspects'], {})
+        self.assertEqual(context['visual_features'], ['Gold-tone patterned textile'])
+        card['fields']['item_count'] = 2
+        card['field_assessment']['item_count'] = {'status': 'DIRECT_EVIDENCE'}
+        self.assertEqual(analogue_context(card)['quantity'], 2)
+        self.assertIsNone(analogue_context(card)['quantity_hint'])
