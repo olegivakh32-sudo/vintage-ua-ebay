@@ -1,4 +1,5 @@
 """P116 private backup. Run once on the protected GitHub runner."""
+import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import file_digest, sha256
@@ -55,8 +56,15 @@ class Storage:
 
     def private_bucket(self):
         with self.request('GET', f'bucket/{self.bucket}') as response:
-            if json.load(response).get('public') is not False:
+            settings = json.load(response)
+            if settings.get('public') is not False:
                 raise BackupError('Backup destination must be private')
+            bucket_limit = settings.get('file_size_limit')
+            if bucket_limit is None:
+                return 40_000_000
+            if type(bucket_limit) is not int or bucket_limit <= 0:
+                raise BackupError('Unsupported bucket file size limit')
+            return min(40_000_000, bucket_limit)
 
     def inventory(self):
         entries = {}
@@ -184,6 +192,126 @@ def local_database(bin_dir, work):
         command([bin_dir / 'pg_ctl', '-D', cluster, '-w', '-m', 'immediate', 'stop'], env=env)
 
 
+def split_archive(archive, directory, run, part_size):
+    if not re.fullmatch('[0-9]{1,24}', run):
+        raise BackupError('Invalid GitHub run identifier')
+    if not 1 <= part_size <= 40_000_000:
+        raise BackupError('Invalid part size')
+    digest = sha256()
+    parts = []
+    total = 0
+    with archive.open('rb') as source:
+        while data := source.read(part_size):
+            if len(parts) == 9999:
+                raise BackupError('Backup part count exceeded')
+            index = len(parts) + 1
+            name = f'p116-{run}.part{index:04d}'
+            with (directory / name).open('xb') as output:
+                output.write(data)
+            parts.append({'index': index, 'name': name, 'bytes': len(data),
+                          'sha256': sha256(data).hexdigest()})
+            digest.update(data)
+            total += len(data)
+    if not parts:
+        raise BackupError('Empty encrypted archive')
+    return {'version': 1, 'run': run, 'parts': parts, 'archive_bytes': total,
+            'archive_sha256': digest.hexdigest()}
+
+
+def assemble_parts(manifest, output, read_part):
+    run, parts = manifest['run'], manifest['parts']
+    if (manifest['version'] != 1 or not re.fullmatch('[0-9]{1,24}', run)
+            or not isinstance(parts, list) or not 1 <= len(parts) <= 9999
+            or type(manifest['archive_bytes']) is not int or not 0 < manifest['archive_bytes'] <= 256 * MIB):
+        raise BackupError('Invalid backup manifest')
+    for index, row in enumerate(parts, 1):
+        if (row['index'] != index or row['name'] != f'p116-{run}.part{index:04d}'
+                or type(row['bytes']) is not int or not 1 <= row['bytes'] <= 40_000_000
+                or not re.fullmatch('[a-f0-9]{64}', row['sha256'])):
+            raise BackupError('Invalid backup part entry')
+    if sum(row['bytes'] for row in parts) != manifest['archive_bytes']:
+        raise BackupError('Archive size in manifest does not match parts')
+
+    try:
+        with output.open('xb') as stream:
+            for row in parts:
+                if read_part(row, stream) != row['sha256']:
+                    raise BackupError('Backup part digest mismatch')
+        with output.open('rb') as stream:
+            if (output.stat().st_size != manifest['archive_bytes']
+                    or file_digest(stream, 'sha256').hexdigest() != manifest['archive_sha256']):
+                raise BackupError('Backup archive digest mismatch')
+    except FileExistsError:
+        raise
+    except Exception:
+        output.unlink(missing_ok=True)
+        raise
+
+
+def private_key():
+    key = need('P116_BACKUP_PASSPHRASE')
+    if len(key) < 24 or '\n' in key or '\r' in key:
+        raise BackupError('Invalid backup passphrase')
+    return key.encode()
+
+
+def gpg_command(work):
+    return ['gpg', '--no-options', '--homedir', str(work), '--batch', '--pinentry-mode',
+            'loopback', '--passphrase-fd', '0']
+
+
+def verify_restore(ciphertext, work, key, bin_dir):
+    decoded = work / 'decoded.tar'
+    command([*gpg_command(work), '--decrypt', '-o', decoded, ciphertext], data=key)
+    restored = work / 'restored'
+    restored.mkdir()
+    command(['tar', '-xf', decoded, '-C', restored])
+    manifest = json.loads((restored / 'storage.json').read_bytes())
+    objects = restored / 'objects'
+    if set(manifest) != {path.name for path in objects.iterdir()}:
+        raise BackupError('Restored object inventory mismatch')
+    for name, row in manifest.items():
+        with (objects / name).open('rb') as stream:
+            if file_digest(stream, 'sha256').hexdigest() != row['sha256']:
+                raise BackupError('Restored object digest mismatch')
+    holds = verify_hold_parts(objects)
+    with local_database(bin_dir, work) as restore_env:
+        command([bin_dir / 'pg_restore', '--exit-on-error', '--no-owner', '--no-acl',
+                 '-d', 'postgres', restored / 'schema.dump'], env=restore_env)
+        if row_receipt(bin_dir / 'psql', restore_env) != (restored / 'schema-receipt.txt').read_bytes():
+            raise BackupError('Restored schema receipt mismatch')
+    return len(manifest), holds
+
+
+def verify_downloaded(path, manifest_sha256):
+    if path.stat().st_size > MIB or not re.fullmatch('[a-f0-9]{64}', manifest_sha256):
+        raise BackupError('Invalid manifest size or SHA-256')
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != manifest_sha256:
+        raise BackupError('Manifest SHA-256 mismatch')
+
+    def read_part(row, destination):
+        digest = sha256()
+        actual = 0
+        with (path.parent / row['name']).open('rb') as source:
+            for block in iter(lambda: source.read(MIB), b''):
+                actual += len(block)
+                if actual > row['bytes']:
+                    raise BackupError('Backup part too large')
+                digest.update(block)
+                destination.write(block)
+        if actual != row['bytes']:
+            raise BackupError('Backup part incomplete')
+        return digest.hexdigest()
+
+    with TemporaryDirectory(prefix='p116-restore-') as tmp:
+        work = Path(tmp)
+        encrypted = work / 'restored.gpg'
+        assemble_parts(json.loads(raw), encrypted, read_part)
+        objects, holds = verify_restore(encrypted, work, private_key(), Path(need('P116_PG_BIN')))
+        print(f'PASS isolated restore objects={objects} holds={holds}')
+
+
 def main():
     if need('P116_FREE_QUOTA_CHECKED_ON') != datetime.now(timezone.utc).date().isoformat():
         raise BackupError('Current free quota confirmation missing')
@@ -197,12 +325,10 @@ def main():
         raise BackupError('Separate private backup project and bucket required')
     source = Storage(SOURCE, BUCKET, need('P116_SOURCE_STORAGE_KEY'))
     target = Storage(destination, bucket, need('P116_BACKUP_STORAGE_KEY'))
-    key = need('P116_BACKUP_PASSPHRASE')
-    if len(key) < 24 or '\n' in key or '\r' in key:
-        raise BackupError('Invalid backup passphrase')
+    key = private_key()
     source_env = source_environment()
     bin_dir = Path(need('P116_PG_BIN'))
-    target.private_bucket()
+    part_limit = target.private_bucket()
     before = source.inventory()
     if not before or sum(row['size'] for row in before.values()) >= limit:
         raise BackupError('Source storage exceeds approved size or is empty')
@@ -228,45 +354,47 @@ def main():
         if receipt != row_receipt(bin_dir / 'psql', source_env) or before != source.inventory():
             raise BackupError('Source schema data changed')
         (payload / 'schema-receipt.txt').write_bytes(receipt)
-        archive, encrypted, decoded = (work / name for name in ('snapshot.tar', 'snapshot.gpg', 'decoded.tar'))
+        archive, encrypted = work / 'snapshot.tar', work / 'snapshot.gpg'
         command(['tar', '-cf', archive, '-C', payload, '.'])
-        gpg = ['gpg', '--no-options', '--homedir', str(work), '--batch', '--pinentry-mode', 'loopback', '--passphrase-fd', '0']
-        command([*gpg, '--symmetric', '--cipher-algo', 'AES256', '-o', encrypted, archive], data=key.encode())
+        command([*gpg_command(work), '--symmetric', '--cipher-algo', 'AES256', '-o', encrypted, archive], data=key)
         if encrypted.stat().st_size > limit:
             raise BackupError('Encrypted backup exceeds approved size')
-        command([*gpg, '--decrypt', '-o', decoded, encrypted], data=key.encode())
-        with archive.open('rb') as left, decoded.open('rb') as right:
-            if file_digest(left, 'sha256').digest() != file_digest(right, 'sha256').digest():
-                raise BackupError('Encrypted round trip mismatch')
-        restored = work / 'restored'
-        restored.mkdir()
-        command(['tar', '-xf', decoded, '-C', restored])
-        for name, row in manifest.items():
-            with (restored / 'objects' / name).open('rb') as stream:
-                if file_digest(stream, 'sha256').hexdigest() != row['sha256']:
-                    raise BackupError('Restored object digest mismatch')
-        holds = verify_hold_parts(restored / 'objects')
-        with local_database(bin_dir, work) as restore_env:
-            command([bin_dir / 'pg_restore', '--exit-on-error', '--no-owner', '--no-acl',
-                     '-d', 'postgres', restored / 'schema.dump'], env=restore_env)
-            if row_receipt(bin_dir / 'psql', restore_env) != receipt:
-                raise BackupError('Restored schema receipt mismatch')
+        split_dir = work / 'parts'
+        split_dir.mkdir()
         run = need('GITHUB_RUN_ID')
-        if not re.fullmatch('[0-9]{1,24}', run):
-            raise BackupError('Invalid GitHub run identifier')
-        name = f'p116-{run}.tar.gpg'
-        with encrypted.open('rb') as stream:
-            digest = file_digest(stream, 'sha256').hexdigest()
-        target.save(name, encrypted)
-        if target.download(name, encrypted.stat().st_size) != digest:
-            raise BackupError('Stored backup digest mismatch')
-        print(f'PASS backup {name} objects={len(manifest)} holds={holds} bytes={encrypted.stat().st_size} sha256={digest}')
+        index = split_archive(encrypted, split_dir, run, part_limit)
+        index_file = work / f'p116-{run}.manifest.json'
+        index_file.write_text(json.dumps(index, sort_keys=True, separators=(',', ':')))
+        if index_file.stat().st_size > min(part_limit, MIB):
+            raise BackupError('Manifest exceeds bucket limit')
+        for row in index['parts']:
+            target.save(row['name'], split_dir / row['name'])
+        downloaded = work / 'downloaded.gpg'
+        assemble_parts(index, downloaded, lambda row, out: target.download(row['name'], row['bytes'], out))
+        objects_count, holds = verify_restore(downloaded, work, key, bin_dir)
+
+        # Commit only after the private copy has passed the complete restore.
+        manifest_hash = sha256(index_file.read_bytes()).hexdigest()
+        target.save(index_file.name, index_file)
+        if target.download(index_file.name, index_file.stat().st_size) != manifest_hash:
+            raise BackupError('Stored manifest digest mismatch')
+        print(f"PASS backup {index_file.name} objects={objects_count} holds={holds} parts={len(index['parts'])} "
+              f"bytes={index['archive_bytes']} sha256={index['archive_sha256']} manifest_sha256={manifest_hash}")
 
 
 if __name__ == '__main__':
     os.umask(0o077)
     try:
-        main()
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument('--verify-manifest', type=Path)
+        parser.add_argument('--manifest-sha256')
+        args = parser.parse_args()
+        if bool(args.verify_manifest) != bool(args.manifest_sha256):
+            parser.error('Supply both manifest path and expected SHA-256')
+        if args.verify_manifest:
+            verify_downloaded(args.verify_manifest, args.manifest_sha256)
+        else:
+            main()
     except HTTPError as error:
         raise SystemExit(f'P116 backup refused: HTTP {error.code}') from None
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
