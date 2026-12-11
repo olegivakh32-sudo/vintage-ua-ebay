@@ -115,3 +115,7 @@ Python dependencies used by the app:
 - eBay final verification passes before Publish.
 - Live listing has all photos, correct first photo, Buy It Now, correct shipping, and Best Offer only if supported.
 - Final page shows START LOT 005.
+
+### P116 — інкрементальні копії та облік читання
+
+Приватне сховище зберігає оригінали. Локальний кеш можна втратити без втрати даних. Список карток пагінований; legacy Zip читається лише за потреби. Інкрементальні шифровані копії посилаються на попередній перевірений маніфест, а відновлення звіряє ланцюг та SHA-256. Атомарна квота в PostgreSQL опційно зберігає резерви й використання байтів читання між перезапусками; вона доповнює облік провайдера.

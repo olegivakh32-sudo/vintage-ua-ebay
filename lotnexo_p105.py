@@ -81,6 +81,7 @@ progress{width:100%;height:1.15rem}
 <section><h2>Збережені картки</h2>
 {% if cases %}<a class="backup-link" href="{{ url_for('backup_all') }}">Резервна копія всіх лотів</a>{% endif %}
 {% for item in cases %}<p><a href="{{ url_for('display', case_id=item.id) }}">{{ item.lot }}</a></p>{% else %}<p>Карток ще немає.</p>{% endfor %}
+{% if next_case %}<p><a href="{{ url_for('home', after=next_case) }}">Наступні картки</a></p>{% endif %}
 </section>{% else %}
 <p><a href="{{ url_for('home') }}">Приймання фото</a> · <a href="{{ url_for('download', case_id=case.id) }}">Фотоархів</a> ·
 <a href="{{ url_for('card_json', case_id=case.id) }}">Картка JSON</a></p>
@@ -448,6 +449,8 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     @app.errorhandler(StorageUnavailable)
     def unavailable(_error):
         nonlocal storage_failed
+        if str(_error) == 'P115_STORAGE_BUDGET_LIMIT':
+            return 'Досягнуто місячного ліміту читання приватного сховища.', 429
         storage_failed = True
         return 'Запис не підтверджено. Потрібне відновлення з приватного сховища.', 503
 
@@ -550,11 +553,22 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                     abort(413, 'Фотоархів перевищує 24 МіБ.')
                 storage.put(case_id, 'originals.zip', archive.read_bytes())
             return redirect(url_for('display', case_id=case_id), code=303)
-        cases = [load(path) for path in sorted(root.glob('[0-9a-f]*/case.json'))]
-        return render_template_string(PAGE, case=None, cases=cases, uploads=uploads is not None, upload_limit=uploads.max_frames if uploads else MAX_FRAMES)
+        after = request.args.get('after', '')
+        if after and not re.fullmatch('[a-f0-9]{32}', after):
+            abort(400)
+        local = {path.parent.name: path for path in root.glob('[0-9a-f]*/case.json')}
+        ids = sorted(case for case in local.keys() | (uploads.legacy.keys() if uploads and uploads.lazy else set())
+                     if case > after)
+        cases = [load(local[case]) if case in local else {'id': case, 'lot': 'Архівний HOLD ' + case[:8]}
+                 for case in ids[:24]]
+        return render_template_string(PAGE, case=None, cases=cases, uploads=uploads is not None,
+                                      next_case=ids[23] if len(ids) > 24 else None,
+                                      upload_limit=uploads.max_frames if uploads else MAX_FRAMES)
 
     def get_case(case_id, *, hydrate=True):
         try:
+            if uploads and uploads.lazy:
+                uploads.ensure_legacy(case_id)
             directory = case_directory(root, case_id)
             if uploads and uploads.lazy:
                 uploads.load_state(case_id)
@@ -1283,6 +1297,8 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     def backup_all():
         directories = [path.parent for path in sorted(root.glob('*/case.json'))
                        if re.fullmatch(r'[0-9a-f]{32}', path.parent.name)]
+        if uploads and uploads.lazy:
+            directories = sorted(set(directories) | {root / case for case in uploads.legacy})
         if not directories:
             abort(404, 'Збережених лотів ще немає.')
         cards = [(get_case(directory.name), read_card(directory)) for directory in directories]

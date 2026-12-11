@@ -70,3 +70,42 @@ class BackupPartsTests(TestCase):
             backup.checked_photo_base(target, '123', digest, '0' * 64)
         self.assertTrue(all(call.args[0] == 'GET' and call.args[1].endswith('.manifest.json')
                             for call in target.request.call_args_list))
+
+    def test_delta_selects_only_new_changed_or_unversioned_objects(self):
+        stable = {'size': 20, 'etag': 'v1', 'updated_at': 'before'}
+        old = {'untouched': stable, 'changed': stable, 'removed': stable, 'unknown': {'size': 1}}
+        new = {'untouched': stable, 'changed': stable | {'etag': 'v2'},
+               'added': stable, 'unknown': {'size': 1}}
+        self.assertEqual(set(backup.changed_objects(new, old)), {'changed', 'added', 'unknown'})
+
+    def test_local_delta_overlay_reuses_parent_and_omits_deleted_object(self):
+        import json
+        from unittest.mock import patch
+
+        previous, changed, removed = ('a' * 32 + '-' + suffix for suffix in ('draft.json', 'final.json', '00-0.part'))
+        old = {'size': 1, 'etag': 'old', 'updated_at': 'date'}
+        newer = old | {'etag': 'new'}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base, delta = root / 'base', root / 'delta'
+            indexes = root / 'indexes'
+            indexes.mkdir()
+            for folder, names in ((base, {previous: b'x', changed: b'x', removed: b'y'}), (delta, {changed: b'z'})):
+                (folder / 'objects').mkdir(parents=True)
+                manifest = {}
+                for name, contents in names.items():
+                    (folder / 'objects' / name).write_bytes(contents)
+                    manifest[name] = {'sha256': sha256(contents).hexdigest()}
+                (folder / 'storage.json').write_text(json.dumps(manifest))
+            base_index = {'run': '1', 'mode': 'full', 'source_versions': {name: old for name in (previous, changed, removed)}}
+            raw = json.dumps(base_index).encode()
+            base_path = indexes / 'p116-1.manifest.json'
+            base_path.write_bytes(raw)
+            link = {'manifest': base_path.name, 'sha256': sha256(raw).hexdigest()}
+            (delta / 'photo-base.json').write_text(json.dumps(link))
+            versions = {previous: old, changed: newer}
+            index = {'run': '2', 'mode': 'incremental', 'base': link, 'source_versions': versions,
+                     'source_inventory_sha256': backup.inventory_fingerprint(versions)}
+            with patch.object(backup, 'assemble_local'), patch.object(backup, 'unpack_ciphertext', return_value=base):
+                result = backup.restore_chain(index, delta, root, b'fixture', indexes)
+            self.assertEqual({name: path.read_bytes() for name, path in result.items()}, {previous: b'x', changed: b'z'})

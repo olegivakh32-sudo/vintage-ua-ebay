@@ -52,6 +52,13 @@ def main():
             parser.error('P115 requires a verified OCR build. Run bash deploy/p115/build.sh.')
         print('P115 Tesseract OCR ready (eng, ukr)', flush=True)
     storage = UploadStorage.from_env(acceptance=acceptance)
+    cap = os.environ.get('LOTNEXO_P115_MONTHLY_STORAGE_BYTES') if acceptance else None
+    if cap is not None:
+        from p115_cloud_queue import StorageTraffic
+
+        storage.egress = StorageTraffic(project, os.environ['LOTNEXO_SUPABASE_KEY'], int(cap))
+        if storage.egress.command('ready') is not True:
+            parser.error('P115 Storage read budget is unavailable.')
     cached_root = os.environ.get('LOTNEXO_PRIVATE_CACHE_ROOT') if acceptance else None
     manager = nullcontext(cached_root) if cached_root else TemporaryDirectory(prefix='lotnexo-p106-')
     with manager as directory:
@@ -59,7 +66,11 @@ def main():
         if cached_root and (not root.is_absolute() or root.is_symlink() or not root.is_dir()
                             or root.stat().st_mode & 0o077 or root.stat().st_uid != os.getuid()):
             parser.error('P115 cache must be an existing owner-only directory.')
-        uploads = Uploads(root, storage, max_frames=INTAKE_LIMIT,
+        case_limit = int(os.environ.get('LOTNEXO_P115_CASE_LIMIT', '8')) if acceptance else 8
+        if not 8 <= case_limit <= 3000:
+            parser.error('P115 case limit must be between 8 and 3000.')
+        storage.object_limit = max(1500, case_limit * (2 + INTAKE_LIMIT * 5 + 4))
+        uploads = Uploads(root, storage, max_frames=INTAKE_LIMIT, case_limit=case_limit,
                           lazy=acceptance and not (args.ingest or args.collect or args.submit_zero))
         uploads.restore()
         analysis = PhotoAnalysis(uploads)
@@ -164,6 +175,7 @@ def main():
                                   os.environ['LOTNEXO_PAID_HOLD_ALLOWLIST'],
                                   quotes_path=os.environ['LOTNEXO_APPROVED_QUOTES'], photo_analysis=analysis)
             def hydrate(case):
+                uploads.ensure_legacy(case)
                 uploads.load_state(case)
                 uploads.ensure_archive(case)
 

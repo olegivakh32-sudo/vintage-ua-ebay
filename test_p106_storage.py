@@ -107,3 +107,15 @@ class P106PersistenceTests(TestCase):
                 self.assertEqual(self.upload(web).status_code, 303)
             self.assertEqual(self.upload(web).status_code, 409)
             self.assertEqual(len(store.objects), CASE_LIMIT)
+
+    def test_persistent_budget_denial_precedes_remote_download(self):
+        from unittest.mock import Mock, patch
+
+        store = TestStorage('https://abcdefghijklmnopqrst.supabase.co', 'fixture', 'owner', 'fixture',
+                            '00000000-0000-0000-0000-000000000000')
+        store.egress = Mock()
+        store.egress.command.return_value = None
+        with patch.object(store, '_request') as request, self.assertRaisesRegex(StorageUnavailable, 'BUDGET_LIMIT'):
+            store.get('a' * 32 + '-00-0.part', 12)
+        request.assert_not_called()
+        store.egress.command.assert_called_once_with('reserve', case='a' * 32, module='photo_part', bytes=12)

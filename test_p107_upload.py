@@ -230,3 +230,28 @@ class P107UploadTests(TestCase):
                 self.assertFalse((restored.root / case / 'originals.zip').exists())
                 restored.ensure_archive(case)
                 self.assertEqual(load(restored.root / case / 'case.json')['main_photo'], 2)
+
+    def test_legacy_card_index_defers_archive_until_requested(self):
+        from lotnexo_p105 import save_case
+
+        store = Remote()
+        with TemporaryDirectory() as old, TemporaryDirectory() as fresh:
+            photo = self.pictures(1)[0]
+            original = Path(old)
+            case = save_case(original, 'LOT-710', [BytesIO(photo)], 1)
+            archive = (original / case / 'originals.zip').read_bytes()
+            store.put(case, 'originals.zip', archive)
+            restored = Uploads(Path(fresh), store, lazy=True)
+            with patch.object(store, 'get', wraps=store.get) as reads:
+                restored.restore()
+                reads.assert_not_called()
+                client = create_app(restored.root, self.password, storage=store,
+                                    render_origin=self.origin, uploads=restored).test_client()
+                with client.get('/', base_url=self.origin, headers=self.headers) as index:
+                    self.assertIn('Архівний HOLD', index.get_data(as_text=True))
+                reads.assert_not_called()
+                for _ in range(2):
+                    with client.get('/case/' + case + '/originals.zip',
+                                    base_url=self.origin, headers=self.headers) as backup:
+                        self.assertEqual(backup.get_data(), archive)
+                reads.assert_called_once()

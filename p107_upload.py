@@ -17,7 +17,7 @@ from lotnexo_p105 import load, save_case
 from mobile_photos import PHOTO_DECODE_LOCK
 from owner_photo_trial import FILE_LIMIT, MAX_FRAMES
 from s1_acceptance import durable_report
-from p106_storage import CASE_ID, CASE_LIMIT, STATE_FILES, STATE_LIMIT, StorageUnavailable, TestStorage
+from p106_storage import ARCHIVE_LIMIT, CASE_ID, CASE_LIMIT, STATE_FILES, STATE_LIMIT, StorageUnavailable, TestStorage
 
 PART = 2 * 1024 * 1024
 TOTAL = 256 * 1024 * 1024
@@ -28,7 +28,8 @@ MEMBER = re.compile(r'[0-9a-f]{32}-(?:draft\.json|final\.json|[0-9]{2}-[0-9]\.pa
 class UploadStorage(TestStorage):
     def objects(self):
         names = set()
-        for offset in (0, 500, 1000):
+        last = ''
+        for offset in range(0, getattr(self, 'object_limit', 1500) + 500, 500):
             with self._request('POST', 'object/list/' + self.bucket,
                                json={'prefix': '', 'limit': 500, 'offset': offset,
                                      'sortBy': {'column': 'name', 'order': 'asc'}}) as response:
@@ -36,10 +37,11 @@ class UploadStorage(TestStorage):
             for row in rows:
                 name = row['name']
                 case, sep, member = name.partition('-')
-                if name in names or not (MEMBER.fullmatch(name) or
+                if name <= last or len(names) >= getattr(self, 'object_limit', 1500) or not (MEMBER.fullmatch(name) or
                         (sep and CASE_ID.fullmatch(case) and member in {'originals.zip', *STATE_FILES})):
                     raise StorageUnavailable('P107_UNEXPECTED_OBJECT')
                 names.add(name)
+                last = name
             if len(rows) < 500:
                 return names
         raise StorageUnavailable('P107_OBJECT_LIMIT')
@@ -82,7 +84,7 @@ def manifest(rows, max_frames=MAX_FRAMES):
 
 
 class Uploads:
-    def __init__(self, root, store, *, max_frames=MAX_FRAMES, lazy=False):
+    def __init__(self, root, store, *, max_frames=MAX_FRAMES, lazy=False, case_limit=None):
         self.root = root
         self.max_frames = max_frames
         self.store = store
@@ -90,6 +92,9 @@ class Uploads:
         self.completed = {}
         self.names = set()
         self.lazy = lazy
+        self.case_limit = CASE_LIMIT if case_limit is None else case_limit
+        self.legacy = {}
+        self.legacy_loaded = set()
         self.loaded_state = set()
         self.cache_lock = RLock()
 
@@ -100,13 +105,22 @@ class Uploads:
         stage_ids = {name[:32] for name in self.names if MEMBER.fullmatch(name)}
         if not new <= drafts or not stage_ids <= drafts or len(drafts - new) > 1:
             raise StorageUnavailable('P107_INCOMPLETE_STORAGE')
-        if any(path.parent.name not in new | {name[:32] for name in self.names if name.endswith('-originals.zip')}
-               for path in self.root.glob('*/case.json')):
+        legacy_ids = {name[:32] for name in self.names if name.endswith('-originals.zip')} - new
+        if legacy_ids & drafts:
+            raise StorageUnavailable('P107_INCOMPLETE_STORAGE')
+        if any(path.parent.name not in new | legacy_ids for path in self.root.glob('*/case.json')):
             raise StorageUnavailable('P107_CACHE_SCOPE_MISMATCH')
         legacy = {name for name in self.names if not MEMBER.fullmatch(name) and name[:32] not in new}
-        self.store.restore(self.root, legacy)
-        if sum(path.parent.name not in drafts for path in self.root.glob('*/case.json')) + len(drafts) > CASE_LIMIT:
+        if len(drafts) + len(legacy_ids) > self.case_limit:
             raise StorageUnavailable('P107_CASE_LIMIT')
+        if self.lazy:
+            if any(name[:32] not in legacy_ids for name in legacy):
+                raise StorageUnavailable('P107_INCOMPLETE_STORAGE')
+            self.legacy = {case: set() for case in legacy_ids}
+            for name in legacy:
+                self.legacy[name[:32]].add(name)
+        else:
+            self.store.restore(self.root, legacy)
         for case in sorted(drafts):
             draft = json.loads(self.store.get(f'{case}-draft.json', STATE_LIMIT))
             manifest(draft['files'], self.max_frames)
@@ -132,6 +146,13 @@ class Uploads:
                 'photo_sha256': hashes, 'main_photo': final['main_photo'],
                 'photo_order': list(range(1, len(hashes) + 1)),
             })
+
+    def ensure_legacy(self, case):
+        if case in self.legacy:
+            with self.cache_lock:
+                if case not in self.legacy_loaded:
+                    self.store.restore(self.root, self.legacy[case])
+                    self.legacy_loaded.add(case)
 
     def load_state(self, case):
         if case not in self.completed:
@@ -180,8 +201,10 @@ class Uploads:
             return False
 
     def used(self):
-        legacy = sum(path.stat().st_size for path in self.root.glob('*/originals.zip')
-                     if path.parent.name not in self.drafts)
+        legacy = (len(self.legacy.keys() - self.legacy_loaded) * ARCHIVE_LIMIT
+                  + sum(path.stat().st_size for path in self.root.glob('*/originals.zip')
+                     if path.parent.name not in self.drafts and
+                     (path.parent.name not in self.legacy or path.parent.name in self.legacy_loaded)))
         return (legacy + sum(row['size'] for draft in self.drafts.values() for row in draft['files'])
                 + (len(self.drafts) + len(list(self.root.glob('*/case.json')))) * 1024 * 1024)
 
@@ -209,8 +232,10 @@ class Uploads:
             raise StorageUnavailable('P107_RESTART_REQUIRED')
         if self.drafts.keys() - self.completed.keys():
             raise ValueError('Спочатку відновіть або скасуйте попереднє завантаження.')
+        for legacy in self.legacy:
+            self.ensure_legacy(legacy)
         cards = [load(path) for path in self.root.glob('*/case.json')]
-        if len(cards) >= CASE_LIMIT or self.used() + sum(row['size'] for row in rows) + 2 * 1024**2 > TOTAL:
+        if len(cards) >= self.case_limit or self.used() + sum(row['size'] for row in rows) + 2 * 1024**2 > TOTAL:
             raise ValueError('Досягнуто ліміту приватного тестового сховища.')
         number = max((int(card['lot'][4:]) for card in cards), default=0) + 1
         if number > 99999999:
@@ -267,8 +292,9 @@ class Uploads:
                 raise ValueError('Деякі частини ще не завантажено.')
             cached = self.root / '.p107-parts' / name
             from_cache = cached.is_file()
-            data = cached.read_bytes() if from_cache else self.store.get(name, PART)
-            if len(data) != min(PART, row['size'] - part * PART):
+            expected = min(PART, row['size'] - part * PART)
+            data = cached.read_bytes() if from_cache else self.store.get(name, expected)
+            if len(data) != expected:
                 raise ValueError('Розмір збереженої частини не збігається.')
             if self.lazy and not from_cache:
                 to_cache.append((name, len(output), len(data)))

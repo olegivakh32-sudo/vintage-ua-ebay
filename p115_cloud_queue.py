@@ -85,3 +85,17 @@ class CloudQueue:
     def imported(self, job):
         self.check_owner(job['owner'])
         self.command('imported',id=job['id'])
+
+
+
+class StorageTraffic(CloudQueue):
+    rpc = 'storage_traffic_command'
+
+    def __init__(self, project, key, cap):
+        super().__init__(project, key)
+        if not 1 <= cap <= 5_000_000_000:
+            raise ValueError('Invalid P115 Storage read budget.')
+        self.cap = cap
+
+    def command(self, operation, **args):
+        return super().command(operation, cap=self.cap, **args)

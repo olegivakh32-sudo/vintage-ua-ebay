@@ -44,6 +44,7 @@ class TestStorage:
         self._token_lock = Lock()
         self._traffic_lock = Lock()
         self._traffic = Counter()
+        self.egress = None
         self.token = ''
         self.expires = 0
 
@@ -120,6 +121,8 @@ class TestStorage:
             self._traffic[case, kind, operation] += length
 
     def traffic_receipt(self, remaining=None):
+        if self.egress is not None:
+            return self.egress.command('receipt')
         with self._traffic_lock:
             records = [{'case': case, 'module': kind, 'operation': operation, 'bytes': count}
                        for (case, kind, operation), count in sorted(self._traffic.items())]
@@ -130,8 +133,23 @@ class TestStorage:
 
     def get(self, name, limit):
         data = bytearray()
+        reservation = None
+        if self.egress is not None:
+            case, _, member = name.partition('-')
+            kind = 'photo_part' if member.endswith('.part') else 'hold' if member == 'originals.zip' else 'card_state'
+            try:
+                reservation = self.egress.command('reserve', case=case, module=kind, bytes=limit)
+            except (RuntimeError, requests.RequestException, ValueError):
+                raise StorageUnavailable('P115_STORAGE_BUDGET_UNAVAILABLE') from None
+            if not reservation:
+                raise StorageUnavailable('P115_STORAGE_BUDGET_LIMIT')
         try:
-            with self._request('GET', f'object/authenticated/{self.bucket}/{name}', stream=True) as response:
+            with self._request('GET', f'object/authenticated/{self.bucket}/{name}', stream=True,
+                               headers={'Accept-Encoding': 'identity'}) as response:
+                if reservation:
+                    length = response.headers.get('Content-Length', '')
+                    if not length.isascii() or not length.isdecimal() or int(length) > limit:
+                        raise StorageUnavailable('P106_STORAGE_DOWNLOAD_LIMIT')
                 for chunk in response.iter_content(chunk_size=65536):
                     data.extend(chunk)
                     if len(data) > limit:
@@ -140,6 +158,12 @@ class TestStorage:
             raise StorageUnavailable('P106_STORAGE_DOWNLOAD_FAILED') from None
         finally:
             self.record_traffic('read', name, len(data))
+        if reservation:
+            try:
+                self.egress.command('settle', id=reservation, bytes=len(data))
+            except (RuntimeError, requests.RequestException, ValueError):
+                # An uncertain settlement leaves the upper bound charged.
+                pass
         return bytes(data)
 
     def restore(self, root: Path, names=None):
