@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { researchAnalogues } from './ebay-analogues.mjs';
 
 const job = process.env.LOTNEXO_JOB;
 const secret = process.env.P094_PILOT_OPENAI_API_KEY;
@@ -50,10 +51,10 @@ function callback(operation, token, data) {
 let token;
 let countMode = false;
 const ebayBase = 'https://api.ebay.com';
-async function readBrowse(get, query, categoryId, facts = []) {
+async function readBrowse(get, query, categoryId, facts = [], requiredQuery = query) {
     if (typeof query !== 'string' || !query.trim() || query.length > 160)
         return {status:'NO_VERIFIED_QUERY', offers:[]};
-    const tokens = query.toLowerCase().match(/[a-z0-9]+/g) || [];
+    const tokens = requiredQuery.toLowerCase().match(/[a-z0-9]+/g) || [];
     if (!tokens.length) return {status:'NO_VERIFIED_QUERY', offers:[]};
     try {
         const params = {q:query, limit:'12'};
@@ -105,8 +106,12 @@ async function readEbay(payload) {
     };
     async function market(categoryId) {
         const facts = (payload.visual_facts || []).slice(0,8);
-        const browse = await readBrowse(get, payload.market_query, categoryId, facts);
-        if (!payload.search_image) return {browse};
+        const base = payload.market_query;
+        const refined = payload.refined_query || base;
+        let browse = await readBrowse(get, refined, categoryId, facts, base);
+        if (refined !== base && browse.status === 'NO_MATCHES')
+            browse = await readBrowse(get, base, categoryId, facts);
+        if (!payload.search_image) return {browse, analogues:await researchAnalogues(browse.offers, [], get)};
         const image = payload.search_image;
         if (typeof image !== 'string' || image.length > 700000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
             return {browse,image_browse:{status:'INVALID_IMAGE',offers:[]}};
@@ -122,23 +127,8 @@ async function readEbay(payload) {
             return JSON.parse(body);
         };
         const image_browse = await readBrowse(imageGet, payload.market_query, categoryId, facts);
-        const textUrls = new Set(browse.offers.map(offer=>offer.url));
-        image_browse.offers = await Promise.all(image_browse.offers.map(async (offer, index) => {
-            const text_match = textUrls.has(offer.url);
-            if (!text_match || index >= 3) return {...offer,text_match};
-            try {
-                const itemId = 'v1|' + offer.url.split('/').at(-1) + '|0';
-                const item = await get('/buy/browse/v1/item/' + encodeURIComponent(itemId), {});
-                if (item.itemId !== itemId) return {...offer,text_match};
-                const specifics = (Array.isArray(item.localizedAspects) ? item.localizedAspects : []).slice(0,24)
-                    .filter(row => typeof row.name === 'string' && typeof row.value === 'string')
-                    .map(row=>({name:row.name.slice(0,80),value:row.value.slice(0,120)}));
-                return {...offer,text_match,specifics};
-            } catch {
-                return {...offer,text_match};
-            }
-        }));
-        return {browse,image_browse};
+        const analogues = await researchAnalogues(browse.offers, image_browse.offers, get);
+        return {browse,image_browse,analogues};
     }
     try {
         const prefix = '/commerce/taxonomy/v1';

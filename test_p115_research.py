@@ -201,3 +201,15 @@ class P115ResearchTests(TestCase):
             self.assertEqual(loaded['commercial']['market_comparison']['UA'], incoming_ua)
             self.assertEqual(loaded['commercial']['customs'], customs)
             self.assertFalse(adapter.mock_calls)
+
+    def test_observed_features_refine_search_without_changing_verified_identity(self):
+        from p115_research import verified_search_phrase
+        card = {'fields': {'type': 'Pair of shoulder boards'},
+                'field_assessment': {'type': {'status': 'DIRECT_EVIDENCE'}},
+                'recognition_evidence': {'feature': [
+                    {'value': 'Anchor-design round buttons', 'photos': [3], 'status': 'PHOTO_OBSERVATION'},
+                    {'value': 'Gold-tone textile', 'photos': [4], 'status': 'PHOTO_OBSERVATION'},
+                    {'value': 'Solid gold', 'photos': [4], 'status': 'HYPOTHESIS'},
+                ]}}
+        self.assertEqual(verified_search_phrase(card, include_visual=False), 'shoulder boards')
+        self.assertEqual(verified_search_phrase(card), 'shoulder boards Anchor-design round buttons Gold-tone textile')

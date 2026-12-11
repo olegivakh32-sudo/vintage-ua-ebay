@@ -303,12 +303,18 @@ EBAY_BRIDGE_PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8">
 <title>Звірка eBay</title>
 {% if status == 'COUNT_PENDING' %}<script defer src="{{ url_for('github_receipt_script') }}"></script>{% endif %}
 <main data-count-state="{{ status }}"><h1>Звірка eBay</h1><p role="status">{{ message }}</p>
+{% if analogues %}<h2>Зіставлені пропозиції eBay</h2>
+{% for offer in analogues %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція
+{% if 'image' in offer.channels %} · знайдено за фото{% endif %}{% if 'text' in offer.channels %} · знайдено за текстом{% endif %}</p>
+{% if offer.specifics %}<details><summary>Характеристики за даними продавця</summary><ul>
+{% for row in offer.specifics %}<li>{{ row.name }} · {{ row.value }}</li>{% endfor %}</ul></details>{% endif %}
+{% endfor %}{% endif %}
 {% if image_browse %}<p>eBay · пошук за фото · {{ image_browse.status }}</p>
-{% for offer in image_browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · кандидат за фото і назвою{% if offer.text_match %} · знайдено обома способами{% endif %}{% if offer.matched_features %} · збіг у назві: {{ offer.matched_features|join(', ') }}{% endif %}</p>
+{% for offer in (image_browse.offers if not analogues else []) %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · кандидат за фото і назвою{% if offer.text_match %} · знайдено обома способами{% endif %}{% if offer.matched_features %} · збіг у назві: {{ offer.matched_features|join(', ') }}{% endif %}</p>
 {% if offer.specifics %}<details><summary>Характеристики аналога за оголошенням</summary><ul>{% for row in offer.specifics %}<li>{{ row.name }} · {{ row.value }}</li>{% endfor %}</ul></details>{% endif %}
 {% endfor %}{% endif %}
 {% if browse %}<p>eBay Browse · {{ browse.status }}</p>
-{% for offer in browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція{% if offer.matched_features %} · збіг у назві: {{ offer.matched_features|join(', ') }}{% endif %}</p>{% endfor %}{% endif %}
+{% for offer in (browse.offers if not analogues else []) %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція{% if offer.matched_features %} · збіг у назві: {{ offer.matched_features|join(', ') }}{% endif %}</p>{% endfor %}{% endif %}
 {% if candidates %}<ul>{% for row in candidates %}<li>{{ row.name }} · №{{ row.id }}</li>{% endfor %}</ul>{% endif %}
 <a href="{{ url_for('display', case_id=case_id) }}">Повернутися до картки</a></main></html>"""
 
@@ -1098,7 +1104,8 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                        'category_query': p115_category_type(verified_type or ''),
                        'category_facts': category_facts(before['commercial']),
                        'visual_facts': visual_category_facts(before['commercial']),
-                       'market_query': verified_search_phrase(before['commercial']) or verified_type or '',
+                       'market_query': verified_search_phrase(before['commercial'], include_visual=False) or verified_type or '',
+                       'refined_query': verified_search_phrase(before['commercial']) or verified_type or '',
                        'hold_sha256': before['case']['archive_sha256'],
                        'specifics_sha256': specifics_digest(before['commercial']), 'condition_id': condition}
             receipt = dict(payload)
@@ -1168,13 +1175,17 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                             or category_facts(card) != scope.get('category_facts', []))):
                     abort(409, 'Картку змінено. Запустіть нову звірку eBay.')
                 browse = result.get('browse')
-                if (verified_search_phrase(card) or evidence_product_type(card) or '') != scope.get('market_query'):
+                if (verified_search_phrase(card, include_visual=False) or evidence_product_type(card) or '') != scope.get('market_query'):
                     browse = None
                 if browse:
                     card.setdefault('commercial', {})['ebay_browse'] = browse | {'checked_at': result['checked_at'],
                                                                                 'query': scope.get('market_query')}
                 image_browse = result.get('image_browse') if (browse is not None
                     and scope.get('search_photo') == data['case']['main_photo']) else None
+                analogues = result.get('analogues') if browse is not None and (not scope.get('search_photo') or image_browse) else None
+                if analogues is not None:
+                    card.setdefault('commercial', {})['ebay_analogues'] = {
+                        'offers': analogues, 'checked_at': result['checked_at'], 'query': scope.get('market_query')}
                 if image_browse:
                     card.setdefault('commercial', {})['ebay_image_browse'] = image_browse | {
                         'checked_at': result['checked_at'], 'photo': scope['search_photo'],
@@ -1186,14 +1197,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                     card['commercial']['ebay_metadata']['verified_at'] = result['checked_at']
                     save_state(directory, 'commercial.json', card)
                     return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
-                                                  message='Метадані eBay збережено.', browse=browse, image_browse=image_browse)
+                                                  message='Метадані eBay збережено.', browse=browse, image_browse=image_browse, analogues=analogues)
                 if browse:
                     save_state(directory, 'commercial.json', card)
                 category_status = result.get('category_status')
                 message = ('Метадані eBay недоступні · ' + category_status
                            if category_status else 'Однозначної категорії не знайдено.')
                 return render_template_string(EBAY_BRIDGE_PAGE, status='DONE', case_id=case_id,
-                                              message=message, candidates=result.get('candidates'), browse=browse, image_browse=image_browse)
+                                              message=message, candidates=result.get('candidates'), browse=browse, image_browse=image_browse, analogues=analogues)
         pending = row['state'] in ('STAGED', 'CLAIMED')
         message = 'Очікуємо відповідь eBay.' if pending else 'Звірка eBay не завершилася. Перевірте доступ у GitHub.'
         return render_template_string(EBAY_BRIDGE_PAGE, status='COUNT_PENDING' if pending else 'DONE',

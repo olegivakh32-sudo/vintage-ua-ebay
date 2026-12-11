@@ -56,7 +56,7 @@ def research(directory, case, album, current):
     # Search the prior authenticated product identity before falling back to catalogue OCR
     # matches or a decoded GTIN. Never publish raw OCR or seller form text to providers.
     gtin = summary['queries'][0]['value'] if len(summary['queries']) == 1 else ''
-    known = verified_search_phrase(current)
+    known = verified_search_phrase(current, include_visual=False)
     phrase = known or ' '.join(filter(None, (candidate.get('brand'), candidate.get('model')))) or gtin
     saved = current.get('recognition_evidence') or {}
     evidence = {}
@@ -68,7 +68,11 @@ def research(directory, case, album, current):
                 and all(type(index) is int and 1 <= index <= len(case['photo_sha256'])
                         for index in row['photos'])
             ]
-    search_phrase = phrase or evidence_phrase('', evidence)
+    search_phrase = verified_search_phrase(current) if known else phrase or evidence_phrase('', evidence)
+    hints = analogue_search_hints(current, known) if (
+        case.get('archive_sha256') and current.get('hold_archive_sha256') == case['archive_sha256']) else []
+    if search_phrase and hints and len(search_phrase) + len(hints[0]['value']) < 160:
+        search_phrase = f"{search_phrase} {hints[0]['value']}"
     from sellable_scope import scope_components
 
     fields = current.get('fields') or {}
@@ -100,7 +104,7 @@ def research(directory, case, album, current):
         reason = 'DISABLED_BY_CONFIGURATION' if not online else 'NO_VERIFIED_QUERY'
         for key in ('archive_search', 'catalogue_fallback'):
             selected[key] = {'status': reason, 'urls': []}
-    selected.update(photo_audit=summary, catalogue_photo_leads=catalogue, marking_review=repeated_markings(album))
+    selected.update(analogue_search_hints=hints, photo_audit=summary, catalogue_photo_leads=catalogue, marking_review=repeated_markings(album))
     from p115_ebay_metadata import automatic_category, evidence_product_type, verify_specifics
     from requests import RequestException
 
@@ -127,7 +131,37 @@ def card_identity(card):
     return {key: value for key, value in values.items() if isinstance(value, str) and value.strip()}
 
 
-def verified_search_phrase(card):
+def analogue_search_hints(card, identity):
+    """Repeated claims in distinct offers may guide discovery, never populate fields."""
+    from datetime import datetime, timedelta, timezone
+
+    matches = (card.get('commercial') or {}).get('ebay_analogues') or {}
+    if not identity or matches.get('query') != identity:
+        return []
+    try:
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(matches['checked_at'])
+    except (KeyError, TypeError, ValueError):
+        return []
+    if not timedelta(0) <= age <= timedelta(hours=24):
+        return []
+    candidates = {}
+    accepted = {'material', 'country of origin', 'country/region of manufacture', 'era', 'period', 'model'}
+    for offer in matches.get('offers', [])[:12]:
+        url = offer.get('url', '')
+        if not re.fullmatch(r'https://www\.ebay\.com/itm/[0-9]{9,15}', url):
+            continue
+        for row in offer.get('specifics', [])[:24]:
+            name, value = row['name'].casefold(), row['value'].strip()
+            if name not in accepted or not re.fullmatch(r"[\w .,'&-]{3,48}", value):
+                continue
+            entry = candidates.setdefault((name, value.casefold()), {'field': name, 'value': value, 'urls': set()})
+            entry['urls'].add(url)
+    eligible = [entry | {'urls': sorted(entry['urls']), 'status': 'DISCOVERY_ONLY'}
+                for entry in candidates.values() if len(entry['urls']) >= 2]
+    return sorted(eligible, key=lambda entry: (-len(entry['urls']), entry['field'], entry['value']))[:4]
+
+
+def verified_search_phrase(card, *, include_visual=True):
     from catalog_policy import p115_category_type
 
     fields = card.get('fields') or {}
@@ -140,22 +174,20 @@ def verified_search_phrase(card):
                 and (assessment.get('status') == 'DOCUMENTED_REFERENCE' or
                      (name != 'model' and assessment.get('status') == 'DIRECT_EVIDENCE'))):
             values[name] = p115_category_type(value) if name == 'type' else value
-    if 'brand' in values and 'model' in values:
-        return ' '.join(dict.fromkeys(values.values()))[:160]
-    if not values.get('type'):
+    if not values.get('type') and not {'brand', 'model'} <= values.keys():
         return ''
     terms = list(dict.fromkeys(values.values()))
-    material = fields.get('material')
-    if (isinstance(material, str) and re.fullmatch(r"[\w -]{3,24}", material)
-            and (proof.get('material') or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')):
-        terms.append(material)
-    for row in (card.get('recognition_evidence') or {}).get('symbol', []):
-        value = row.get('value')
-        if (row.get('status') == 'PHOTO_OBSERVATION' and len(set(row.get('photos') or [])) >= 2
-                and isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z -]{4,44}", value)):
-            terms.append(value)
-            break
-    return ' '.join(dict.fromkeys(terms))[:160]
+    if include_visual:
+        from p115_ebay_metadata import visual_category_facts
+
+        material = fields.get('material')
+        if (isinstance(material, str) and re.fullmatch(r"[\w -]{3,24}", material)
+                and (proof.get('material') or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')):
+            terms.append(material)
+        for fact in visual_category_facts(card)[:2]:
+            if len(' '.join([*terms, fact])) <= 160 and fact.casefold() not in ' '.join(terms).casefold():
+                terms.append(fact)
+    return ' '.join(terms)[:160]
 
 
 def verified_sale(entry):

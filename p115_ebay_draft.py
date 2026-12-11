@@ -26,7 +26,7 @@ def active_browse_evidence(card):
     from p115_research import verified_search_phrase
 
     browse = (card.get('commercial') or {}).get('ebay_browse') or {}
-    query = verified_search_phrase(card) or evidence_product_type(card)
+    query = verified_search_phrase(card, include_visual=False) or evidence_product_type(card)
     if not query or browse.get('query') != query:
         return None
     try:
