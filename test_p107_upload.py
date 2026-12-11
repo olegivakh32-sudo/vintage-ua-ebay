@@ -170,3 +170,29 @@ class P107UploadTests(TestCase):
             with web.get(location + '/originals.zip', base_url=self.origin, headers=self.headers) as reply:
                 with ZipFile(BytesIO(reply.get_data())) as package:
                     self.assertEqual(package.read('photos/01.png'), original)
+
+    def test_verified_warm_hold_and_upload_retry_use_no_remote_photo_reads(self):
+        from unittest.mock import patch
+
+        store = Remote()
+        case = 'a' * 32
+        photo = self.pictures(1)[0]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            uploads = Uploads(root, store)
+            uploads.restore()
+            uploads.begin(case, self.description([photo])['files'])
+            uploads.accept(case, 0, 0, photo, sha256(photo).hexdigest())
+            with patch.object(store, 'get', wraps=store.get) as remote:
+                uploads.accept(case, 0, 0, photo, sha256(photo).hexdigest())
+                remote.assert_not_called()
+            uploads.finish(case, 1)
+            saved = (root / case / 'originals.zip').read_bytes()
+            with patch.object(store, 'get', wraps=store.get) as remote:
+                Uploads(root, store).restore()
+                self.assertFalse(any(call.args[0].endswith('.part') for call in remote.call_args_list))
+            (root / case / 'originals.zip').write_bytes(b'damaged')
+            with patch.object(store, 'get', wraps=store.get) as remote:
+                Uploads(root, store).restore()
+                self.assertEqual(sum(call.args[0].endswith('.part') for call in remote.call_args_list), 1)
+            self.assertEqual((root / case / 'originals.zip').read_bytes(), saved)

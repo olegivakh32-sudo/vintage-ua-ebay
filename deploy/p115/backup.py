@@ -260,6 +260,27 @@ def gpg_command(work):
             'loopback', '--passphrase-fd', '0']
 
 
+def inventory_fingerprint(entries):
+    if not entries or any(not row.get('etag') or not row.get('updated_at') for row in entries.values()):
+        return None
+    return sha256(json.dumps(entries, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def checked_photo_base(target, run, digest, fingerprint):
+    if not re.fullmatch('[0-9]{1,24}', run) or not re.fullmatch('[a-f0-9]{64}', digest) or not fingerprint:
+        raise BackupError('Database-only mode requires a trusted photo base and versioned inventory')
+    name = f'p116-{run}.manifest.json'
+    with target.request('GET', f'object/authenticated/{target.bucket}/{name}') as response:
+        raw = response.read(MIB + 1)
+    if len(raw) > MIB or sha256(raw).hexdigest() != digest:
+        raise BackupError('Photo base manifest digest mismatch')
+    base = json.loads(raw)
+    if (base.get('version') != 1 or base.get('run') != run or base.get('mode') != 'full'
+            or base.get('source_inventory_sha256') != fingerprint):
+        raise BackupError('Photo base does not match current versioned Storage')
+    return {'manifest': name, 'sha256': digest, 'source_inventory_sha256': fingerprint}
+
+
 def verify_restore(ciphertext, work, key, bin_dir):
     decoded = work / 'decoded.tar'
     command([*gpg_command(work), '--decrypt', '-o', decoded, ciphertext], data=key)
@@ -274,7 +295,14 @@ def verify_restore(ciphertext, work, key, bin_dir):
         with (objects / name).open('rb') as stream:
             if file_digest(stream, 'sha256').hexdigest() != row['sha256']:
                 raise BackupError('Restored object digest mismatch')
-    holds = verify_hold_parts(objects)
+    if manifest:
+        holds = verify_hold_parts(objects)
+    else:
+        base = json.loads((restored / 'photo-base.json').read_bytes())
+        if not re.fullmatch(r'p116-[0-9]{1,24}\.manifest\.json', base['manifest']) or not re.fullmatch(
+                '[a-f0-9]{64}', base['sha256']):
+            raise BackupError('Invalid database-only photo base reference')
+        holds = 0
     with local_database(bin_dir, work) as restore_env:
         command([bin_dir / 'pg_restore', '--exit-on-error', '--no-owner', '--no-acl',
                  '-d', 'postgres', restored / 'schema.dump'], env=restore_env)
@@ -330,7 +358,13 @@ def main():
     bin_dir = Path(need('P116_PG_BIN'))
     part_limit = target.private_bucket()
     before = source.inventory()
-    if not before or sum(row['size'] for row in before.values()) >= limit:
+    fingerprint = inventory_fingerprint(before)
+    base_run = os.environ.get('P116_PHOTO_BASE_RUN')
+    base_hash = os.environ.get('P116_PHOTO_BASE_SHA256')
+    if bool(base_run) != bool(base_hash):
+        raise BackupError('Supply both photo base run and manifest SHA-256')
+    base = checked_photo_base(target, base_run, base_hash, fingerprint) if base_run else None
+    if not before or (not base and sum(row['size'] for row in before.values()) >= limit):
         raise BackupError('Source storage exceeds approved size or is empty')
     with TemporaryDirectory(prefix='p116-', dir=need('RUNNER_TEMP')) as tmp:
         work = Path(tmp)
@@ -339,12 +373,15 @@ def main():
         objects = payload / 'objects'
         objects.mkdir()
         manifest = {}
-        for name, entry in before.items():
-            with (objects / name).open('xb') as output:
-                manifest[name] = entry | {'sha256': source.download(name, entry['size'], output)}
-        for name, row in manifest.items():
-            if source.download(name, row['size']) != row['sha256']:
-                raise BackupError('Source object changed')
+        if base:
+            (payload / 'photo-base.json').write_text(json.dumps(base, sort_keys=True))
+        else:
+            for name, entry in before.items():
+                with (objects / name).open('xb') as output:
+                    manifest[name] = entry | {'sha256': source.download(name, entry['size'], output)}
+            for name, row in manifest.items():
+                if (not row.get('etag') or not row.get('updated_at')) and source.download(name, row['size']) != row['sha256']:
+                    raise BackupError('Unversioned source object changed')
         if before != source.inventory():
             raise BackupError('Source inventory changed')
         (payload / 'storage.json').write_text(json.dumps(manifest, sort_keys=True))
@@ -363,6 +400,7 @@ def main():
         split_dir.mkdir()
         run = need('GITHUB_RUN_ID')
         index = split_archive(encrypted, split_dir, run, part_limit)
+        index.update(mode='database-only' if base else 'full', source_inventory_sha256=fingerprint)
         index_file = work / f'p116-{run}.manifest.json'
         index_file.write_text(json.dumps(index, sort_keys=True, separators=(',', ':')))
         if index_file.stat().st_size > min(part_limit, MIB):
@@ -378,7 +416,7 @@ def main():
         target.save(index_file.name, index_file)
         if target.download(index_file.name, index_file.stat().st_size) != manifest_hash:
             raise BackupError('Stored manifest digest mismatch')
-        print(f"PASS backup {index_file.name} objects={objects_count} holds={holds} parts={len(index['parts'])} "
+        print(f"PASS backup {index_file.name} mode={index['mode']} objects={objects_count} holds={holds} parts={len(index['parts'])} "
               f"bytes={index['archive_bytes']} sha256={index['archive_sha256']} manifest_sha256={manifest_hash}")
 
 

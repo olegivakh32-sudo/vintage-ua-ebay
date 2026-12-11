@@ -1,6 +1,6 @@
 """Resumable owner-only photo intake for the P107 test server."""
 
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from io import BytesIO
 import json
 from pathlib import Path
@@ -97,9 +97,12 @@ class Uploads:
         stage_ids = {name[:32] for name in self.names if MEMBER.fullmatch(name)}
         if not new <= drafts or not stage_ids <= drafts or len(drafts - new) > 1:
             raise StorageUnavailable('P107_INCOMPLETE_STORAGE')
+        if any(path.parent.name not in new | {name[:32] for name in self.names if name.endswith('-originals.zip')}
+               for path in self.root.glob('*/case.json')):
+            raise StorageUnavailable('P107_CACHE_SCOPE_MISMATCH')
         legacy = {name for name in self.names if not MEMBER.fullmatch(name) and name[:32] not in new}
         self.store.restore(self.root, legacy)
-        if len(list(self.root.glob('*/case.json'))) + len(drafts) > CASE_LIMIT:
+        if sum(path.parent.name not in drafts for path in self.root.glob('*/case.json')) + len(drafts) > CASE_LIMIT:
             raise StorageUnavailable('P107_CASE_LIMIT')
         for case in sorted(drafts):
             draft = json.loads(self.store.get(f'{case}-draft.json', STATE_LIMIT))
@@ -109,7 +112,8 @@ class Uploads:
             raise StorageUnavailable('P107_QUOTA_LIMIT')
         for case in sorted(new):
             final = json.loads(self.store.get(f'{case}-final.json', STATE_LIMIT))
-            self.assemble(case, final['main_photo'])
+            if not self.cached_hold_matches(case, final):
+                self.assemble(case, final['main_photo'], expected=final['archive_sha256'])
             if load(self.root / case / 'case.json')['archive_sha256'] != final['archive_sha256']:
                 raise StorageUnavailable('P107_RESTORE_HASH_MISMATCH')
             self.completed[case] = final
@@ -117,6 +121,21 @@ class Uploads:
                 name = f'{case}-{member}'
                 if name in self.names:
                     durable_report(self.root / case / member, json.loads(self.store.get(name, STATE_LIMIT)))
+
+    def cached_hold_matches(self, case, final):
+        directory = self.root / case
+        try:
+            card = load(directory / 'case.json')
+            draft = self.drafts[case]
+            if (card['id'] != case or card['lot'] != draft['lot']
+                    or card['main_photo'] != final['main_photo']
+                    or card['archive_sha256'] != final['archive_sha256']
+                    or card['photo_sha256'] != [row['sha256'] for row in draft['files']]):
+                return False
+            with (directory / 'originals.zip').open('rb') as stream:
+                return file_digest(stream, 'sha256').hexdigest() == final['archive_sha256']
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
 
     def used(self):
         legacy = sum(path.stat().st_size for path in self.root.glob('*/originals.zip')
@@ -169,13 +188,15 @@ class Uploads:
                 or not raw or sha256(raw).hexdigest() != digest):
             raise ValueError('Частина фото пошкоджена або має неправильний розмір.')
         name = self.key(case, index, part)
+        cached = self.root / '.p107-parts' / name
         if name in self.names:
-            # Never acknowledge different bytes as a successful retry.
+            if cached.is_file() and cached.read_bytes() == raw:
+                return
             if self.store.get(name, PART) != raw:
                 raise ValueError('Цю частину вже збережено з іншою контрольною сумою.')
-            return
-        self.store.save_member(name, raw)
-        self.names.add(name)
+        else:
+            self.store.save_member(name, raw)
+            self.names.add(name)
         cache = self.root / '.p107-parts'
         try:
             cache.mkdir(exist_ok=True, mode=0o700)
@@ -208,11 +229,25 @@ class Uploads:
             raise ValueError('Контрольна сума фото не збігається. Скасуйте й виберіть оригінали знову.')
         return bytes(output)
 
-    def assemble(self, case, main):
+    def assemble(self, case, main, *, expected=None):
         draft = self.drafts[case]
         files = [UploadPhoto(self, case, index, row) for index, row in enumerate(draft['files'])]
-        save_case(self.root, draft['lot'], files, main, case_id=case, preserve_order=True,
-                  max_frames=self.max_frames, allow_duplicates=self.max_frames > MAX_FRAMES)
+        from tempfile import TemporaryDirectory
+
+        destination = self.root / case
+        if not destination.exists() and expected is None:
+            save_case(self.root, draft['lot'], files, main, case_id=case, preserve_order=True,
+                      max_frames=self.max_frames, allow_duplicates=self.max_frames > MAX_FRAMES)
+            return
+        with TemporaryDirectory(dir=self.root, prefix='.p107-rebuild-') as work:
+            staging = Path(work)
+            save_case(staging, draft['lot'], files, main, case_id=case, preserve_order=True,
+                      max_frames=self.max_frames, allow_duplicates=self.max_frames > MAX_FRAMES)
+            if expected and load(staging / case / 'case.json')['archive_sha256'] != expected:
+                raise StorageUnavailable('P107_RESTORE_HASH_MISMATCH')
+            destination.mkdir(mode=0o700, exist_ok=True)
+            for member in ('originals.zip', 'case.json'):
+                (staging / case / member).replace(destination / member)
 
     def finish(self, case, main):
         if case in self.completed:
@@ -312,6 +347,11 @@ def thumbnail_response(directory, index):
     if not 1 <= index <= len(case['photo_sha256']):
         abort(404)
     etag = 'thumbnail-v1-' + case['photo_sha256'][index - 1]
+    if request.if_none_match.contains_weak(etag):
+        response = send_file(BytesIO(), mimetype='image/jpeg', conditional=False, etag=etag)
+        response.status_code = 304
+        response.headers['Cache-Control'] = 'private, no-cache'
+        return response
     cache = directory / '.thumbnails'
     target = cache / f'{index:02d}-{etag}.jpg'
     if not target.is_file():

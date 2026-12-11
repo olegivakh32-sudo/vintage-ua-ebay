@@ -1,6 +1,7 @@
 """Dedicated Render entry point. Local storage is an expendable cache."""
 
 import argparse
+from contextlib import nullcontext
 import json
 import os
 import re
@@ -51,8 +52,13 @@ def main():
             parser.error('P115 requires a verified OCR build. Run bash deploy/p115/build.sh.')
         print('P115 Tesseract OCR ready (eng, ukr)', flush=True)
     storage = UploadStorage.from_env(acceptance=acceptance)
-    with TemporaryDirectory(prefix='lotnexo-p106-') as directory:
+    cached_root = os.environ.get('LOTNEXO_PRIVATE_CACHE_ROOT') if acceptance else None
+    manager = nullcontext(cached_root) if cached_root else TemporaryDirectory(prefix='lotnexo-p106-')
+    with manager as directory:
         root = Path(directory)
+        if cached_root and (not root.is_absolute() or root.is_symlink() or not root.is_dir()
+                            or root.stat().st_mode & 0o077 or root.stat().st_uid != os.getuid()):
+            parser.error('P115 cache must be an existing owner-only directory.')
         uploads = Uploads(root, storage, max_frames=INTAKE_LIMIT)
         uploads.restore()
         analysis = PhotoAnalysis(uploads)

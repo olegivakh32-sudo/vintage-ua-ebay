@@ -130,7 +130,7 @@ class TestStorage:
             raise StorageUnavailable('P106_STORAGE_INCOMPLETE')
         for case in sorted(cases):
             directory = root / case
-            directory.mkdir(mode=0o700)
+            directory.mkdir(mode=0o700, exist_ok=True)
             archive = directory / 'originals.zip'
             archive.write_bytes(self.get(f'{case}-originals.zip', ARCHIVE_LIMIT))
             seal, _ = verified_inputs(archive)
