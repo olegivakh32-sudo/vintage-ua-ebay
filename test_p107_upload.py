@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-from lotnexo_p105 import create_app
+from lotnexo_p105 import create_app, load
 from p107_upload import PART, Uploads
 import test_p106_storage
 
@@ -196,3 +196,37 @@ class P107UploadTests(TestCase):
                 Uploads(root, store).restore()
                 self.assertEqual(sum(call.args[0].endswith('.part') for call in remote.call_args_list), 1)
             self.assertEqual((root / case / 'originals.zip').read_bytes(), saved)
+
+    def test_lazy_intake_loads_only_requested_photo_and_card(self):
+        store = Remote()
+        case = 'a' * 32
+        photos = self.pictures(2)
+        with TemporaryDirectory() as first, TemporaryDirectory() as second:
+            uploads = Uploads(Path(first), store)
+            uploads.restore()
+            uploads.begin(case, self.description(photos)['files'])
+            for index, photo in enumerate(photos):
+                uploads.accept(case, index, 0, photo, sha256(photo).hexdigest())
+            uploads.finish(case, 2)
+            store.put(case, 'commercial.json', b'{"status":"REVIEW"}')
+            restored = Uploads(Path(second), store, lazy=True)
+            with patch.object(store, 'get', wraps=store.get) as reads:
+                restored.restore()
+                self.assertFalse(any(call.args[0].endswith(('.part', 'commercial.json')) for call in reads.call_args_list))
+                client = create_app(restored.root, self.password, storage=store, render_origin=self.origin,
+                                    uploads=restored).test_client()
+                url = '/case/' + case
+                with client.get(url + '/card.json', base_url=self.origin, headers=self.headers) as report:
+                    self.assertEqual(report.json['commercial']['status'], 'REVIEW')
+                self.assertFalse(any(call.args[0].endswith('.part') for call in reads.call_args_list))
+                with client.get(url + '/photo/2?thumbnail=1', base_url=self.origin, headers=self.headers) as picture:
+                    self.assertEqual(picture.status_code, 200)
+                    etag = picture.headers['ETag']
+                with client.get(url + '/photo/2?thumbnail=1', base_url=self.origin,
+                                headers=self.headers | {'If-None-Match': etag}) as cached:
+                    self.assertEqual(cached.status_code, 304)
+                self.assertEqual([call.args[0] for call in reads.call_args_list if call.args[0].endswith('.part')],
+                                 [f'{case}-01-0.part'])
+                self.assertFalse((restored.root / case / 'originals.zip').exists())
+                restored.ensure_archive(case)
+                self.assertEqual(load(restored.root / case / 'case.json')['main_photo'], 2)

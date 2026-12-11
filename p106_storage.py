@@ -1,5 +1,6 @@
 """Private persistent storage for the isolated P106 Render service."""
 
+from collections import Counter
 import json
 import os
 import re
@@ -41,6 +42,8 @@ class TestStorage:
         self.uid = uid
         self._client = local()
         self._token_lock = Lock()
+        self._traffic_lock = Lock()
+        self._traffic = Counter()
         self.token = ''
         self.expires = 0
 
@@ -108,7 +111,22 @@ class TestStorage:
         with self._request('POST', f'object/{self.bucket}/{case_id}-{member}', data=data,
                            headers={'Content-Type': 'application/zip' if archive else 'application/json',
                                     'x-upsert': 'false' if archive else 'true'}):
-            pass
+            self.record_traffic('write', f'{case_id}-{member}', len(data))
+
+    def record_traffic(self, operation, name, length):
+        case, _, member = name.partition('-')
+        kind = 'photo_part' if member.endswith('.part') else 'hold' if member == 'originals.zip' else 'card_state'
+        with self._traffic_lock:
+            self._traffic[case, kind, operation] += length
+
+    def traffic_receipt(self, remaining=None):
+        with self._traffic_lock:
+            records = [{'case': case, 'module': kind, 'operation': operation, 'bytes': count}
+                       for (case, kind, operation), count in sorted(self._traffic.items())]
+        downloaded = sum(row['bytes'] for row in records if row['operation'] == 'read')
+        return {'scope': 'process_storage_payloads', 'reads_bytes': downloaded, 'records': records,
+                'configured_remaining_bytes': remaining,
+                'warning': remaining is not None and downloaded * 10 >= remaining * 8}
 
     def get(self, name, limit):
         data = bytearray()
@@ -120,6 +138,8 @@ class TestStorage:
                         raise StorageUnavailable('P106_STORAGE_DOWNLOAD_LIMIT')
         except requests.RequestException:
             raise StorageUnavailable('P106_STORAGE_DOWNLOAD_FAILED') from None
+        finally:
+            self.record_traffic('read', name, len(data))
         return bytes(data)
 
     def restore(self, root: Path, names=None):

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from shutil import rmtree
 from tempfile import NamedTemporaryFile
-from threading import Lock
+from threading import Lock, RLock
 from zipfile import ZipFile
 
 from flask import abort, jsonify, request, send_file, url_for
@@ -51,7 +51,7 @@ class UploadStorage(TestStorage):
             with self._request('POST', f'object/{self.bucket}/{name}', data=data,
                                headers={'Content-Type': 'application/octet-stream' if name.endswith('.part')
                                         else 'application/json', 'x-upsert': 'false'}):
-                pass
+                self.record_traffic('write', name, len(data))
         except StorageUnavailable:
             # A connection may have dropped after Supabase committed the object.
             if self.get(name, len(data)) != data:
@@ -82,13 +82,16 @@ def manifest(rows, max_frames=MAX_FRAMES):
 
 
 class Uploads:
-    def __init__(self, root, store, *, max_frames=MAX_FRAMES):
+    def __init__(self, root, store, *, max_frames=MAX_FRAMES, lazy=False):
         self.root = root
         self.max_frames = max_frames
         self.store = store
         self.drafts = {}
         self.completed = {}
         self.names = set()
+        self.lazy = lazy
+        self.loaded_state = set()
+        self.cache_lock = RLock()
 
     def restore(self):
         self.names = self.store.objects()
@@ -112,15 +115,54 @@ class Uploads:
             raise StorageUnavailable('P107_QUOTA_LIMIT')
         for case in sorted(new):
             final = json.loads(self.store.get(f'{case}-final.json', STATE_LIMIT))
-            if not self.cached_hold_matches(case, final):
-                self.assemble(case, final['main_photo'], expected=final['archive_sha256'])
-            if load(self.root / case / 'case.json')['archive_sha256'] != final['archive_sha256']:
-                raise StorageUnavailable('P107_RESTORE_HASH_MISMATCH')
             self.completed[case] = final
+            if not self.lazy:
+                self.ensure_archive(case)
+                self.load_state(case)
+                continue
+            draft = self.drafts[case]
+            hashes = [row['sha256'] for row in draft['files']]
+            if (type(final['main_photo']) is not int or not 1 <= final['main_photo'] <= len(hashes)
+                    or not HASH.fullmatch(final['archive_sha256'])):
+                raise StorageUnavailable('P107_RESTORE_HASH_MISMATCH')
+            directory = self.root / case
+            directory.mkdir(mode=0o700, exist_ok=True)
+            durable_report(directory / 'case.json', {
+                'id': case, 'lot': draft['lot'], 'archive_sha256': final['archive_sha256'],
+                'photo_sha256': hashes, 'main_photo': final['main_photo'],
+                'photo_order': list(range(1, len(hashes) + 1)),
+            })
+
+    def load_state(self, case):
+        if case not in self.completed:
+            return
+        with self.cache_lock:
+            if case in self.loaded_state:
+                return
             for member in STATE_FILES:
                 name = f'{case}-{member}'
                 if name in self.names:
                     durable_report(self.root / case / member, json.loads(self.store.get(name, STATE_LIMIT)))
+            self.loaded_state.add(case)
+
+    def ensure_archive(self, case):
+        final = self.completed.get(case)
+        if final is None:
+            return
+        with self.cache_lock:
+            archive = self.root / case / 'originals.zip'
+            if not archive.is_file() or not self.cached_hold_matches(case, final):
+                self.assemble(case, final['main_photo'], expected=final['archive_sha256'])
+                if self.lazy:
+                    self.clear_parts(case)
+
+    def photo_bytes(self, directory, index):
+        with self.cache_lock:
+            if (directory / 'originals.zip').is_file():
+                with ZipFile(directory / 'originals.zip') as archive:
+                    name = json.loads(archive.read('lot.json'))['photos'][index - 1]
+                    return archive.read(name)
+            return self.read_photo(directory.name, index - 1, self.drafts[directory.name]['files'][index - 1])
 
     def cached_hold_matches(self, case, final):
         directory = self.root / case
@@ -197,6 +239,9 @@ class Uploads:
         else:
             self.store.save_member(name, raw)
             self.names.add(name)
+        self.cache_part(name, raw)
+
+    def cache_part(self, name, raw):
         cache = self.root / '.p107-parts'
         try:
             cache.mkdir(exist_ok=True, mode=0o700)
@@ -215,18 +260,24 @@ class Uploads:
     def read_photo(self, case, index, row):
         digest = sha256()
         output = bytearray()
+        to_cache = []
         for part in range((row['size'] + PART - 1) // PART):
             name = self.key(case, index, part)
             if name not in self.names:
                 raise ValueError('Деякі частини ще не завантажено.')
             cached = self.root / '.p107-parts' / name
-            data = cached.read_bytes() if cached.is_file() else self.store.get(name, PART)
+            from_cache = cached.is_file()
+            data = cached.read_bytes() if from_cache else self.store.get(name, PART)
             if len(data) != min(PART, row['size'] - part * PART):
                 raise ValueError('Розмір збереженої частини не збігається.')
+            if self.lazy and not from_cache:
+                to_cache.append((name, len(output), len(data)))
             digest.update(data)
             output.extend(data)
         if digest.hexdigest() != row['sha256']:
             raise ValueError('Контрольна сума фото не збігається. Скасуйте й виберіть оригінали знову.')
+        for name, offset, length in to_cache:
+            self.cache_part(name, bytes(output[offset:offset + length]))
         return bytes(output)
 
     def assemble(self, case, main, *, expected=None):
@@ -318,12 +369,15 @@ class UploadPhoto:
 _thumbnail_lock = Lock()
 
 
-def build_thumbnail(directory, index, expected, target):
+def build_thumbnail(directory, index, expected, target, read_photo=None):
     if target.is_file():
         return
-    with ZipFile(directory / 'originals.zip') as archive:
-        name = json.loads(archive.read('lot.json'))['photos'][index - 1]
-        raw = archive.read(name)
+    if read_photo is None:
+        with ZipFile(directory / 'originals.zip') as archive:
+            name = json.loads(archive.read('lot.json'))['photos'][index - 1]
+            raw = archive.read(name)
+    else:
+        raw = read_photo(directory, index)
     if sha256(raw).hexdigest() != expected:
         abort(409, 'Контрольна сума оригіналу не збігається.')
     cache = target.parent
@@ -342,7 +396,7 @@ def build_thumbnail(directory, index, expected, target):
             pending.unlink(missing_ok=True)
 
 
-def thumbnail_response(directory, index):
+def thumbnail_response(directory, index, read_photo=None):
     case = load(directory / 'case.json')
     if not 1 <= index <= len(case['photo_sha256']):
         abort(404)
@@ -356,7 +410,7 @@ def thumbnail_response(directory, index):
     target = cache / f'{index:02d}-{etag}.jpg'
     if not target.is_file():
         with _thumbnail_lock:
-            build_thumbnail(directory, index, case['photo_sha256'][index - 1], target)
+            build_thumbnail(directory, index, case['photo_sha256'][index - 1], target, read_photo)
     response = send_file(target, mimetype='image/jpeg', conditional=True, etag=etag)
     response.headers['Cache-Control'] = 'private, no-cache'
     return response

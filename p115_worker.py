@@ -49,12 +49,14 @@ def free_result(root, job):
                                      or (card.get('p115_analysis') or {}).get('status') == 'PAID_COMPLETE')}
 
 
-def process(queue, root, paid_adapter=None, *, save=None):
+def process(queue, root, paid_adapter=None, *, save=None, hydrate=None):
     """The adapter prepares a quote before receiving admission to send one request."""
     job = queue.claim()
     if not job:
         return False
     try:
+        if hydrate:
+            hydrate(job['case_id'])
         result = free_result(root, job)
     except (ValueError, OSError):
         queue.reject(job)
@@ -91,15 +93,17 @@ def process(queue, root, paid_adapter=None, *, save=None):
     return True
 
 
-def import_results(queue, root, save, owner, case_id):
+def import_results(queue, root, save, owner, case_id, *, hydrate=None):
     with card_lock(case_id):
-        _import_results(queue, root, save, owner, case_id)
+        _import_results(queue, root, save, owner, case_id, hydrate=hydrate)
 
 
-def _import_results(queue, root, save, owner, case_id):
+def _import_results(queue, root, save, owner, case_id, *, hydrate=None):
     from lotnexo_p105 import load
 
     for job in queue.results(owner, case_id):
+        if hydrate:
+            hydrate(case_id)
         directory, _ = checked_case(root, job)
         result = json.loads(job['result'])
         if result['hold_archive_sha256'] != job['seal']:
@@ -161,7 +165,7 @@ def _import_results(queue, root, save, owner, case_id):
         queue.imported(job)
 
 
-def serve_worker(queue, root, paid_adapter=None, *, save=None, wakeup=None, paid_recovery=None):
+def serve_worker(queue, root, paid_adapter=None, *, save=None, wakeup=None, paid_recovery=None, hydrate=None):
     """Run the worker. Without an adapter the process is always free."""
     import logging
     from threading import Event
@@ -180,13 +184,15 @@ def serve_worker(queue, root, paid_adapter=None, *, save=None, wakeup=None, paid
                     paid_recovery()
                 for case_id in queue.ready_cases('owner'):
                     try:
+                        if hydrate:
+                            hydrate(case_id)
                         import_results(queue, root, save, 'owner', case_id)
                     except Exception as error:
                         logger.error('Card recovery error: %s', type(error).__name__)
             except Exception as error:
                 logger.error('Recovery queue error: %s', type(error).__name__)
         try:
-            if process(queue, root, paid_adapter, save=save):
+            if process(queue, root, paid_adapter, save=save, hydrate=hydrate):
                 idle_wait = 2
                 continue
         except Exception as error:

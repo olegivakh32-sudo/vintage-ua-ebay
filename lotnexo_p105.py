@@ -553,9 +553,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         cases = [load(path) for path in sorted(root.glob('[0-9a-f]*/case.json'))]
         return render_template_string(PAGE, case=None, cases=cases, uploads=uploads is not None, upload_limit=uploads.max_frames if uploads else MAX_FRAMES)
 
-    def get_case(case_id):
+    def get_case(case_id, *, hydrate=True):
         try:
-            return case_directory(root, case_id)
+            directory = case_directory(root, case_id)
+            if uploads and uploads.lazy:
+                uploads.load_state(case_id)
+                if hydrate:
+                    uploads.ensure_archive(case_id)
+            return directory
         except ValueError:
             abort(404)
 
@@ -566,7 +571,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.post('/case/<case_id>/selection')
     def selection(case_id):
-        directory = get_case(case_id)
+        directory = get_case(case_id, hydrate=False)
         count = len(load(directory / 'case.json')['photo_sha256'])
         try:
             order = [int(part.strip()) for part in request.form.get('order', '').split(',')]
@@ -596,11 +601,21 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.get('/case/<case_id>/photo/<int:index>')
     def photo(case_id, index):
-        directory = get_case(case_id)
+        directory = get_case(case_id, hydrate=False)
         if uploads and request.args.get('thumbnail') == '1':
             from p107_upload import thumbnail_response
 
-            return thumbnail_response(directory, index)
+            return thumbnail_response(directory, index, uploads.photo_bytes if uploads.lazy else None)
+        if uploads and uploads.lazy:
+            hashes = load(directory / 'case.json')['photo_sha256']
+            if not 1 <= index <= len(hashes):
+                abort(404)
+            raw = uploads.photo_bytes(directory, index)
+            if sha256(raw).hexdigest() != hashes[index - 1]:
+                abort(409, 'Контрольна сума оригіналу не збігається.')
+            with Image.open(BytesIO(raw)) as image:
+                mimetype = image.get_format_mimetype()
+            return send_file(BytesIO(raw), mimetype=mimetype or 'application/octet-stream')
         with ZipFile(directory / 'originals.zip') as archive:
             names = json.loads(archive.read('lot.json'))['photos']
             if not 1 <= index <= len(names):
@@ -640,6 +655,13 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                        revision=revision if re.fullmatch('[0-9a-f]{40}', revision) else None,
                        paid=False, authorization_enabled=analysis_queue.enabled('owner'),
                        instance=acceptance_boot)
+
+    @app.get('/diagnostics/p115-storage')
+    def p115_storage_traffic():
+        if owner_sessions is None or not hasattr(storage, 'traffic_receipt'):
+            abort(404)
+        configured = os.environ.get('LOTNEXO_STORAGE_REMAINING_BYTES', '')
+        return jsonify(storage.traffic_receipt(int(configured) if configured.isascii() and configured.isdecimal() else None))
 
     @app.post('/case/<case_id>/hybrid-preflight')
     def hybrid_preflight(case_id):
@@ -904,7 +926,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         from p113_card import estimate_commercial, structure, taxonomy
         from p114_recognition import catalogue_photo_leads, field_estimates, repeated_markings
 
-        directory = get_case(case_id)
+        directory = get_case(case_id, hydrate=analysis_queue is None)
         case = read_case(directory)
         path = directory / 'commercial.json'
         card = load(path) if path.is_file() else {
@@ -998,37 +1020,40 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     def analysis_status(case_id):
         if analysis_queue is None:
             abort(404)
-        directory = get_case(case_id)
+        directory = get_case(case_id, hydrate=False)
         case = read_case(directory)
         current = analysis_queue.lookup('owner', case_id, case['archive_sha256'])
         if current and current['status'] == 'RESULT_READY':
             from p115_worker import import_results
 
-            import_results(analysis_queue, root, save_state, 'owner', case_id)
+            import_results(analysis_queue, root, save_state, 'owner', case_id,
+                           hydrate=uploads.ensure_archive if uploads and uploads.lazy else None)
             current = analysis_queue.lookup('owner', case_id, case['archive_sha256'])
         status = current['status'] if current else ''
         return jsonify(status=status, label=queue_labels.get(status, 'Готово до аналізу'))
 
     @app.get('/case/<case_id>')
     def display(case_id):
-        directory = get_case(case_id)
+        directory = get_case(case_id, hydrate=False)
         bridge_paid_status = None
         if github_bridge is not None and github_bridge.paid is not None:
             case = read_case(directory)
             job = github_bridge.paid.store.command('lookup', case=case_id, hold=case['archive_sha256'])
             if job:
                 try:
-                    row = github_bridge.paid.import_ready(job, get_case, save_state)
+                    row = github_bridge.paid.import_ready(job, lambda item: get_case(item, hydrate=False), save_state,
+                                                         hydrate=uploads.ensure_archive if uploads and uploads.lazy else None)
                 except (RuntimeError, OSError, ValueError, KeyError, TypeError):
                     row = github_bridge.paid.store.command('read', id=job)
                 bridge_paid_status = row.get('state') if row else None
         if analysis_queue is not None:
             from p115_worker import import_results
 
-            import_results(analysis_queue, root, save_state, 'owner', case_id)
+            import_results(analysis_queue, root, save_state, 'owner', case_id,
+                           hydrate=uploads.ensure_archive if uploads and uploads.lazy else None)
         card = directory / 'commercial.json'
         case = read_case(directory)
-        analysis = photo_analysis(directory) if photo_analysis else None
+        analysis = photo_analysis(directory) if photo_analysis and (directory / 'originals.zip').is_file() else None
         from p112_commercial import status_label
 
         if analysis:
@@ -1243,7 +1268,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.get('/case/<case_id>/card.json')
     def card_json(case_id):
-        card = read_card(get_case(case_id))
+        card = read_card(get_case(case_id, hydrate=False))
         response = jsonify(card)
         response.headers.set('Content-Disposition', 'attachment', filename=lot_name(card['case']) + '.json')
         return response
@@ -1260,7 +1285,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                        if re.fullmatch(r'[0-9a-f]{32}', path.parent.name)]
         if not directories:
             abort(404, 'Збережених лотів ще немає.')
-        cards = [(directory, read_card(directory)) for directory in directories]
+        cards = [(get_case(directory.name), read_card(directory)) for directory in directories]
         counts = Counter(lot_name(card['case']) for _, card in cards)
         created = datetime.now(ZoneInfo('Europe/Kyiv'))
         manifest = {'version': 1, 'created_at': created.isoformat(), 'lots': []}

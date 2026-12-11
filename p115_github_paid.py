@@ -131,7 +131,7 @@ class Paid:
             raise ValueError('Receipt save failed')
         return self.store.command('read', id=job)
 
-    def import_ready(self, job, directory_for, save):
+    def import_ready(self, job, directory_for, save, *, hydrate=None):
         from lotnexo_p105 import ingest, load
         from owner_photo_trial_live import APPROVAL
         from p115_research import apply_research, research
@@ -198,6 +198,8 @@ class Paid:
                     current['scope_recovery_checked'] = True
                 save(directory, 'commercial.json', current)
                 return row
+            if hydrate:
+                hydrate(directory.name)
             album = scan(directory / 'originals.zip', ocr_budget=30, preferred_photo=case['main_photo'],
                          ocr_timeout=10, max_ocr_attempts=3)
             apply_research(card, research(directory, case, album, card))

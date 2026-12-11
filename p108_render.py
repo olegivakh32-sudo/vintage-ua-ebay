@@ -59,7 +59,8 @@ def main():
         if cached_root and (not root.is_absolute() or root.is_symlink() or not root.is_dir()
                             or root.stat().st_mode & 0o077 or root.stat().st_uid != os.getuid()):
             parser.error('P115 cache must be an existing owner-only directory.')
-        uploads = Uploads(root, storage, max_frames=INTAKE_LIMIT)
+        uploads = Uploads(root, storage, max_frames=INTAKE_LIMIT,
+                          lazy=acceptance and not (args.ingest or args.collect or args.submit_zero))
         uploads.restore()
         analysis = PhotoAnalysis(uploads)
         worker = Path(__file__).with_name('lotnexo_signed_analysis.py')
@@ -162,19 +163,27 @@ def main():
                 adapter = Economy(os.environ['P094_PILOT_OPENAI_API_KEY'], os.environ['LOTNEXO_RATE_CHECK'],
                                   os.environ['LOTNEXO_PAID_HOLD_ALLOWLIST'],
                                   quotes_path=os.environ['LOTNEXO_APPROVED_QUOTES'], photo_analysis=analysis)
+            def hydrate(case):
+                uploads.load_state(case)
+                uploads.ensure_archive(case)
+
             def recover_paid():
                 import logging
 
                 for job_id in github_bridge.paid.store.command('ready'):
                     try:
-                        github_bridge.paid.import_ready(job_id, lambda case: case_directory(root, case),
+                        def directory_for(case):
+                            hydrate(case)
+                            return case_directory(root, case)
+
+                        github_bridge.paid.import_ready(job_id, directory_for,
                                                        app.extensions['p115_save_state'])
                     except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
                         logging.getLogger(__name__).warning('P115 paid recovery pending: %s', type(error).__name__)
 
             Thread(target=serve_worker, args=(queue, root, adapter),
                    kwargs={'save': app.extensions['p115_save_state'],
-                           'wakeup': app.extensions['p115_queue_wakeup'],
+                           'wakeup': app.extensions['p115_queue_wakeup'], 'hydrate': hydrate,
                            'paid_recovery': recover_paid if github_bridge and github_bridge.paid else None},
                    daemon=True).start()
         serve(app, host='0.0.0.0', port=int(os.environ['PORT']), threads=4 if acceptance else 1,
