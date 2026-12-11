@@ -120,15 +120,26 @@ def evidence_product_type(card):
     return None
 
 
+def visual_category_facts(card):
+    evidence = card.get('recognition_evidence') or {}
+    return list(dict.fromkeys(
+        row['value'].strip()
+        for name in ('symbol', 'feature')
+        for row in evidence.get(name, [])[:12]
+        if row.get('status') == 'PHOTO_OBSERVATION'
+        and row.get('photos') and all(type(index) is int and 1 <= index <= 48 for index in row['photos'])
+        and isinstance(row.get('value'), str)
+        and re.fullmatch(r"[\w .,'&()/+-]{2,80}", row['value'].strip())
+    ))[:8]
+
+
 def category_facts(card):
     fields, proof = card.get('fields') or {}, card.get('field_assessment') or {}
     facts = [fields[key] for key in ('purpose', 'material', 'country', 'period')
              if isinstance(fields.get(key), str)
+             and re.fullmatch(r"[\w .,'&()/+-]{2,80}", fields[key])
              and (proof.get(key) or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')]
-    facts.extend(row['value'] for row in (card.get('recognition_evidence') or {}).get('symbol', [])[:4]
-                 if row.get('status') == 'PHOTO_OBSERVATION' and len(set(row.get('photos') or [])) >= 2
-                 and isinstance(row.get('value'), str))
-    return [fact for fact in facts if re.fullmatch(r"[\w .,'&()/+-]{2,80}", fact)]
+    return list(dict.fromkeys([*facts, *visual_category_facts(card)]))
 
 
 def automatic_category(card, suggestion, *, metadata_for=category_metadata):

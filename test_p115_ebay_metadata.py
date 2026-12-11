@@ -93,3 +93,16 @@ class EbayMetadataTests(TestCase):
         generic = [{'id': '20', 'name': 'Tripods', 'ancestors': ['Travel Photography']}]
         self.assertEqual(p115_category_candidate('Set of travel tripods', generic), '20')
         self.assertIsNone(p115_category_candidate('Set of studio tripods', generic))
+
+    def test_photo_features_supply_context_without_promoting_hypotheses(self):
+        from p115_ebay_metadata import category_facts, visual_category_facts
+        card = {'recognition_evidence': {
+            'feature': [{'status': 'PHOTO_OBSERVATION', 'value': 'Anchor-design round buttons', 'photos': [3]},
+                        {'status': 'PHOTO_OBSERVATION', 'value': 'Gold-tone patterned textile', 'photos': [4]},
+                        {'status': 'HYPOTHESIS', 'value': 'Solid gold', 'photos': [4]},
+                        {'status': 'PHOTO_OBSERVATION', 'value': 'Unbound feature', 'photos': []}],
+            'symbol': [{'status': 'PHOTO_OBSERVATION', 'value': 'Stars', 'photos': [3, 4]}],
+        }}
+        self.assertEqual(category_facts(card), ['Stars', 'Anchor-design round buttons', 'Gold-tone patterned textile'])
+        self.assertEqual(visual_category_facts(card), category_facts(card))
+        self.assertNotIn('fields', card)

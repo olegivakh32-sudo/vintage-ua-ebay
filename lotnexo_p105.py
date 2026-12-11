@@ -304,9 +304,11 @@ EBAY_BRIDGE_PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8">
 {% if status == 'COUNT_PENDING' %}<script defer src="{{ url_for('github_receipt_script') }}"></script>{% endif %}
 <main data-count-state="{{ status }}"><h1>Звірка eBay</h1><p role="status">{{ message }}</p>
 {% if image_browse %}<p>eBay · пошук за фото · {{ image_browse.status }}</p>
-{% for offer in image_browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · кандидат за фото і назвою</p>{% endfor %}{% endif %}
+{% for offer in image_browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · кандидат за фото і назвою{% if offer.text_match %} · знайдено обома способами{% endif %}{% if offer.matched_features %} · збіг у назві: {{ offer.matched_features|join(', ') }}{% endif %}</p>
+{% if offer.specifics %}<details><summary>Характеристики аналога за оголошенням</summary><ul>{% for row in offer.specifics %}<li>{{ row.name }} · {{ row.value }}</li>{% endfor %}</ul></details>{% endif %}
+{% endfor %}{% endif %}
 {% if browse %}<p>eBay Browse · {{ browse.status }}</p>
-{% for offer in browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція</p>{% endfor %}{% endif %}
+{% for offer in browse.offers %}<p><a href="{{ offer.url }}">{{ offer.title }}</a> · {{ offer.price }} USD · активна пропозиція{% if offer.matched_features %} · збіг у назві: {{ offer.matched_features|join(', ') }}{% endif %}</p>{% endfor %}{% endif %}
 {% if candidates %}<ul>{% for row in candidates %}<li>{{ row.name }} · №{{ row.id }}</li>{% endfor %}</ul>{% endif %}
 <a href="{{ url_for('display', case_id=case_id) }}">Повернутися до картки</a></main></html>"""
 
@@ -1082,7 +1084,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if github_bridge is not None and (with_image or not os.environ.get('EBAY_CLIENT_ID') or not os.environ.get('EBAY_CLIENT_SECRET')
                                          or os.environ.get('LOTNEXO_EBAY_TAXONOMY') != '1'):
             from catalog_policy import p115_category_type
-            from p115_ebay_metadata import category_facts, specifics_digest
+            from p115_ebay_metadata import category_facts, specifics_digest, visual_category_facts
             from p115_hybrid import Prepared, payload_digest
             from p115_research import verified_search_phrase
 
@@ -1095,6 +1097,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             payload = {'checked_day': datetime.now(timezone.utc).date().isoformat(), 'kind': 'EBAY_READ', 'category_id': identifier, 'identity': verified_type or '',
                        'category_query': p115_category_type(verified_type or ''),
                        'category_facts': category_facts(before['commercial']),
+                       'visual_facts': visual_category_facts(before['commercial']),
                        'market_query': verified_search_phrase(before['commercial']) or verified_type or '',
                        'hold_sha256': before['case']['archive_sha256'],
                        'specifics_sha256': specifics_digest(before['commercial']), 'condition_id': condition}

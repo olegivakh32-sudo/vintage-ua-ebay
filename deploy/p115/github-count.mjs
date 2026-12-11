@@ -50,7 +50,7 @@ function callback(operation, token, data) {
 let token;
 let countMode = false;
 const ebayBase = 'https://api.ebay.com';
-async function readBrowse(get, query, categoryId) {
+async function readBrowse(get, query, categoryId, facts = []) {
     if (typeof query !== 'string' || !query.trim() || query.length > 160)
         return {status:'NO_VERIFIED_QUERY', offers:[]};
     const tokens = query.toLowerCase().match(/[a-z0-9]+/g) || [];
@@ -71,9 +71,15 @@ async function readBrowse(get, query, categoryId) {
                     || !/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/.test(price || '')
                     || Number(price) <= 0 || row.price?.currency !== 'USD') continue;
             seen.add(item);
-            offers.push({url:'https://www.ebay.com/itm/' + item, title, price, currency:'USD'});
+            const matchedFeatures = facts.filter(fact => {
+                const feature = fact.toLowerCase().match(/[a-z0-9]+/g) || [];
+                return feature.length > 0 && feature.every(word => words.has(word));
+            });
+            offers.push({url:'https://www.ebay.com/itm/' + item, title, price, currency:'USD',
+                matched_features:matchedFeatures});
         }
-        return {status:offers.length ? 'ACTIVE_LEADS' : 'NO_MATCHES', offers};
+        return {status:offers.length ? 'ACTIVE_LEADS' : 'NO_MATCHES',
+            offers:offers.sort((a,b)=>b.matched_features.length-a.matched_features.length)};
     } catch (error) {
         return {status:Number.isInteger(error?.status) ? 'HTTP_' + error.status : 'UNAVAILABLE', offers:[]};
     }
@@ -98,7 +104,8 @@ async function readEbay(payload) {
         return JSON.parse(body);
     };
     async function market(categoryId) {
-        const browse = await readBrowse(get, payload.market_query, categoryId);
+        const facts = (payload.visual_facts || []).slice(0,8);
+        const browse = await readBrowse(get, payload.market_query, categoryId, facts);
         if (!payload.search_image) return {browse};
         const image = payload.search_image;
         if (typeof image !== 'string' || image.length > 700000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
@@ -114,7 +121,24 @@ async function readEbay(payload) {
             if (Buffer.byteLength(body) > 245000) throw new Error();
             return JSON.parse(body);
         };
-        return {browse,image_browse:await readBrowse(imageGet, payload.market_query, categoryId)};
+        const image_browse = await readBrowse(imageGet, payload.market_query, categoryId, facts);
+        const textUrls = new Set(browse.offers.map(offer=>offer.url));
+        image_browse.offers = await Promise.all(image_browse.offers.map(async (offer, index) => {
+            const text_match = textUrls.has(offer.url);
+            if (!text_match || index >= 3) return {...offer,text_match};
+            try {
+                const itemId = 'v1|' + offer.url.split('/').at(-1) + '|0';
+                const item = await get('/buy/browse/v1/item/' + encodeURIComponent(itemId), {});
+                if (item.itemId !== itemId) return {...offer,text_match};
+                const specifics = (Array.isArray(item.localizedAspects) ? item.localizedAspects : []).slice(0,24)
+                    .filter(row => typeof row.name === 'string' && typeof row.value === 'string')
+                    .map(row=>({name:row.name.slice(0,80),value:row.value.slice(0,120)}));
+                return {...offer,text_match,specifics};
+            } catch {
+                return {...offer,text_match};
+            }
+        }));
+        return {browse,image_browse};
     }
     try {
         const prefix = '/commerce/taxonomy/v1';
