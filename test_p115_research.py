@@ -110,3 +110,20 @@ class P115ResearchTests(TestCase):
         self.assertNotIn('PRIVATE', str(result['research']['source_plan']))
         apply_research(card, result)
         self.assertEqual(card['commercial']['valuation']['price'], '40')
+
+    def test_seo_uses_checked_fields_and_owner_overrides(self):
+        discovery = {'research': {}, 'candidate': {}, 'reference': {}}
+        card = {
+            'fields': {'type': 'Film camera', 'brand': 'Canon', 'model': 'AE-1', 'material': 'Silver'},
+            'field_assessment': {'type': {'status': 'DIRECT_EVIDENCE'},
+                                 'brand': {'status': 'DIRECT_EVIDENCE'},
+                                 'model': {'status': 'DOCUMENTED_REFERENCE'}},
+            'owner_fields': {'model': 'AE-1 Program'},
+        }
+        apply_research(card, discovery)
+        self.assertIn('Canon', card['seo']['title'])
+        self.assertIn('AE-1 Program', card['seo']['title'])
+        self.assertNotIn('Silver', str(card['seo']))
+        unverified = {'fields': {'type': 'Film camera'}}
+        apply_research(unverified, discovery)
+        self.assertFalse(unverified['seo'].get('title'))

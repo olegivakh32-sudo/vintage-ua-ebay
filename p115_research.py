@@ -137,11 +137,21 @@ def apply_research(card, discovery):
         for key, value in documented.items():
             measurements.setdefault('catalogue', {}).setdefault(key, value)
 
-    evidence = {key: [{'value': value, 'status': 'SELLER_VERIFIED'}]
-                for key, value in (card.get('owner_fields') or {}).items() if isinstance(value, str) and value}
+    evidence_status = {
+        'DIRECT_EVIDENCE': 'PHOTO_OBSERVATION',
+        'DOCUMENTED_REFERENCE': 'CATALOGUE_REFERENCE',
+    }
+    evidence = {}
+    for key, value in (card.get('fields') or {}).items():
+        status = evidence_status.get(((card.get('field_assessment') or {}).get(key) or {}).get('status'))
+        if status and isinstance(value, str) and value.strip():
+            evidence[key] = [{'value': value, 'status': status}]
+    for key, value in (card.get('owner_fields') or {}).items():
+        if isinstance(value, str) and value.strip():
+            evidence[key] = [{'value': value, 'status': 'SELLER_VERIFIED'}]
     seo = card.setdefault('seo', {})
-    if identity.get('type') and not seo.get('title'):
-        card['seo'] = hold_seo_preview({'type': identity['type'], 'fields': evidence}) or seo
+    if evidence.get('type') and not seo.get('title'):
+        card['seo'] = hold_seo_preview({'type': evidence['type'][0]['value'], 'fields': evidence}) or seo
 
     commercial = card.setdefault('commercial', {})
     suggestion = discovery.get('category')
