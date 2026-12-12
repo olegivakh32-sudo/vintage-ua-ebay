@@ -45,10 +45,10 @@ def command(args, *, env=None, data=None):
 
 
 class Storage:
-    def __init__(self, project, bucket, token):
+    def __init__(self, project, bucket, token, *, api_key=None):
         self.root = f'https://{project}.supabase.co/storage/v1/'
         self.bucket = bucket
-        self.headers = {'Authorization': f'Bearer {token}', 'apikey': token}
+        self.headers = {'Authorization': f'Bearer {token}', 'apikey': api_key or token}
         self.opener = build_opener(NoRedirect())
 
     def request(self, method, path, data=None, headers=None):
@@ -438,8 +438,10 @@ def main():
     bucket = need('P116_BACKUP_BUCKET')
     if not re.fullmatch('[a-z0-9]{20}', destination) or destination == SOURCE or not re.fullmatch('[a-z0-9-]{3,63}', bucket):
         raise BackupError('Separate private backup project and bucket required')
-    source = Storage(SOURCE, BUCKET, need('P116_SOURCE_STORAGE_KEY'))
-    target = Storage(destination, bucket, need('P116_BACKUP_STORAGE_KEY'))
+    source = Storage(SOURCE, BUCKET, need('P116_SOURCE_STORAGE_KEY'),
+                     api_key=os.environ.get('P116_SOURCE_STORAGE_API_KEY'))
+    target = Storage(destination, bucket, need('P116_BACKUP_STORAGE_KEY'),
+                     api_key=os.environ.get('P116_BACKUP_STORAGE_API_KEY'))
     key = private_key()
     source_env = source_environment()
     bin_dir = Path(need('P116_PG_BIN'))

@@ -12,7 +12,7 @@ ALTER TABLE lotnexo_analysis.storage_traffic ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON lotnexo_analysis.storage_traffic FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION lotnexo_analysis.storage_traffic_command(operation text, tenant text, args jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog, lotnexo_analysis AS $$
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog, pg_temp AS $$
 DECLARE
     period date := date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC')::date;
     cap bigint := (args->>'cap')::bigint;
@@ -30,25 +30,29 @@ BEGIN
         END IF;
         PERFORM pg_advisory_xact_lock(hashtextextended('lotnexo:p115:storage-egress', 0));
         SELECT coalesce(sum(coalesce(actual, reserved)), 0) INTO used
-        FROM storage_traffic WHERE month=period;
+        FROM lotnexo_analysis.storage_traffic WHERE month=period;
         IF used + requested > cap THEN RETURN NULL; END IF;
-        INSERT INTO storage_traffic(month,case_id,module,reserved)
+        INSERT INTO lotnexo_analysis.storage_traffic(month,case_id,module,reserved)
         VALUES(period,args->>'case',args->>'module',requested) RETURNING id INTO reservation;
         RETURN to_jsonb(reservation);
     ELSIF operation = 'settle' THEN
-        UPDATE storage_traffic SET actual=(args->>'bytes')::integer
-        WHERE id=(args->>'id')::uuid AND actual IS NULL;
+        requested := (args->>'bytes')::integer;
+        IF requested IS NULL OR requested NOT BETWEEN 0 AND 25165824 THEN
+            RAISE EXCEPTION 'INVALID_STORAGE_SETTLEMENT';
+        END IF;
+        UPDATE lotnexo_analysis.storage_traffic SET actual=requested
+        WHERE id=(args->>'id')::uuid AND actual IS NULL AND requested <= reserved;
         RETURN to_jsonb(FOUND);
     ELSIF operation = 'ready' THEN
         RETURN 'true'::jsonb;
     ELSIF operation = 'receipt' THEN
         SELECT coalesce(sum(coalesce(actual, reserved)), 0) INTO used
-        FROM storage_traffic WHERE month=period;
+        FROM lotnexo_analysis.storage_traffic WHERE month=period;
         RETURN jsonb_build_object('scope','p115_storage_read_payloads_utc_month', 'month',period,
             'bytes',used,'cap',cap,'warning',used * 10 >= cap * 8,
             'records',coalesce((SELECT jsonb_agg(row_to_json(t)) FROM
                 (SELECT case_id, module, sum(coalesce(actual,reserved)) AS bytes
-                 FROM storage_traffic WHERE month=period GROUP BY case_id,module) t), '[]'::jsonb));
+                 FROM lotnexo_analysis.storage_traffic WHERE month=period GROUP BY case_id,module) t), '[]'::jsonb));
     END IF;
     RAISE EXCEPTION 'INVALID_OPERATION';
 END;
