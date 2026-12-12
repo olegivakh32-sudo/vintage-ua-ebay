@@ -48,7 +48,7 @@ def active_browse_evidence(card):
             'checked_at': browse['checked_at'], 'offers': offers}
 
 
-def draft_for(case, card, order):
+def draft_for(case, card, order, *, include_market_evidence=True):
     card = card or {}
     if card.get('hold_archive_sha256', case['archive_sha256']) != case['archive_sha256']:
         raise ValueError('Card and HOLD differ')
@@ -111,7 +111,7 @@ def draft_for(case, card, order):
         'category_suggestions': category.get('candidates') or [],
         'asking_price_usd': str(price) if checks['price'] else None,
         'market_valuation': commercial.get('valuation'),
-        'active_market_evidence': active_browse_evidence(card),
+        'active_market_evidence': active_browse_evidence(card) if include_market_evidence else None,
         'shipping_estimate': shipping, 'customs': commercial.get('customs'),
         'compliance': compliance or 'REVIEW', 'photo_order': order if not blocked else [],
         'blockers': [key for key, passed in checks.items() if not passed],

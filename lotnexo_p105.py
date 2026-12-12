@@ -194,6 +194,15 @@ progress{width:100%;height:1.15rem}
 {% endif %}
 {% if permanent_queue and result %}
 <p><a class="backup-link" href="{{ url_for('ebay_draft_archive', case_id=case.id) }}">Завантажити чернетку eBay</a></p>
+{% if ebay_readiness %}
+<details><summary>Готовність чернетки eBay · {{ ebay_readiness.completeness.passed_checks }}/{{ ebay_readiness.completeness.total_checks }}</summary>
+{% if ebay_readiness.status == 'BLOCK' %}<p>Підготовку оголошення заблоковано правилами продажу.</p>{% endif %}
+{% if ebay_readiness.blockers %}
+<ul>{% for key in ebay_readiness.blockers %}<li>{{ 'Порядок і придатність фотографій ще не звірено.' if key == 'photos' and not analysis else ebay_blocker_labels[key] }}</li>{% endfor %}</ul>
+{% endif %}
+{% if ebay_readiness.missing_required_item_specifics %}<p>Обов’язкові атрибути: {{ ebay_readiness.missing_required_item_specifics|join(', ') }}</p>{% endif %}
+</details>
+{% endif %}
 {% endif %}
 {% if permanent_queue and result %}
 {% set photo_audit = (result.get('research') or {}).get('photo_audit') or {} %}
@@ -1083,9 +1092,14 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
             estimate_commercial(field_estimates(structure(result)))
         from p115_hybrid import ROLE_LABELS
-        from p115_ebay_draft import active_browse_evidence
+        from p115_ebay_draft import BLOCKERS, active_browse_evidence, draft_for
 
-        return render_template_string(PAGE, case=case, hybrid_roles=ROLE_LABELS,
+        ebay_readiness = None
+        if (analysis_queue is not None and result
+                and result.get('hold_archive_sha256', case['archive_sha256']) == case['archive_sha256']):
+            ebay_readiness = draft_for(case, result, ebay_order, include_market_evidence=False)
+
+        return render_template_string(PAGE, ebay_readiness=ebay_readiness, ebay_blocker_labels=BLOCKERS, case=case, hybrid_roles=ROLE_LABELS,
                                       github_count_enabled=github_bridge is not None, bridge_paid_status=bridge_paid_status,
                                       permanent_queue=analysis_queue is not None, queue_labels=queue_labels, permanent_paid=analysis_queue is not None and os.environ.get('LOTNEXO_PERMANENT_PAID') == '1', queue_status=analysis_queue.lookup('owner', case_id, case['archive_sha256']) if analysis_queue else None, status_label=status_label, ebay_order=ebay_order,
                                       result=result, manual_labels=manual_labels, browse_evidence=active_browse_evidence(result or {}),
