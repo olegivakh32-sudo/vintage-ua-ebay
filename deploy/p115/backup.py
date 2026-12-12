@@ -158,8 +158,9 @@ def source_environment():
     if (uri.scheme not in {'postgres', 'postgresql'} or not target or uri.port not in (None, 5432)
             or uri.path != '/postgres' or parse_qs(uri.query).get('sslmode') != ['verify-full']):
         raise BackupError('P116_SOURCE_DATABASE_URL must target the P115 database with verified TLS')
-    if not uri.username or not uri.password:
-        raise BackupError('P116_SOURCE_DATABASE_URL requires a scoped database account')
+    login = 'p116_backup_reader' if host == f'db.{SOURCE}.supabase.co' else f'p116_backup_reader.{SOURCE}'
+    if unquote(uri.username or '') != login or not uri.password:
+        raise BackupError('P116_SOURCE_DATABASE_URL requires the p116_backup_reader account')
     env = {key: value for key, value in os.environ.items() if not key.startswith('PG')}
     return env | {'PGDATABASE': 'postgres', 'PGHOST': host, 'PGPORT': str(uri.port or 5432),
                   'PGUSER': unquote(uri.username), 'PGPASSWORD': unquote(uri.password),
@@ -176,6 +177,9 @@ def row_receipt(psql, env):
             coalesce(string_agg(encode(sha256(convert_to(to_jsonb(t)::text, 'UTF8')), 'hex'), ''
             ORDER BY to_jsonb(t)::text COLLATE "C"), ''), 'UTF8')), 'hex')
             FROM lotnexo_analysis.{table} t;""")
+    queries.append("""SELECT 'rls_policies', count(*), encode(sha256(convert_to(coalesce(
+        string_agg(to_jsonb(p)::text, '' ORDER BY tablename COLLATE "C", policyname COLLATE "C"), ''),
+        'UTF8')), 'hex') FROM pg_policies p WHERE schemaname='lotnexo_analysis';""")
     sql = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL TIME ZONE \'UTC\';' + ''.join(queries) + 'COMMIT;'
     return command([psql, '-XAtq', '-v', 'ON_ERROR_STOP=1'], env=env, data=sql.encode())
 
@@ -185,8 +189,8 @@ def local_database(bin_dir, work):
     cluster, sockets = work / 'pg', work / 'socket'
     sockets.mkdir(mode=0o700)
     env = {key: value for key, value in os.environ.items() if not key.startswith('PG')}
-    env |= {'PGHOST': str(sockets), 'PGPORT': '5432', 'PGDATABASE': 'postgres'}
-    command([bin_dir / 'initdb', '-D', cluster, '-A', 'trust', '--no-locale', '-E', 'UTF8'], env=env)
+    env |= {'PGHOST': str(sockets), 'PGPORT': '5432', 'PGDATABASE': 'postgres', 'PGUSER': 'postgres'}
+    command([bin_dir / 'initdb', '-D', cluster, '-A', 'trust', '--no-locale', '-E', 'UTF8', '-U', 'postgres'], env=env)
     command([bin_dir / 'pg_ctl', '-D', cluster, '-l', work / 'pg.log', '-w',
              '-o', f"-c listen_addresses='' -k {sockets}", 'start'], env=env)
     try:
@@ -321,6 +325,32 @@ def unpack_ciphertext(ciphertext, work, key):
     return restored
 
 
+def restore_database(bin_dir, env, dump, receipt):
+    psql = [bin_dir / 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1']
+    roles = b"""CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN;
+CREATE ROLE p116_backup_reader NOLOGIN NOINHERIT NOBYPASSRLS;
+"""
+    command(psql, env=env, data=roles)
+    command([bin_dir / 'pg_restore', '--exit-on-error', '--no-owner',
+             '-d', 'postgres', dump], env=env)
+    if row_receipt(bin_dir / 'psql', env) != receipt:
+        raise BackupError('Restored schema receipt mismatch')
+    checked = command(psql, env=env, data=b"""
+SELECT coalesce(bool_and(c.relrowsecurity
+    AND has_table_privilege('p116_backup_reader',c.oid,'SELECT')
+    AND NOT has_table_privilege('p116_backup_reader',c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    AND NOT has_any_column_privilege('p116_backup_reader',c.oid,'INSERT,UPDATE,REFERENCES')),false)
+FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname='lotnexo_analysis' AND c.relkind='r';
+""")
+    if checked != b't\n':
+        raise BackupError('Restored reader privileges or RLS do not match policy')
+    if row_receipt(bin_dir / 'psql', env | {'PGOPTIONS': '-c role=p116_backup_reader'}) != receipt:
+        raise BackupError('Restored reader cannot see the complete snapshot')
+
+
 def verify_restore(ciphertext, work, key, bin_dir, *, local_index=None, chain_dir=None):
     restored = unpack_ciphertext(ciphertext, work, key)
     objects = restored / 'objects'
@@ -344,10 +374,8 @@ def verify_restore(ciphertext, work, key, bin_dir, *, local_index=None, chain_di
     else:
         holds = verify_hold_parts(objects)
     with local_database(bin_dir, work) as restore_env:
-        command([bin_dir / 'pg_restore', '--exit-on-error', '--no-owner', '--no-acl',
-                 '-d', 'postgres', restored / 'schema.dump'], env=restore_env)
-        if row_receipt(bin_dir / 'psql', restore_env) != (restored / 'schema-receipt.txt').read_bytes():
-            raise BackupError('Restored schema receipt mismatch')
+        restore_database(bin_dir, restore_env, restored / 'schema.dump',
+                         (restored / 'schema-receipt.txt').read_bytes())
     return len(manifest), holds
 
 
@@ -479,7 +507,7 @@ def main():
         (payload / 'storage.json').write_text(json.dumps(manifest, sort_keys=True))
         dump = payload / 'schema.dump'
         receipt = row_receipt(bin_dir / 'psql', source_env)
-        command([bin_dir / 'pg_dump', '--schema=lotnexo_analysis', '--format=custom', '--file', dump], env=source_env)
+        command([bin_dir / 'pg_dump', '--schema=lotnexo_analysis', '--format=custom', '--enable-row-security', '--inserts', '--file', dump], env=source_env)
         if receipt != row_receipt(bin_dir / 'psql', source_env) or before != source.inventory():
             raise BackupError('Source schema data changed')
         (payload / 'schema-receipt.txt').write_bytes(receipt)
