@@ -241,15 +241,22 @@ def catalogue_fallback(plan):
 def audit(card, review, ledger, supplied, cache, *, today, online=False):
     evidence = (card.get('review_card') or {}).get('evidence') or {}
     from listing_review import export_review, hold_seo_preview
-    from product_evidence import reviewed_product_type
-
-    if reviewed_product_type(evidence):
-        rebuilt = export_review(evidence)
-        review = review | {'recognition': (review.get('recognition') or {}) | {'type': rebuilt['type']},
-                           'attributes': (review.get('attributes') or {}) | {'type': rebuilt['attributes']['type']},
-                           'seo': hold_seo_preview(rebuilt) or review.get('seo')}
+    rebuilt = export_review(evidence)
+    attributes = dict(review.get('attributes') or {})
+    for name, attribute in rebuilt['attributes'].items():
+        if attribute.get('evidence') and not (attributes.get(name) or {}).get('evidence'):
+            attributes[name] = attribute
+    if rebuilt['identity_review']:
+        attributes['type'] = rebuilt['attributes']['type']
+    recognition = review.get('recognition') or {}
+    if (attributes.get('type') or {}).get('evidence'):
+        recognition = recognition | {'type': attributes['type']['value']}
+    seo = review.get('seo')
+    if rebuilt['identity_review'] or not seo:
+        seo = hold_seo_preview(rebuilt) or seo
+    review = review | {'recognition': recognition, 'attributes': attributes, 'seo': seo}
     identity = (review.get('recognition') or {}).get('type') or ''
-    fields = ('brand', 'model', 'material', 'country', 'period', 'type')
+    fields = ('brand', 'model', 'material', 'country', 'period', 'type', 'purpose', 'commercial_name')
     attributes = review.get('attributes') or {}
     confirmed = {key: row['value'] for key, row in attributes.items() if row.get('evidence') and 'value' in row}
     # A historical or external report can contain an attribute with only tentative evidence.
@@ -301,6 +308,10 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
             candidate_images = listing_thumbnails(list(dict.fromkeys([*listing_leads, *sources, *cached])),
                                                  phrase=ua_phrase, observations=observed_offers)
         visual_matches = visual_candidates(photo_audit, candidate_images)
+        for match in visual_matches:
+            sources = [offer['url'] for offer in observed_offers if offer.get('image_url') == match['url']]
+            if sources:
+                match['listing_urls'] = list(dict.fromkeys(sources))
     from market_evidence import discover_ebay_completed
 
     # Public search records are discovery leads. The verified datasets below

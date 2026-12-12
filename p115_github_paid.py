@@ -160,7 +160,7 @@ class Paid:
                         or (current.get('p115_analysis') or {}).get('job') != job):
                     raise ValueError('Imported card scope changed')
                 if ('recognition_evidence' in current and
-                        (current.get('scope_recovery_checked') is True or not row.get('provider_response'))):
+                        (current.get('evidence_recovery_revision') == 1 or not row.get('provider_response'))):
                     return row
             raw_card = result['card']
             if replay and row.get('provider_response') and 'sellable_scope' not in raw_card:
@@ -187,15 +187,26 @@ class Paid:
                 if row.get('provider_response'):
                     fields = current.setdefault('fields', {})
                     recovered_fields = card.get('fields') or {}
-                    if ('inventory' in recovered_fields and fields.get('item_count') in (None, recovered_fields['item_count'])
+                    proof = current.setdefault('field_assessment', {})
+                    owner = current.get('owner_fields') or {}
+                    for field, assessment in (card.get('field_assessment') or {}).items():
+                        if (field not in ('inventory', 'item_count') and field not in owner
+                                and fields.get(field) in (None, '', [])
+                                and recovered_fields.get(field) not in (None, '', [])
+                                and assessment.get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')):
+                            fields[field] = recovered_fields[field]
+                            proof[field] = assessment
+                    if ('inventory' in recovered_fields and not {'inventory', 'item_count'} & owner.keys()
+                            and fields.get('item_count') in (None, recovered_fields['item_count'])
                             and fields.get('inventory') in (None, recovered_fields['inventory'])):
                         fields.update(inventory=recovered_fields['inventory'], item_count=recovered_fields['item_count'])
-                        current.setdefault('field_assessment', {}).setdefault('item_count', card['field_assessment']['item_count'])
-                        current['field_coverage'] = {
-                            'answered': sum(value not in (None, '', []) for value in current['fields'].values()),
-                            'total': len(current['fields']),
-                        }
+                        proof.setdefault('item_count', card['field_assessment']['item_count'])
+                    current['field_coverage'] = {
+                        'answered': sum(value not in (None, '', []) for value in fields.values()),
+                        'total': len(fields),
+                    }
                     current['scope_recovery_checked'] = True
+                    current['evidence_recovery_revision'] = 1
                 save(directory, 'commercial.json', current)
                 return row
             if hydrate:

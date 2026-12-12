@@ -98,7 +98,7 @@ def listing_thumbnails(urls, *, phrase=None, observations=None):
                         and (phrase is None or matching_olx_title(phrase, parser.title))):
                     found.append(parser.image)
                     if observations is not None:
-                        observations.append({'url': url, 'title': parser.title[:160],
+                        observations.append({'url': url, 'image_url': parser.image, 'title': parser.title[:160],
                                              'category': parser.category[:120], 'status': 'ASKING_PRICE_LEAD',
                                              'price': parser.price if parser.currency == 'UAH' and
                                              re.fullmatch(r'[0-9]{1,9}(?:\.[0-9]{1,2})?', parser.price) else None,

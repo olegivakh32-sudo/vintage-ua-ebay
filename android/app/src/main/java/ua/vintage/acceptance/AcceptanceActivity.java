@@ -164,6 +164,11 @@ public final class AcceptanceActivity extends ComponentActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PHOTO_REQUEST) {
+            String activeUrl = web.getUrl();
+            if (activeUrl == null || !isTestOrigin(Uri.parse(activeUrl))) {
+                finishPhotoSelection(null);
+                return;
+            }
             Uri[] selected = resultCode == RESULT_OK && cameraPhoto != null
                     ? new Uri[] {cameraPhoto} : WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             if (selected != null) {

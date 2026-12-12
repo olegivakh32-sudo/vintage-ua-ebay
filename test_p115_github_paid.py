@@ -117,6 +117,8 @@ class PaidRecoveryTests(TestCase):
             updated = load(destination)
             self.assertEqual(updated['fields']['inventory'][0]['photos'], [1, 2])
             self.assertEqual(analogue_context(updated)['quantity'], 2)
+            self.assertEqual(updated['fields']['type'], 'Dinner plates')
+            self.assertEqual(updated['field_assessment']['type']['photos'], [1, 2])
             self.assertEqual(analogue_context(updated)['aspects']['material'], 'Ceramic')
             self.assertIn('Blue floral border', category_facts(updated))
             self.assertEqual(updated['p115_analysis'], payment)

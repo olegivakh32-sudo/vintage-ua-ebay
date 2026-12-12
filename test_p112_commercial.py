@@ -62,14 +62,18 @@ class CommercialIntelligenceTests(TestCase):
                     'url': source, 'seller_id': str(index)} for index, source in enumerate((url, other_url))]
         album = {'seal': {'photo_sha256': []}, 'frames': []}
 
+        photo = 'https://ireland.apollo.olxcdn.com/v1/files/example-UA/image'
         def thumbnails(urls, *, phrase, observations):
-            observations.append({'url': url, 'price': '700', 'currency': 'UAH', 'title': 'Плівковий фотоапарат'})
-            return []
+            observations.append({'url': url, 'price': '700', 'currency': 'UAH',
+                                 'title': 'Плівковий фотоапарат', 'image_url': photo})
+            return [photo]
 
         cache = Mock()
         cache.exchange.return_value = ['https://www.wikidata.org/wiki/Q1']
         with patch('commercial_evidence.discover_olx_listings', return_value=[url]), \
                 patch('commercial_evidence.listing_thumbnails', side_effect=thumbnails), \
+                patch('commercial_evidence.visual_candidates',
+                      return_value=[{'url': photo, 'status': 'VISUAL_REVIEW'}]), \
                 patch('market_evidence.discover_ebay_completed', return_value={'status': 'HTTP_302', 'urls': []}):
             result = audit({'lot': 'LOT-905', 'condition': 'used', 'completeness': 'body'},
                            {'recognition': {'type': 'film camera'}, 'attributes': {}}, {},
@@ -81,6 +85,8 @@ class CommercialIntelligenceTests(TestCase):
         self.assertIsNone(market['active_asking']['UA']['price'])
         self.assertEqual(market['observed_asking'][0]['price'], '700')
         self.assertIsNone(market['UA']['price'])
+        self.assertEqual(result['visual_candidates'][0]['listing_urls'], [url])
+        self.assertEqual(result['visual_candidates'][0]['status'], 'VISUAL_REVIEW')
 
     def test_completed_sales_use_verified_lot_quantity_in_both_markets(self):
         from datetime import date
