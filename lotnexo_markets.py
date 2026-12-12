@@ -6,7 +6,7 @@ from statistics import median
 from urllib.parse import urlsplit
 
 from commercial_evidence import normalized
-from market_evidence import completed_sale_valuation
+from market_evidence import completed_sale_valuation, same_sale_quantity
 from market_profit import RATE_URL, amount
 
 
@@ -19,6 +19,7 @@ def ukrainian_sales(records, subject, *, as_of):
     for row in records:
         if (row.get('currency') != 'UAH' or row.get('status') != 'SOLD'
                 or row.get('verification') != 'MARKETPLACE_COMPLETED_SALE'
+                or not same_sale_quantity(row, subject)
                 or tuple(normalized(row.get(field) or '') for field in match_fields) != key):
             continue
         price = amount(row.get('item_price_uah'))

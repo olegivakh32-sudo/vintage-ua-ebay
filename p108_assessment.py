@@ -9,13 +9,18 @@ DOCUMENTED = {'CATALOGUE_REFERENCE', 'CORROBORATED_REFERENCE'}
 
 
 def field_assessment(values, evidence):
+    from product_evidence import reviewed_product_type
+
     assessment = {}
+    identity = reviewed_product_type(evidence)
     for field, value in values.items():
         rows = evidence.get(field, [])
         values = value if isinstance(value, list) else [value]
         normalized_values = {normalized_claim(str(candidate)) for candidate in values if candidate is not None}
         supporting = [row for row in rows if normalized_claim(str(row.get('value'))) in normalized_values
                       and row.get('status') in DIRECT | DOCUMENTED]
+        if field == 'type' and identity and normalized_claim(identity['type']) in normalized_values:
+            supporting.append(identity | {'status': 'CORROBORATED_REFERENCE'})
         kinds = {row['status'] for row in supporting}
         sources = sorted({source['url'] for row in supporting for source in row.get('references', [])
                           if isinstance(source, dict) and isinstance(source.get('url'), str)

@@ -1,5 +1,6 @@
 """Evidence-gated enrichment shared by the permanent P115 worker and card import."""
 from datetime import date
+from math import isfinite
 from threading import Lock
 from time import monotonic
 from concurrent.futures import ThreadPoolExecutor
@@ -8,8 +9,9 @@ import re
 
 from commercial_evidence import ResearchCache, archive_search, catalogue_fallback, query_plan
 from commercial_evidence import audit as commercial_audit, shipping_review
-from listing_review import hold_seo_preview
+from listing_review import export_review, hold_seo_preview
 from p108_assessment import measurement_references
+from product_evidence import PHYSICAL_FIELDS
 from p111_research import evidence_phrase, met_discovery, photo_audit_leads
 from p115_ocr import runtime as ocr_runtime
 from p112_commercial import provisional_shipping
@@ -270,12 +272,16 @@ def apply_research(card, discovery):
         status = evidence_status.get(((card.get('field_assessment') or {}).get(key) or {}).get('status'))
         if status and isinstance(value, str) and value.strip():
             evidence[key] = [{'value': value, 'status': status}]
+        elif (status and key in PHYSICAL_FIELDS and type(value) in (int, float)
+              and isfinite(value) and value > 0):
+            evidence[key] = [{'value': value, 'status': 'PHOTO_MEASUREMENT'
+                              if status == 'PHOTO_OBSERVATION' else status}]
     for key, value in (card.get('owner_fields') or {}).items():
         if isinstance(value, str) and value.strip():
             evidence[key] = [{'value': value, 'status': 'SELLER_VERIFIED'}]
     seo = card.setdefault('seo', {})
     if evidence.get('type') and not seo.get('title'):
-        card['seo'] = hold_seo_preview({'type': evidence['type'][0]['value'], 'fields': evidence}) or seo
+        card['seo'] = hold_seo_preview(export_review(evidence, evidence['type'][0]['value'])) or seo
 
     commercial = card.setdefault('commercial', {})
     suggestion = discovery.get('category')

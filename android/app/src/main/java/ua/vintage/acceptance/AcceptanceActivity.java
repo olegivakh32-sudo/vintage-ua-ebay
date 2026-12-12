@@ -166,6 +166,16 @@ public final class AcceptanceActivity extends ComponentActivity {
         if (requestCode == PHOTO_REQUEST) {
             Uri[] selected = resultCode == RESULT_OK && cameraPhoto != null
                     ? new Uri[] {cameraPhoto} : WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if (selected != null) {
+                for (Uri photo : selected) {
+                    if (photo == null || !"content".equals(photo.getScheme())) {
+                        finishPhotoSelection(null);
+                        Toast.makeText(this, "Виберіть фотографії через системну галерею.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                }
+            }
             finishPhotoSelection(selected);
         }
     }

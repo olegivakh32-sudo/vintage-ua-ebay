@@ -49,6 +49,13 @@ def comparable_reference(url):
     return ('url', parsed.scheme, parsed.netloc, parsed.path, query)
 
 
+def same_sale_quantity(record, subject):
+    if 'quantity' not in subject:
+        return True
+    expected, actual = subject['quantity'], record.get('quantity')
+    return type(expected) is int and expected > 0 and type(actual) is int and actual == expected
+
+
 def completed_sale_valuation(records, subject, *, as_of):
     """Estimate USD item value from an independently verified completed-sale dataset."""
     fields = ('identity', 'condition', 'completeness')
@@ -60,6 +67,7 @@ def completed_sale_valuation(records, subject, *, as_of):
     for row in records:
         if (not isinstance(row, dict) or row.get('status') != 'SOLD' or row.get('currency') != 'USD'
                 or row.get('verification') != 'MARKETPLACE_COMPLETED_SALE'
+                or not same_sale_quantity(row, subject)
                 or tuple(str(row.get(field) or '').strip().casefold() for field in fields) != key):
             continue
         url = row.get('url')

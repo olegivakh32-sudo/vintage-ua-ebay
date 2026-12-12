@@ -81,3 +81,59 @@ class CommercialIntelligenceTests(TestCase):
         self.assertIsNone(market['active_asking']['UA']['price'])
         self.assertEqual(market['observed_asking'][0]['price'], '700')
         self.assertIsNone(market['UA']['price'])
+
+    def test_completed_sales_use_verified_lot_quantity_in_both_markets(self):
+        from datetime import date
+        from unittest.mock import Mock
+        from commercial_evidence import audit
+
+        today = date(2026, 12, 8)
+        subject = {'condition': 'used', 'completeness': 'with caps'}
+        sale = subject | {'identity': 'camera lens', 'status': 'SOLD',
+                          'verification': 'MARKETPLACE_COMPLETED_SALE',
+                          'sold_date': today.isoformat()}
+        quantities = (2, 2, 2, 1, True, None)
+        us = [sale | {'url': f'https://www.ebay.com/itm/{123456780 + index}', 'currency': 'USD',
+                      'item_price_usd': price, 'quantity': quantity}
+              for index, (price, quantity) in enumerate(zip((50, 60, 70, 5, 5, 5), quantities))]
+        ua = [sale | {'url': f'https://violity.com/{index}', 'currency': 'UAH',
+                      'item_price_uah': price, 'quantity': quantity}
+              for index, (price, quantity) in enumerate(zip((500, 600, 700, 50, 50, 50), quantities))]
+        cache = Mock()
+        cache.exchange.return_value = []
+        report = audit({'lot': 'LOT-905'} | subject, {'recognition': {'type': 'camera lens'}}, {},
+                       {'sale_scope_verified': True, 'sale_quantity': 2, 'sales': us, 'ua_sales': ua},
+                       cache, today=today)
+        markets = report['market_comparison']
+        self.assertEqual(markets['US']['price'], '60.00')
+        self.assertEqual(markets['UA']['price'], '600.00')
+        self.assertEqual(len(markets['US']['sales']), 3)
+        self.assertEqual(len(markets['UA']['sales']), 3)
+
+    def test_archived_catalogue_identity_reaches_research_seo_and_assessment(self):
+        from datetime import date
+        import json
+        from pathlib import Path
+        from unittest.mock import Mock
+        from zipfile import ZipFile
+
+        from commercial_evidence import audit
+        from p108_assessment import field_assessment
+        from p115_research import verified_search_phrase
+
+        archive = Path(__file__).parent / 'test_artifacts/recognition/lotnexo-r10-46245207009-evidence.zip'
+        with ZipFile(archive) as saved:
+            card = json.loads(saved.read('results/R10-02-card.json'))
+        cache = Mock()
+        cache.exchange.return_value = []
+        report = audit(card, {'recognition': {'type': 'Decorative vessel'}}, {}, {}, cache,
+                       today=date(2026, 12, 8))
+        identity = 'Janiform Head Flask'
+        evidence = card['review_card']['evidence']
+        fields = {'type': report['attributes']['type']['confirmed']}
+        assessment = field_assessment(fields, evidence)
+        self.assertEqual(fields['type'], identity)
+        self.assertEqual(report['seo']['item_specifics']['Type'], identity)
+        self.assertEqual(assessment['type']['status'], 'DOCUMENTED_REFERENCE')
+        self.assertIn('https://www.clevelandart.org/art/1923.945', assessment['type']['sources'])
+        self.assertEqual(verified_search_phrase({'fields': fields, 'field_assessment': assessment}), identity)

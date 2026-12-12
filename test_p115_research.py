@@ -114,16 +114,20 @@ class P115ResearchTests(TestCase):
     def test_seo_uses_checked_fields_and_owner_overrides(self):
         discovery = {'research': {}, 'candidate': {}, 'reference': {}}
         card = {
-            'fields': {'type': 'Film camera', 'brand': 'Canon', 'model': 'AE-1', 'material': 'Silver'},
+            'fields': {'type': 'Film camera', 'brand': 'Canon', 'model': 'AE-1', 'material': 'Silver',
+                       'length_cm': 11.2, 'weight_kg': 0.5},
             'field_assessment': {'type': {'status': 'DIRECT_EVIDENCE'},
                                  'brand': {'status': 'DIRECT_EVIDENCE'},
-                                 'model': {'status': 'DOCUMENTED_REFERENCE'}},
+                                 'model': {'status': 'DOCUMENTED_REFERENCE'},
+                                 'length_cm': {'status': 'DIRECT_EVIDENCE'}},
             'owner_fields': {'model': 'AE-1 Program'},
         }
         apply_research(card, discovery)
         self.assertIn('Canon', card['seo']['title'])
         self.assertIn('AE-1 Program', card['seo']['title'])
         self.assertNotIn('Silver', str(card['seo']))
+        self.assertEqual(card['seo']['item_specifics']['Item Length'], '11.2 cm')
+        self.assertNotIn('Item Weight', card['seo']['item_specifics'])
         unverified = {'fields': {'type': 'Film camera'}}
         apply_research(unverified, discovery)
         self.assertFalse(unverified['seo'].get('title'))

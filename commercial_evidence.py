@@ -240,6 +240,14 @@ def catalogue_fallback(plan):
 
 def audit(card, review, ledger, supplied, cache, *, today, online=False):
     evidence = (card.get('review_card') or {}).get('evidence') or {}
+    from listing_review import export_review, hold_seo_preview
+    from product_evidence import reviewed_product_type
+
+    if reviewed_product_type(evidence):
+        rebuilt = export_review(evidence)
+        review = review | {'recognition': (review.get('recognition') or {}) | {'type': rebuilt['type']},
+                           'attributes': (review.get('attributes') or {}) | {'type': rebuilt['attributes']['type']},
+                           'seo': hold_seo_preview(rebuilt) or review.get('seo')}
     identity = (review.get('recognition') or {}).get('type') or ''
     fields = ('brand', 'model', 'material', 'country', 'period', 'type')
     attributes = review.get('attributes') or {}
@@ -308,11 +316,12 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
                'condition': card.get('condition'), 'completeness': card.get('completeness')}
     from lotnexo_markets import active_asking_estimate, compare_markets
 
+    if supplied.get('sale_scope_verified') is True:
+        subject['quantity'] = supplied.get('sale_quantity')
     markets = (compare_markets(supplied.get('sales', []), supplied.get('ua_sales', []), subject,
                                as_of=today, rate=supplied.get('nbu_rate'))
                if supplied.get('sale_scope_verified') is True else {'status': 'NEEDS_SALE_SCOPE'})
     if supplied.get('sale_scope_verified') is True:
-        subject['quantity'] = supplied.get('sale_quantity')
         markets['active_asking'] = {
             region: active_asking_estimate(verified_offers, subject, region=region, as_of=today)
             for region in ('US', 'UA') if (markets.get(region) or {}).get('price') is None

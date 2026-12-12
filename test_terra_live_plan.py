@@ -11,7 +11,7 @@ import requests
 
 from acceptance_stage import sha
 from ai_pilot import PilotLimits, run
-from s1_acceptance import LotFailure, StopRun, run_lots
+from s1_acceptance import RATES_EXPIRE, LotFailure, StopRun, run_lots
 from terra_live_plan import (API, ARCHIVE_SHA, CAP, FINAL_LOT, FINAL_RESEARCH_RESERVE, FINAL_RESERVE, FINAL_TAG,
                              LUNA, PRIOR_SPEND, REPOSITORY, TERRA, Live6Budget, Live6Continuation, Live6FinalLot,
                              Live6FinalResearch,
@@ -178,10 +178,12 @@ class TerraLive6Tests(unittest.TestCase):
                                           searches=int(step == 'research')))
 
         with (TemporaryDirectory() as temporary, patch.dict('os.environ', environment),
+              patch('terra_live_plan.date') as calendar,
               patch.dict('sys.modules', {'app': m}), patch.object(m, 'OPENAI_API_KEY', None),
               patch.object(m, 'OPENAI_CREDITS_EXHAUSTED', False),
               patch.object(requests.Session, 'request', autospec=True, side_effect=transport)):
             root = Path(temporary)
+            calendar.today.return_value = RATES_EXPIRE
             with patch('sys.argv', ['terra_live_plan.py', '--preflight', str(root / 'preflight.json')]):
                 self.assertEqual(main(), 0)
             self.assertEqual(generation, [])

@@ -71,7 +71,9 @@ class EconomyTests(TestCase):
             vision = {'photos': [{'photo': 1, 'role': 'EBAY_PRODUCT', 'scene': 'FULL_SET', 'confidence': 95}],
                       'facts': {}, 'scope': {}, 'physical': {}, 'summary': 'Visible brushed metal',
                       'observations': [{'field': 'material', 'value': 'Metal', 'photos': [1],
-                                        'confidence': 99, 'basis': 'Exposed brushed metal body'}]}
+                                        'confidence': 99, 'basis': 'Exposed brushed metal body'},
+                                       {'field': 'completeness', 'value': 'Body only', 'photos': [1],
+                                        'confidence': 98, 'basis': 'Only the camera body is visible'}]}
             ledger = {'blind_sha256': candidate['archive_sha256'], 'status': 'AWAIT_INDEPENDENT_REVIEW',
                       'attempts': [{'metered_usd': '0.01'}], 'profile': 'P109_ECONOMY'}
             card, review = product_card({'output_text': json.dumps(vision)}, candidate, ledger)
@@ -93,6 +95,8 @@ class EconomyTests(TestCase):
             self.assertEqual(output['hold_photo_mapping'], {'1': 2})
             self.assertEqual(output['field_assessment']['material']['photos'], [2])
             self.assertEqual(output['fields']['material'], 'Metal')
+            self.assertEqual(output['fields']['completeness'], 'Body only')
+            self.assertEqual(output['field_assessment']['completeness']['photos'], [2])
             self.assertIsNone(output['fields']['model'])
             self.assertFalse(output['publication_enabled'])
 

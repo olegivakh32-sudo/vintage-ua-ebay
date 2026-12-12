@@ -1428,7 +1428,7 @@ def ingest(directory, bundle, *, storage=None, analysis_seal=None, online=False,
     fields = {key: row['confirmed'] for key, row in report['attributes'].items()}
     fields['manufacturer'] = manufacturer(evidence)
     fields['defect'] = visible_defects(evidence)
-    for field in ('condition', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'):
+    for field in ('condition', 'completeness', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'):
         statuses = {'SELLER_VERIFIED', 'PHOTO_MEASUREMENT'} if field.endswith(('_cm', '_kg')) else {
             'SELLER_VERIFIED', 'PHOTO_OBSERVATION'}
         fields[field] = evidence_value(evidence, field, statuses)
