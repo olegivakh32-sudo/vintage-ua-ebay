@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 from market_profit import amount
 from p108_analysis import write_ebay_photos
-from p115_ebay_metadata import specifics_digest
+from p115_ebay_metadata import listing_specifics, specifics_digest
 
 BLOCKERS = {
     'title': 'Потрібен англомовний заголовок до 80 символів.',
@@ -75,15 +75,35 @@ def draft_for(case, card, order):
     checks = {'title': isinstance(title, str) and 0 < len(title.strip()) <= 80,
               'description': isinstance(description, str) and bool(description.strip()),
               'photos': bool(order), 'category': metadata_current,
-              'aspects': metadata_current and metadata.get('status') == 'METADATA_CHECKED',
+              'aspects': (metadata_current and metadata.get('status') == 'METADATA_CHECKED'
+                          and not metadata.get('missing_required') and not metadata.get('condition_descriptors_pending')
+                          and (not metadata.get('condition_required') or bool(metadata.get('condition_id')))),
               'price': price is not None and price > 0, 'shipping': verified_shipping,
               'compliance': compliance == 'CLEAR' and card.get('status') != 'BLOCK'}
     blocked = card.get('status') == 'BLOCK' or compliance == 'BLOCK'
+    fields = card.get('fields') or {}
+    assessments = card.get('field_assessment') or {}
+    evidence = {}
+    for key in ('type', 'brand', 'model', 'manufacturer', 'material', 'country', 'period',
+                'condition', 'defect', 'completeness', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'):
+        assessment = assessments.get(key) or {}
+        value = fields.get(key)
+        supported = assessment.get('status') in {'DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE'} and value not in (None, '', [])
+        evidence[key] = {'value': value if supported else None, 'status': assessment['status'] if supported else 'REVIEW',
+                         'photos': assessment.get('photos', []) if supported else [],
+                         'sources': assessment.get('sources', []) if supported else []}
     return {
         'lot': case['lot'], 'hold_sha256': case['archive_sha256'], 'marketplace': 'EBAY_US',
         'status': 'BLOCK' if blocked else 'REVIEW', 'publication_enabled': False,
         'title': title if checks['title'] and not blocked else None, 'description': description if checks['description'] and not blocked else None,
-        'item_specifics_draft': seo.get('item_specifics') or {},
+        'item_specifics_draft': listing_specifics(card) if not blocked else {},
+        'commercial_fields': evidence if not blocked else {},
+        'measurement_references': (card.get('measurement_references') or {}) if not blocked else {},
+        'missing_required_item_specifics': metadata.get('missing_required', []) if metadata_current else None,
+        'condition_review': {
+            'required': metadata.get('condition_required'),
+            'descriptors_pending': metadata.get('condition_descriptors_pending', False),
+        } if metadata_current else None,
         'condition_note': seo.get('condition_note'),
         'category_id': category_id if metadata_current else None,
         'verified_item_specifics': metadata.get('accepted', {}) if metadata_current else {},
@@ -95,6 +115,7 @@ def draft_for(case, card, order):
         'shipping_estimate': shipping, 'customs': commercial.get('customs'),
         'compliance': compliance or 'REVIEW', 'photo_order': order if not blocked else [],
         'blockers': [key for key, passed in checks.items() if not passed],
+        'completeness': {'passed_checks': sum(bool(value) for value in checks.values()), 'total_checks': len(checks)},
     }
 
 
@@ -110,7 +131,11 @@ def write_draft(directory, case, draft, target):
     text = '\n\n'.join(value for value in (title, description) if value)
     with ZipFile(target, 'a') as archive:
         archive.writestr('ebay-draft.json', json.dumps(draft, ensure_ascii=False, indent=2))
-        archive.writestr('review-uk.txt', '\n'.join(BLOCKERS[key] for key in draft['blockers']))
+        review = [BLOCKERS[key] for key in draft['blockers']]
+        missing = draft.get('missing_required_item_specifics') or []
+        if missing:
+            review.append('Заповніть обов’язкові Item Specifics — ' + ', '.join(missing))
+        archive.writestr('review-uk.txt', '\n'.join(review))
         if text and draft['status'] != 'BLOCK':
             archive.writestr('listing-en.txt', text + '\n')
     target.seek(0)

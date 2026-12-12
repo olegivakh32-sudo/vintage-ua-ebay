@@ -145,7 +145,7 @@ def score(reference, predictions, *, minimum_admission_rate=None, allow_partial_
             accepted = {normalize(value, field) for value in label[field]}
             prediction = normalize(result.get(field) or "", field)
             unknown_by_field[field] += int(prediction in UNRESOLVED_IDENTITIES)
-            checks[field] = prediction in accepted
+            checks[field] = prediction not in UNRESOLVED_IDENTITIES and prediction in accepted
         for field, expected in label.get("measurement", {}).items():
             value = result.get("measurement", {}).get(field)
             unknown_by_field[field] += int(value is None)
@@ -190,8 +190,20 @@ def score(reference, predictions, *, minimum_admission_rate=None, allow_partial_
         values = [row[field] for row in results.values() if row.get(field) is not None]
         operations[field] = {"reported": len(values), "total": math.fsum(values) if values else None,
                              "median": median(values) if values else None}
+    quality = {}
+    for field, counts in metrics.items():
+        eligible = counts["labelled"]
+        answered = eligible - unknown_by_field[field]
+        correct = counts["correct"]
+        quality[field] = {"eligible": eligible, "answered": answered, "correct": correct,
+                          "accuracy": correct / answered if answered else None,
+                          "coverage": answered / eligible if eligible else None,
+                          "target_met": (eligible >= (MINIMUM_OBJECTS if field == "identity" else 30)
+                                         and answered > 0 and correct * 10 >= answered * 9
+                                         and answered * 10 >= eligible * 9)}
     return {
         "objects": total,
+        "quality_by_field": quality,
         "admitted": admitted,
         "admission_rate": admitted / total,
         "minimum_admission_rate": minimum_admission_rate,
@@ -244,6 +256,8 @@ def main():
     parser.add_argument("reference", type=Path)
     parser.add_argument("predictions", type=Path)
     parser.add_argument("--min-admission-rate", type=float, help="Threshold agreed before acceptance (0 < rate <= 1)")
+    parser.add_argument("--require-commercial-quality", action="store_true",
+                        help="Require 90% accuracy and coverage for identity and category on at least 50 lots.")
     parser.add_argument("--chatgpt-predictions", type=Path, help="Score the frozen photo pairs against this baseline.")
     args = parser.parse_args()
     try:
@@ -258,6 +272,19 @@ def main():
                            allow_partial_categories=manifest)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"{exc}\n")
+    if args.require_commercial_quality:
+        if args.chatgpt_predictions:
+            parser.error("--require-commercial-quality requires a single predictions file")
+        fields = report["quality_by_field"]
+        report["commercial_quality_passed"] = (
+            report["objects"] >= MINIMUM_OBJECTS and fields["identity"]["target_met"]
+            and fields["category_id"]["labelled"] == report["objects"] and fields["category_id"]["target_met"]
+            and not report["critical_categories"]
+        )
+        report["passed"] = (
+            report["commercial_quality_passed"] and args.min_admission_rate is not None
+            and report["admission_rate"] >= args.min_admission_rate
+        )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["passed"] else 1
 

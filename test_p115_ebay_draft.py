@@ -56,3 +56,32 @@ class EbayDraftTests(TestCase):
         self.assertEqual(draft['active_market_evidence'], evidence)
         card['fields']['type'] = 'Radio'
         self.assertIsNone(active_browse_evidence(card))
+
+    def test_commercial_draft_lists_missing_specifics_and_separates_measurements(self):
+        from datetime import datetime, timezone
+        from p115_ebay_metadata import specifics_digest
+
+        card = {
+            'fields': {'material': 'Ceramic', 'weight_kg': 0.23, 'width_cm': 11},
+            'field_assessment': {
+                'material': {'status': 'DIRECT_EVIDENCE', 'photos': [2]},
+                'weight_kg': {'status': 'DIRECT_EVIDENCE', 'photos': [3]},
+                'width_cm': {'status': 'REVIEW'},
+            },
+            'commercial': {'category': {'status': 'TAXONOMY_MATCH', 'category_id': '123'},
+                           'shipping': {'packed_weight_kg': .5, 'packed_weight_basis': 'ASSUMED_500_G'}},
+        }
+        card['commercial']['ebay_metadata'] = {
+            'category_id': '123', 'marketplace': 'EBAY_US', 'status': 'METADATA_CHECKED',
+            'verified_at': datetime.now(timezone.utc).isoformat(), 'specifics_sha256': specifics_digest(card),
+            'missing_required': ['Style'], 'condition_required': True,
+        }
+        draft = draft_for({'lot': 'LOT-901', 'archive_sha256': 'a' * 64}, card, [1])
+        self.assertIn('aspects', draft['blockers'])
+        self.assertIn('shipping', draft['blockers'])
+        self.assertFalse(draft['publication_enabled'])
+        self.assertEqual(draft['missing_required_item_specifics'], ['Style'])
+        self.assertEqual(draft['commercial_fields']['weight_kg']['value'], 0.23)
+        self.assertEqual(draft['shipping_estimate']['packed_weight_kg'], 0.5)
+        self.assertIsNone(draft['commercial_fields']['width_cm']['value'])
+        self.assertEqual(draft['item_specifics_draft']['Material'], 'Ceramic')

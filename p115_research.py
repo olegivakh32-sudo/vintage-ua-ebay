@@ -188,7 +188,12 @@ def verified_search_phrase(card, *, include_visual=True):
         if (isinstance(material, str) and re.fullmatch(r"[\w -]{3,24}", material)
                 and (proof.get('material') or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')):
             terms.append(material)
-        for fact in visual_category_facts(card)[:2]:
+        purpose = fields.get('purpose')
+        facts = visual_category_facts(card)[:2]
+        if (isinstance(purpose, str) and re.fullmatch(r"[\w .,'&()/+-]{2,60}", purpose)
+                and (proof.get('purpose') or {}).get('status') in ('DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE')):
+            facts.insert(0, purpose)
+        for fact in facts:
             if len(' '.join([*terms, fact])) <= 160 and fact.casefold() not in ' '.join(terms).casefold():
                 terms.append(fact)
     return ' '.join(terms)[:160]

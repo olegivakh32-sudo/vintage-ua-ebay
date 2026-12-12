@@ -51,12 +51,24 @@ def blind_jpeg(raw, crop=None):
     return output.getvalue()
 
 
-def prepare(manifest, destination, cache=None, *, selected_lots=()):
+def prepare(manifest, destination, cache=None, *, selected_lots=(), commercial_holdout=False):
     rows = json.loads(manifest.read_text(encoding='utf-8'))
     selected = set(selected_lots)
     if len(selected) != len(selected_lots):
         raise ValueError('Duplicate lot selection')
+    if commercial_holdout:
+        message = 'Commercial holdout requires 50 distinct subjects across at least six strata'
+        if (selected or not isinstance(rows, list) or len(rows) != 50 or not all(
+                isinstance(row, dict) and all(isinstance(row.get(key), str) and row[key].strip()
+                                             for key in ('stratum', 'source_subject_id'))
+                for row in rows)):
+            raise ValueError(message)
+        groups = {row['stratum'].strip().casefold() for row in rows}
+        subjects = {row['source_subject_id'].strip().casefold() for row in rows}
+        if len(groups) < 6 or len(subjects) != 50:
+            raise ValueError(message)
     ids = set()
+    source_hashes = set()
     tasks = []
     for row in rows:
         lot, photos = row['lot'], row['photos']
@@ -68,6 +80,10 @@ def prepare(manifest, destination, cache=None, *, selected_lots=()):
         keys = [(photo['sha256'], tuple(photo.get('crop') or ())) for photo in photos]
         if len(set(keys)) != len(keys) or not all(re.fullmatch(r'[a-f0-9]{64}', value) for value, _ in keys):
             raise ValueError('Invalid or duplicate image')
+        hashes = {value for value, _ in keys}
+        if commercial_holdout and hashes & source_hashes:
+            raise ValueError('Commercial holdout contains a photo shared across subjects')
+        source_hashes.update(hashes)
         tasks.extend((f'{lot}/{number:02d}.jpg', photo) for number, photo in enumerate(photos, 1))
     if not tasks or selected - ids:
         raise ValueError('Empty cohort or selected lot missing from the manifest')
@@ -92,9 +108,10 @@ def main():
     parser.add_argument('archive', type=Path)
     parser.add_argument('--cache', type=Path, help='Optional local copies keyed by original SHA-256.')
     parser.add_argument('--lot', action='append', default=[], help='Select one frozen lot ID, repeat to select more.')
+    parser.add_argument('--commercial-holdout', action='store_true', help='Require 50 subjects in at least 6 strata.')
     args = parser.parse_args()
     try:
-        print(json.dumps(prepare(args.manifest, args.archive, args.cache, selected_lots=args.lot)))
+        print(json.dumps(prepare(args.manifest, args.archive, args.cache, selected_lots=args.lot, commercial_holdout=args.commercial_holdout)))
     except (OSError, KeyError, ValueError, requests.RequestException) as error:
         parser.exit(2, f'{error}\n')
 

@@ -23,6 +23,9 @@ class RecognitionBenchmarkTests(unittest.TestCase):
         self.assertEqual(report["missing_predictions"], ["45", "46", "47", "48", "49"])
         self.assertEqual(report["identity_abstentions"], 5)
         self.assertEqual(report["identity_abstention_rate"], .1)
+        self.assertEqual(report["quality_by_field"]["identity"],
+                         {"eligible": 50, "answered": 45, "correct": 45, "accuracy": 1.0,
+                          "coverage": 0.9, "target_met": True})
         self.predictions[44]["identity"] = " Unknown "
         explicit = score(self.reference, self.predictions[:45], minimum_admission_rate=.8)
         self.assertEqual(explicit["identity_abstentions"], 6)
