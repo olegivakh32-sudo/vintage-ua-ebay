@@ -617,3 +617,21 @@ jobs:
       - name: Clean temporary local files
         if: always()
         run: rm -rf -- "${RUNNER_TEMP:?}/p1189-report"
+
+  development-p1189-open-catalogue:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1189-open-catalogue' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Look for additional licensed public photos without provider access
+        env:
+          PYTHONPATH: .
+        run: |
+          python3 -m venv "$RUNNER_TEMP/p1189-public-venv"
+          "$RUNNER_TEMP/p1189-public-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+          "$RUNNER_TEMP/p1189-public-venv/bin/python" -B scripts/p1189_open_candidates.py
