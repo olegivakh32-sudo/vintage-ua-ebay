@@ -270,6 +270,7 @@ jobs:
     environment: p094-vision-pilot
     permissions:
       contents: read
+      checks: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -286,6 +287,7 @@ jobs:
       - name: Issue one metered P109 call per lot and export encrypted evidence
         env:
           PYTHONPATH: .
+          GH_TOKEN: ${{ github.token }}
           LOTNEXO_FREE_RESEARCH: '0'
           P1184_RESERVATION_RUN: ${{ needs.development-p1184-reserve.outputs.run_id }}
           P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
@@ -342,3 +344,36 @@ jobs:
       - name: Remove temporary encrypted files
         if: always()
         run: rm -f -- "${RUNNER_TEMP:?}/p1184-recovery.log" "$RUNNER_TEMP/p1184-check.json"
+
+  development-receipt-selftest:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:receipt-selftest' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install libraries without provider credentials
+        run: |
+          python3 -m venv "$RUNNER_TEMP/receipt-venv"
+          "$RUNNER_TEMP/receipt-venv/bin/pip" install --disable-pip-version-check -q requests cryptography
+      - name: Round trip a large encrypted fixture through GitHub Checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: .
+        run: |
+          "$RUNNER_TEMP/receipt-venv/bin/python" - <<'PYTHON'
+          import base64, json, os
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          from scripts.p1185_receipt_archive import ChecksArchive
+
+          cipher = AESGCM(AESGCM.generate_key(bit_length=256))
+          nonce = os.urandom(12)
+          fixture = os.urandom(20480)
+          value = base64.b64encode(nonce + cipher.encrypt(nonce, fixture, b'LOTNEXO selftest')).decode()
+          check = ChecksArchive(os.environ['GH_TOKEN'], os.environ['GITHUB_SHA'], os.environ['GITHUB_RUN_ID'])
+          check.save('SELFTEST', 'selftest', value)
+          PYTHON

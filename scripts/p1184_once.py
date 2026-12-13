@@ -63,7 +63,7 @@ def envelope(public, body):
     return b64encode(sealed).decode('ascii')
 
 
-def execute(prepared, post, public):
+def execute(prepared, post, public, archive):
     reserved = Decimal(0)
     for label, (payload, counted, photos) in prepared.items():
         tokens = counted['input_tokens']
@@ -84,6 +84,7 @@ def execute(prepared, post, public):
             attempt['sent'] = True
             reply = post(path, request)
             attempt['response'] = reply
+            archive.save(label, 'received', envelope(public, attempt))
             return reply
 
         def record(row):
@@ -103,7 +104,7 @@ def execute(prepared, post, public):
             fatal = not settled
         finally:
             attempt['elapsed_ms'] = round((perf_counter() - started) * 1000)
-            print(f'::notice title=P118.4 {label} encrypted receipt::{envelope(public, attempt)}', flush=True)
+            archive.save(label, 'final', envelope(public, attempt))
         if fatal:
             raise StopRun('P1184_STOPPED_PENDING_RECONCILIATION')
 
@@ -129,7 +130,10 @@ def main():
     if not key.strip():
         raise SystemExit('P094 unavailable')
     public = serialization.load_pem_public_key((CONFIG / 'p1184-receipt-public.pem').read_bytes())
-    execute(prepared, provider(key), public)
+    from scripts.p1185_receipt_archive import ChecksArchive
+
+    archive = ChecksArchive(os.environ['GH_TOKEN'], os.environ['GITHUB_SHA'], os.environ['GITHUB_RUN_ID'])
+    execute(prepared, provider(key), public, archive)
 
 
 if __name__ == '__main__':
