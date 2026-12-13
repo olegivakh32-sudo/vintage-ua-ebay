@@ -44,3 +44,10 @@ class EvidenceFusionTests(TestCase):
         self.assertEqual(card['p115_analysis']['spent_usd_micros'], 11)
         with self.assertRaisesRegex(ValueError, 'scope mismatch'):
             attach(card, {'seal': {'archive_sha256': 'other'}})
+
+    def test_competing_visual_function_is_held_without_independent_source(self):
+        fields = {'type': [{'value': 'decorative plaque', 'status': 'PHOTO_OBSERVATION', 'photos': [1, 2]},
+                           {'value': 'stamp seal', 'status': 'HYPOTHESIS', 'photos': [1]}]}
+        row = reconcile(fields, self.album)['type']
+        self.assertEqual((row['status'], row['value']), ('REVIEW', None))
+        self.assertEqual(len(row['evidence']), 2)

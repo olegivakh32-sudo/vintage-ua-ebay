@@ -86,7 +86,11 @@ def reconcile(evidence, album, *, owner=None):
         if winner in {'exact_catalogue', 'documented'}:
             choices = dict(tiers.get('documented', {})) | dict(tiers.get('exact_catalogue', {}))
         key = next(iter(choices)) if len(choices) == 1 else _specific_type(choices) if field == 'type' and choices else None
-        if key:
+        if (key and winner == 'vision' and field == 'type' and alternatives - {key}
+                and _specific_type(alternatives) is None):
+            # Visual assertions cannot settle competing functions without independent corroboration.
+            status, key = 'REVIEW', None
+        elif key:
             status = 'CONFIRMED_WITH_ALTERNATIVES' if alternatives - {key} else 'CONFIRMED'
         else:
             status = 'CONFLICT' if len(choices) > 1 or any(

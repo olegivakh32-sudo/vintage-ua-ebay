@@ -214,6 +214,9 @@ class Paid:
             album = scan(directory / 'originals.zip', ocr_budget=30, preferred_photo=case['main_photo'],
                          ocr_timeout=10, max_ocr_attempts=3)
             apply_research(card, research(directory, case, album, card))
+            from p1186_intelligence import attach
+
+            attach(card, album)
             card['p115_analysis'] = {'job': job, 'status': 'PAID_COMPLETE', 'spent_usd_micros': row['spent']}
             save(directory, 'commercial.json', card)
             if not replay:
