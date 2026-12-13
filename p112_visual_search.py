@@ -117,19 +117,20 @@ def matching_olx_title(phrase, title):
                for token in expected)
 
 
-def discover_olx_listings(phrase):
+def discover_olx_status(phrase):
     """Bounded public discovery. Retail offers remain unverified search leads."""
     from urllib.parse import quote
 
     if not phrase:
-        return []
+        return {'status': 'NOT_APPLICABLE', 'urls': []}
     base = 'https://www.olx.ua'
     query = quote('-'.join(phrase[:120].split()), safe='')
+    url = f'{base}/uk/list/q-{query}/'
     try:
-        with requests.get(f'{base}/uk/list/q-{query}/', stream=True, timeout=(4, 6),
+        with requests.get(url, stream=True, timeout=(4, 6),
                           allow_redirects=False) as response:
             if response.status_code != 200:
-                return []
+                return {'status': f'HTTP_{response.status_code}', 'urls': [], 'request_url': url}
             data = bytearray()
             for chunk in response.iter_content(32 * 1024):
                 data.extend(chunk)
@@ -141,6 +142,11 @@ def discover_olx_listings(phrase):
                     if len(set(matches)) >= 4:
                         break
             matches = re.findall(rb'href="(/d/uk/obyavlenie/[a-zA-Z0-9_-]+\.html)', data)
-            return [base + match.decode('ascii') for match in list(dict.fromkeys(matches))[:4]]
+            return {'status': 'DISCOVERY_ONLY', 'request_url': url,
+                    'urls': [base + match.decode('ascii') for match in list(dict.fromkeys(matches))[:4]]}
     except (requests.RequestException, OSError, ValueError):
-        return []
+        return {'status': 'UNAVAILABLE', 'urls': [], 'request_url': url}
+
+
+def discover_olx_listings(phrase):
+    return discover_olx_status(phrase)['urls']

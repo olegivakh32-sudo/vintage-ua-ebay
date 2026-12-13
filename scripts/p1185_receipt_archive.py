@@ -3,6 +3,7 @@
 from base64 import b64decode
 from hashlib import sha256
 import re
+from time import sleep
 
 import requests
 
@@ -55,7 +56,7 @@ class ChecksArchive:
         self.base = 'https://api.github.com/repos/olegivakh32-sudo/vintage-ua-ebay/check-runs'
 
     def save(self, label, phase, encrypted):
-        if not re.fullmatch(r'MV-\d{3}|SELFTEST', label) or phase not in {'received', 'final', 'selftest'}:
+        if not re.fullmatch(r'MV-\d{3}|SELFTEST', label) or phase not in {'received', 'final', 'selftest', 'review', 'admitted'}:
             raise ValueError('Invalid archive scope')
         manifest, notes = pack_annotations(encrypted)
         import json
@@ -70,10 +71,22 @@ class ChecksArchive:
             raise ValueError(f'Archive creation failed HTTP {response.status_code}')
         check = response.json()
         check_id = check['id']
-        stored = self.session.get(f'{self.base}/{check_id}/annotations', params={'per_page': MAX_PARTS},
-                                  timeout=(5, 20), allow_redirects=False)
-        if stored.status_code != 200 or unpack_annotations(manifest, stored.json()) != encrypted:
-            raise ValueError('Archive verification failed')
+        # The check can exist before its annotations are visible. Poll only
+        # the read-back, never the check creation or provider request.
+        for delay in (0, 0.5, 1, 2):
+            if delay:
+                sleep(delay)
+            try:
+                stored = self.session.get(f'{self.base}/{check_id}/annotations', params={'per_page': MAX_PARTS},
+                                          timeout=(5, 20), allow_redirects=False)
+                if stored.status_code == 200 and unpack_annotations(manifest, stored.json()) == encrypted:
+                    break
+                if stored.status_code not in {200, 404, 429, 500, 502, 503, 504}:
+                    raise RuntimeError(f'Archive read-back HTTP {stored.status_code}')
+            except (requests.RequestException, ValueError, TypeError, KeyError):
+                continue
+        else:
+            raise ValueError('Archive read-back integrity unconfirmed')
         print(f'Archived {label} {phase}: check={check_id} parts={manifest["parts"]} sha256={manifest["sha256"]}',
               flush=True)
         return check_id

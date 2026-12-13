@@ -10,9 +10,11 @@ import re
 from commercial_evidence import ResearchCache, archive_search, catalogue_fallback, query_plan
 from commercial_evidence import audit as commercial_audit, shipping_review
 from listing_review import export_review, hold_seo_preview
+from official_product_sources import manufacturer_reference
 from p108_assessment import measurement_references
 from product_evidence import PHYSICAL_FIELDS
 from p111_research import evidence_phrase, met_discovery, photo_audit_leads
+from p11811_search import hypotheses, search
 from p115_ocr import runtime as ocr_runtime
 from p112_commercial import provisional_shipping
 from p113_card import estimate_commercial, structure, taxonomy
@@ -49,17 +51,31 @@ def research(directory, case, album, current):
     summary = photo_audit_leads(album, case['photo_sha256'])
     summary.update({key: album.get(key) for key in ('ocr_available', 'ocr_attempts', 'ocr_failures',
                                                    'frames_with_ocr', 'ocr_diagnostics')})
+    readings = {}
+    for frame in album['frames']:
+        value = frame.get('scale_weight_kg')
+        if type(value) in (float, int) and isfinite(value) and value > 0:
+            readings.setdefault(value, []).append(frame['photo'])
+    if len(readings) == 1:
+        value, photos = next(iter(readings.items()))
+        summary['scale_weight_estimate'] = {'value': value, 'photos': photos, 'status': 'PHOTO_ESTIMATE'}
     catalogue = catalogue_photo_leads(album)
-    reference = catalogue[0]['reference'] if len(catalogue) == 1 else {}
+    unique_lead = catalogue[0] if len(catalogue) == 1 else {}
+    reference = unique_lead.get('reference', {}) if unique_lead.get('confidence') == 'CORROBORATED_MARKING' else {}
     candidate = {key: reference[value] for key, value in (
         ('type', 'object_type'), ('brand', 'brand'), ('model', 'model'))} if reference else {}
-    if any(identity.get(key) and identity[key].casefold() != value.casefold() for key, value in candidate.items()):
+    if any(identity.get(key) and identity[key].casefold() != value.casefold()
+           for key, value in candidate.items() if key != 'type'):
         candidate = {}
     # Search the prior authenticated product identity before falling back to catalogue OCR
     # matches or a decoded GTIN. Never publish raw OCR or seller form text to providers.
     gtin = summary['queries'][0]['value'] if len(summary['queries']) == 1 else ''
     known = verified_search_phrase(current, include_visual=False)
-    phrase = known or ' '.join(filter(None, (candidate.get('brand'), candidate.get('model')))) or gtin
+    lead_reference = unique_lead.get('reference', {})
+    if any(identity.get(key) and identity[key].casefold() != lead_reference.get(source, '').casefold()
+           for key, source in (('brand', 'brand'), ('model', 'model'), ('type', 'object_type'))):
+        lead_reference = {}
+    phrase = known or ' '.join(filter(None, (lead_reference.get('brand'), lead_reference.get('model')))) or gtin
     saved = current.get('recognition_evidence') or {}
     evidence = {}
     if current.get('hold_archive_sha256') == case.get('archive_sha256') and case.get('archive_sha256'):
@@ -70,6 +86,10 @@ def research(directory, case, album, current):
                 and all(type(index) is int and 1 <= index <= len(case['photo_sha256'])
                         for index in row['photos'])
             ]
+    vision = album.get('vision') or {'status': 'DISABLED'}
+    visual_phrase = vision.get('type', '') if (
+        vision.get('status') == 'DISCOVERY_ONLY' and len(vision.get('photos', [])) >= 2
+    ) else ''
     search_phrase = verified_search_phrase(current) if known else phrase or evidence_phrase('', evidence)
     hints = analogue_search_hints(current, known) if (
         case.get('archive_sha256') and current.get('hold_archive_sha256') == case['archive_sha256']) else []
@@ -96,17 +116,24 @@ def research(directory, case, album, current):
         {'metered_usd': '0'},
         {'photo_audit': album, 'bound_photo_sha256': case['photo_sha256'],
          'sale_scope_verified': scoped, 'sale_quantity': count if scoped else None,
-         'sale_identity': known},
-        ResearchCache(directory / 'research.db'), today=date.today(), online=online and bool(search_phrase),
+         'sale_identity': known, 'discovery_identity': visual_phrase},
+        ResearchCache(directory / 'research.db'), today=date.today(), online=online and bool(search_phrase or visual_phrase),
     )
     selected = {key: report[key] for key in (
         'source_plan', 'regional_queries', 'archive_search', 'catalogue_fallback', 'alternative_catalogue',
         'visual_listing_leads', 'observed_offers', 'visual_candidates', 'cached_source_leads', 'visual_search_plan')}
-    if not online or not search_phrase:
+    if not online or not (search_phrase or visual_phrase):
         reason = 'DISABLED_BY_CONFIGURATION' if not online else 'NO_VERIFIED_QUERY'
         for key in ('archive_search', 'catalogue_fallback'):
             selected[key] = {'status': reason, 'urls': []}
-    selected.update(analogue_search_hints=hints, photo_audit=summary, catalogue_photo_leads=catalogue, marking_review=repeated_markings(album))
+    # Include authenticated manufacturer and validated OCR catalogue/GTIN signals.
+    queries = hypotheses(known or phrase, evidence, fields, proof)
+    ocr_query = ' '.join(filter(None, (lead_reference.get('brand'), lead_reference.get('model')))) or gtin
+    if ocr_query and ocr_query.casefold() not in {row['query'].casefold() for row in queries}:
+        queries.append({'kind': 'ocr_catalogue', 'query': ocr_query})
+    selected['search_hypotheses'] = queries
+    selected['hypothesis_sources'] = search(queries, online=online)
+    selected.update(vision=vision, analogue_search_hints=hints, photo_audit=summary, catalogue_photo_leads=catalogue, marking_review=repeated_markings(album))
     from p115_ebay_metadata import automatic_category, evidence_product_type, verify_specifics
     from requests import RequestException
 
@@ -251,7 +278,40 @@ def apply_research(card, discovery):
     findings = discovery['research']
     card.setdefault('research', {}).update(findings)
     identity = card_identity(card)
+    estimates = card.setdefault('estimates', {})
+    if (estimates.get('weight_kg') or {}).get('status') == 'PHOTO_ESTIMATE' and (
+            estimates['weight_kg'].get('method') == 'SCALE_OCR'):
+        estimates.pop('weight_kg')
+    weight = (findings.get('photo_audit') or {}).get('scale_weight_estimate')
+    if weight and not (card.get('fields') or {}).get('weight_kg') and not (card.get('owner_fields') or {}).get('weight_kg'):
+        estimates.setdefault('weight_kg', weight | {'method': 'SCALE_OCR'})
     candidate, reference = discovery['candidate'], discovery['reference']
+    owner = card.get('owner_fields') or {}
+    proof = card.get('field_assessment') or {}
+    documented_identity = manufacturer_reference(*(identity.get(key) if (
+        owner.get(key) or (proof.get(key) or {}).get('status') in {'DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE'}
+    ) else None for key in ('brand', 'model')))
+    # Replace a provisional type only when two photo-bound identity fields
+    # independently agree with the corroborated model marking and catalogue.
+    photo_matches = discovery.get('photo_matches') or []
+    current_type = identity.get('type')
+    if (current_type and candidate.get('type') and current_type.casefold() != candidate['type'].casefold()
+            and not owner.get('type') and (proof.get('type') or {}).get('status') == 'DIRECT_EVIDENCE'
+            and reference.get('source') and len(set(photo_matches)) >= 2
+            and all(identity.get(key) and candidate.get(key)
+                    and identity[key].casefold() == candidate[key].casefold()
+                    and (proof.get(key) or {}).get('status') == 'DIRECT_EVIDENCE'
+                    for key in ('brand', 'model'))):
+        correction = {'value': candidate['type'], 'status': 'CATALOGUE_REFERENCE', 'photos': photo_matches,
+                      'references': [{'url': reference['source']}], 'catalogue_photo_match': True}
+        rows = card.setdefault('recognition_evidence', {}).setdefault('type', [])
+        if correction not in rows:
+            rows.append(correction)
+        card['fields']['type'] = candidate['type']
+        proof['type'] = {'status': 'DOCUMENTED_REFERENCE', 'previous_value': current_type,
+                         'source': reference['source']}
+        identity = card_identity(card)
+        card.pop('seo', None)
     # Owner input can change while research is queued.
     conflict = any(identity.get(key) and identity[key].casefold() != value.casefold()
                    for key, value in candidate.items())
@@ -260,7 +320,13 @@ def apply_research(card, discovery):
         for key, value in candidate.items():
             if not identity.get(key):
                 estimates[key] = {'value': value, 'status': 'CATALOGUE_ESTIMATE',
-                                  'source': reference['source'], 'photos': discovery['photo_matches']}
+                                  'source': reference['source'], 'photos': discovery['photo_matches'],
+                                  'confidence': 'CORROBORATED_MARKING'}
+    if documented_identity.get('status') == 'DOCUMENTED_MODEL_REFERENCE':
+        reference = documented_identity
+    elif conflict:
+        reference = {}
+    if reference:
         if not card.get('manufacturer_reference', {}).get('source'):
             card['manufacturer_reference'] = reference
         measurements = card.setdefault('measurement_references', {})
