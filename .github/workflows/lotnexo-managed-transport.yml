@@ -883,3 +883,98 @@ jobs:
         run: |
           umask 077
           "$RUNNER_TEMP/p11816-venv/bin/python" -B -m scripts.p11816_once --execute
+
+  development-p120-ebay-audit:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p120-ebay-audit' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: p094-vision-pilot
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read eBay US category metadata and public active offers
+        env:
+          EBAY_CLIENT_ID: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.VINTAGE_EBAY_TAXONOMY_CLIENT_SECRET }}
+          LOTNEXO_EBAY_TAXONOMY: '1'
+        run: |
+          python -m pip install -q requests
+          python - <<'PY'
+          import json
+          import os
+          import re
+
+          import requests
+          from p115_ebay_metadata import category_metadata, verify_specifics
+
+          root = 'https://api.ebay.com'
+          result = {'paid_requests': 0, 'publication': False, 'taxonomy': {'status':'UNAVAILABLE'},
+                    'browse': {'status':'UNAVAILABLE','offers':[]}}
+          client, secret = os.environ.get('EBAY_CLIENT_ID'), os.environ.get('EBAY_CLIENT_SECRET')
+          def get(path, params):
+              response = requests.get(root + path, params=params, headers=headers,
+                                      allow_redirects=False, timeout=(4, 10))
+              response.raise_for_status()
+              if response.status_code != 200:
+                  raise ValueError('UNEXPECTED_STATUS')
+              return response.json()
+
+          def reason(error):
+              return 'HTTP_' + str(error.response.status_code) if isinstance(error, requests.HTTPError) else type(error).__name__
+
+          if client and secret:
+              try:
+                  response = requests.post(root + '/identity/v1/oauth2/token', auth=(client, secret),
+                                           data={'grant_type':'client_credentials','scope':root + '/oauth/api_scope'},
+                                           allow_redirects=False, timeout=(4, 10))
+                  response.raise_for_status()
+                  headers = {'Authorization':'Bearer '+response.json()['access_token'],'X-EBAY-C-MARKETPLACE-ID':'EBAY_US'}
+                  result['oauth'] = 'OK'
+              except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                  result['oauth'] = reason(exc)
+              if result['oauth'] == 'OK':
+                  try:
+                      prefix = '/commerce/taxonomy/v1'
+                      tree = str(get(prefix + '/get_default_category_tree_id', {'marketplace_id':'EBAY_US'})['categoryTreeId'])
+                      if not tree.isdecimal():
+                          raise ValueError('INVALID_TREE')
+                      rows = get(prefix + '/category_tree/' + tree + '/get_category_suggestions',
+                                 {'q':'Digital SLR camera'})['categorySuggestions']
+                      eligible = [row['category'] for row in rows if
+                                  row['category'].get('categoryName') == 'Digital Cameras']
+                      if len(eligible) != 1:
+                          raise ValueError('CATEGORY_NOT_UNIQUE')
+                      metadata = category_metadata(str(eligible[0]['categoryId']))
+                      fixture = {'seo':{'item_specifics':{'Brand':'Canon','Model':'EOS 650D','Type':'Digital SLR'}}}
+                      checked = verify_specifics(fixture, metadata)
+                      result['taxonomy'] = {'status':'OK','category_id':checked['category_id'],
+                                            'category_name':checked['category_name'],'accepted':checked['accepted'],
+                                            'missing_required':checked['missing_required'],
+                                            'condition_required':checked['condition_required'],
+                                            'item_specifics_status':checked['status']}
+                  except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                      result['taxonomy']['status'] = reason(exc)
+                  try:
+                      response = get('/buy/browse/v1/item_summary/search',
+                                     {'q':'Canon EOS 650D','limit':10,'filter':'buyingOptions:{FIXED_PRICE}'})
+                      prices = []
+                      for row in response.get('itemSummaries', []):
+                          price = row.get('price') or {}
+                          title = row.get('title') or ''
+                          url = (row.get('itemWebUrl') or '').split('?')[0]
+                          if (re.search(r'\bCanon\b',title,re.I) and re.search(r'\b650D\b',title,re.I)
+                                  and price.get('currency') == 'USD'
+                                  and re.fullmatch(r'[0-9]{1,7}(?:\.[0-9]{1,2})?',price.get('value') or '')
+                                  and re.fullmatch(r'https://www\.ebay\.com/itm/[0-9]{9,15}',url)):
+                              prices.append({'title':title[:160],'url':url,'price':price['value'],
+                                             'currency':'USD','status':'ASKING_PRICE_LEAD'})
+                      result['browse'] = {'status':'OK','offers':prices[:8]}
+                  except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                      result['browse']['status'] = reason(exc)
+          else:
+              result['oauth'] = 'BINDING_UNAVAILABLE'
+          print('::notice title=P120 eBay read audit::' + json.dumps(result, separators=(',', ':')))
+          PY
