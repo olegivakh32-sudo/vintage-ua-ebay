@@ -51,3 +51,17 @@ class EvidenceFusionTests(TestCase):
         row = reconcile(fields, self.album)['type']
         self.assertEqual((row['status'], row['value']), ('REVIEW', None))
         self.assertEqual(len(row['evidence']), 2)
+
+    def test_corroborated_ocr_flags_incompatible_vision_model(self):
+        from unittest.mock import patch
+
+        with patch('p114_recognition.catalogue_photo_leads', return_value=[{
+            'confidence': 'CORROBORATED_MARKING', 'photos': [1, 2],
+            'reference': {'source': 'https://example.org/model', 'brand': 'Example',
+                          'model': 'A200', 'object_type': 'camera'},
+        }]):
+            data = attach({'recognition_evidence': {'model': [
+                {'value': 'A100', 'status': 'PHOTO_OBSERVATION', 'photos': [1]},
+            ]}}, self.album)
+        self.assertEqual(data['multisource']['fields']['model']['status'], 'REVIEW')
+        self.assertEqual(data['recognition_evidence']['model'][0]['value'], 'A100')

@@ -8,7 +8,7 @@ from product_evidence import PHYSICAL_FIELDS, concise_type, photo_numbers
 
 IDENTITY_FIELDS = ('type', 'brand', 'model', 'manufacturer', 'material', 'country', 'period', 'condition', 'defect')
 DOCUMENTED = {'CATALOGUE_REFERENCE', 'CORROBORATED_REFERENCE'}
-WEAK = {'HYPOTHESIS', 'PHOTO_CANDIDATE', 'CONTESTED', 'SHIPPING_ESTIMATE'}
+WEAK = {'HYPOTHESIS', 'PHOTO_CANDIDATE', 'CONTESTED', 'SHIPPING_ESTIMATE', 'OCR_CATALOGUE_CANDIDATE'}
 
 
 def _value_key(field, value):
@@ -86,8 +86,11 @@ def reconcile(evidence, album, *, owner=None):
         if winner in {'exact_catalogue', 'documented'}:
             choices = dict(tiers.get('documented', {})) | dict(tiers.get('exact_catalogue', {}))
         key = next(iter(choices)) if len(choices) == 1 else _specific_type(choices) if field == 'type' and choices else None
-        if (key and winner == 'vision' and field == 'type' and alternatives - {key}
-                and _specific_type(alternatives) is None):
+        ocr_disagrees = any(row['status'] == 'OCR_CATALOGUE_CANDIDATE'
+                            and _value_key(field, row['value']) != key for row in merged)
+        if (key and winner == 'vision' and (
+                (field == 'type' and alternatives - {key} and _specific_type(alternatives) is None)
+                or (field in {'brand', 'model'} and ocr_disagrees))):
             # Visual assertions cannot settle competing functions without independent corroboration.
             status, key = 'REVIEW', None
         elif key:
@@ -108,14 +111,25 @@ def attach(card, album):
     bound = card.get('hold_archive_sha256')
     if bound and seal != bound:
         raise ValueError('Multisource photo scope mismatch')
-    fields = reconcile(card.get('recognition_evidence') or {}, album, owner=card.get('owner_fields'))
+    leads = catalogue_photo_leads(album)
+    evidence = {field: list(rows) for field, rows in (card.get('recognition_evidence') or {}).items()}
+    for lead in leads:
+        if lead['confidence'] != 'CORROBORATED_MARKING':
+            continue
+        reference = lead['reference']
+        for field, key in (('type', 'object_type'), ('brand', 'brand'), ('model', 'model')):
+            evidence.setdefault(field, []).append({
+                'value': reference[key], 'status': 'OCR_CATALOGUE_CANDIDATE', 'photos': lead['photos'],
+                'references': [{'url': reference['source']}],
+            })
+    fields = reconcile(evidence, album, owner=card.get('owner_fields'))
     card['multisource'] = {
         'revision': 1,
         'hold_sha256': card.get('hold_archive_sha256') or album.get('seal', {}).get('archive_sha256'),
         'fields': fields,
         'review_required': [field for field, result in fields.items()
                             if result['status'] in {'REVIEW', 'CONFLICT'}],
-        'ocr_catalogue_leads': catalogue_photo_leads(album),
+        'ocr_catalogue_leads': leads,
         'analogue_review': (card.get('research') or {}).get('verified_analogues') or {},
     }
     return card
