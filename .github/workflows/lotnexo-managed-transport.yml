@@ -978,3 +978,22 @@ jobs:
               result['oauth'] = 'BINDING_UNAVAILABLE'
           print('::notice title=P120 eBay read audit::' + json.dumps(result, separators=(',', ':')))
           PY
+
+  development-p122-metadata-audit:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p122-metadata-audit' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: p094-vision-pilot
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check metadata and existing quota allowance without downloading photos
+        env:
+          P116_SOURCE_STORAGE_KEY: ${{ secrets.P116_SOURCE_STORAGE_KEY }}
+          P116_SOURCE_STORAGE_API_KEY: ${{ vars.P116_SOURCE_STORAGE_API_KEY }}
+          P116_BACKUP_PROJECT: ${{ vars.P116_BACKUP_PROJECT }}
+          P117_QUOTA_ALLOWANCE: ${{ vars.P117_QUOTA_ALLOWANCE }}
+        run: python3 -B deploy/p115/p122_inventory.py
