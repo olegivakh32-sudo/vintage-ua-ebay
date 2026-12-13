@@ -102,8 +102,7 @@ progress{width:100%;height:1.15rem}
 <img data-thumb-src="{{ thumb }}" decoding="async" alt="">
 <noscript><img loading="lazy" src="{{ thumb }}" alt=""></noscript>
 {% else %}<img loading="lazy" src="{{ thumb }}" alt="">{% endif %}
-<span>№{{ index }}{% if index == case.main_photo %} · головне{% endif %}</span></button>
-{% if permanent_queue %}<a href="{{ url_for('photo', case_id=case.id, index=index) }}" aria-label="Відкрити оригінал фото №{{ index }}" data-hold-original>Оригінал</a>{% endif %}</form>
+<span>№{{ index }}{% if index == case.main_photo %} · головне{% endif %}</span></button></form>
 {% else %}<figure><img loading="lazy" src="{{ url_for('photo', case_id=case.id, index=index) }}" alt="Фото {{ index }}"><figcaption>№{{ index }}</figcaption></figure>{% endif %}{% endfor %}</div>
 <form method="post" action="{{ url_for('selection', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <label>Порядок фото <input name="order" value="{{ case.photo_order|join(',') }}" required></label>
@@ -113,15 +112,11 @@ progress{width:100%;height:1.15rem}
 {% if not permanent_queue and not result %}<p>Фото збережено. Комерційні поля очікують підтвердженого аналізу.</p>{% endif %}
 {% if analysis %}
 <h3>Відбір фото та аналіз</h3>
-{% if analysis.get('recommended_main') and analysis.recommended_main != case.main_photo %}
-<p>Рекомендоване головне фото №{{ analysis.recommended_main }}. Поточний вибір збережено.</p>
-{% endif %}
 {% if not permanent_queue %}<label for="analysis-progress">Етап {{ 3 if result else (2 if receipt else 1) }} з 3</label>
 <progress id="analysis-progress" max="3" value="{{ 3 if result else (2 if receipt else 1) }}"></progress>
 <p>{{ 'Звіт збережено' if result else ('Цілісність пакета перевірено · очікує комерційного аналізу' if receipt
      else 'Пакет підготовлено · очікує підписаного дозволу') }}</p>{% endif %}
 {% if ebay_order %}<p>Фото для eBay: {{ ebay_order|join(', ') }}</p>
-{% if ebay_order[0] != case.main_photo %}<p>Для eBay першим стане фото №{{ ebay_order[0] }}. Головне фото в HOLD збережено.</p>{% endif %}
 <a href="{{ url_for('ebay_photos', case_id=case.id) }}">Завантажити фото для eBay</a>
 {% else %}<p>Виберіть головне фото без технічних деталей і дублікатів.</p>{% endif %}
 <p>Кадри для процесора: {{ analysis.worker|join(', ') }}</p>
@@ -131,8 +126,6 @@ progress{width:100%;height:1.15rem}
 {% if analysis.review %}<p>Потребують перевірки: {{ analysis.review|join(', ') }}</p>{% endif %}
 <a href="{{ url_for('analysis_archive', case_id=case.id) }}">Завантажити пакет для захищеного аналізу</a>
 {% if not permanent_queue %}<p>Для запуску потрібен чинний підписаний дозвіл на цей пакет.</p>{% endif %}
-{% elif photo_analysis_enabled and permanent_queue %}
-<a href="{{ url_for('ebay_photos', case_id=case.id) }}">Відібрати й завантажити фото для eBay</a>
 {% endif %}
 </section><section id="commercial-card"{% if permanent_queue %} data-status-url="{{ url_for('analysis_status', case_id=case.id) }}"{% endif %}><h2>Картка товару</h2>
 {% if bridge_paid_status %}
@@ -155,8 +148,8 @@ progress{width:100%;height:1.15rem}
 <form method="post" action="{{ url_for('analysis_authorization', case_id=case.id) }}">{% if owner_session %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 <button name="action" value="revoke">Відкликати дозвіл</button></form></details>
 {% endif %}
-{% if owner_session and permanent_queue and photo_analysis_enabled %}
-<form id="hybrid-submit" method="post" action="{{ url_for('hybrid_preflight', case_id=case.id) }}">
+{% if owner_session and permanent_queue and analysis %}
+<form method="post" action="{{ url_for('hybrid_preflight', case_id=case.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <input type="hidden" name="hold_sha256" value="{{ case.archive_sha256 }}">
 <details><summary>Уточнити ролі фотографій</summary>
@@ -170,8 +163,7 @@ progress{width:100%;height:1.15rem}
 <button>Підготувати пакет P109 · $0</button>
 {% if case.lot == 'LOT-001' and case.photo_sha256|length == 18 and case.main_photo == 18 %}
 <button name="reviewed_roles" value="lot001">Підготувати з уточненням · №1 ваги, №18 товар</button>
-{% endif %}
-<p id="hybrid-status" role="status"></p><progress id="hybrid-progress" aria-label="Підготовка пакета P109" hidden></progress></form>
+{% endif %}</form>
 {% endif %}
 {% if permanent_queue %}
 <p id="queue-status" role="status" data-status="{{ queue_status.status if queue_status else '' }}">{{ queue_labels.get(queue_status.status, 'Потрібна перевірка') if queue_status else 'Готово до аналізу' }}</p>
@@ -216,12 +208,7 @@ progress{width:100%;height:1.15rem}
 {% set photo_audit = (result.get('research') or {}).get('photo_audit') or {} %}
 {% if photo_audit.get('ocr_available') is sameas false %}
 <p>Розпізнавання написів недоступне на сервері. Штрихкоди та інші докази перевіряються окремо.</p>
-{% elif photo_audit.get('ocr_attempts') %}
-<p>Написи прочитано на {{ photo_audit.get('frames_with_ocr', 0) }} кадрах із {{ photo_audit.ocr_attempts }} перевірених OCR.{% if photo_audit.ocr_failures %} Не вдалося обробити {{ photo_audit.ocr_failures }} кадрів.{% endif %}</p>
 {% endif %}
-{% set catalogue = (result.get('research') or {}).get('catalogue_fallback') or {} %}
-{% if catalogue.get('status') == 'NO_VERIFIED_QUERY' %}<p>Недостатньо доказів для точного пошуку в каталогах. Можна підготувати пакет P109 з цих самих фотографій.</p>
-{% elif catalogue.get('status', '') in ('OFFLINE', 'UNAVAILABLE', 'RESPONSE_TOO_LARGE') or catalogue.get('status', '').startswith('HTTP_') %}<p>Джерело каталогів не відповіло. Характеристики без підтвердження залишено відкритими.</p>{% endif %}
 {% endif %}
 {% if result and (result.get('research') or {}).get('catalogue_photo_leads') %}
 <details><summary>Збіги маркувань у каталогах</summary>
@@ -318,8 +305,7 @@ progress{width:100%;height:1.15rem}
 {% endif %}
 {% if result and result.manufacturer_reference.source %}<p><a href="{{ result.manufacturer_reference.source }}">Документація виробника</a></p>{% endif %}
 {% if result and result.leads %}<h3>Джерела для подальшої перевірки</h3><ul>{% for url in result.leads %}<li><a href="{{ url }}">{{ url }}</a></li>{% endfor %}</ul>{% endif %}
-</div></section>{% endif %}
-{% if uploads or permanent_queue %}<script defer src="{{ url_for('lotnexo_brand_script') }}"></script>{% endif %}</html>"""
+</div></section>{% endif %}</html>"""
 
 
 EBAY_BRIDGE_PAGE = """<!doctype html><html lang="uk"><meta charset="utf-8">
@@ -474,8 +460,6 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         nonlocal storage_failed
         if str(_error) == 'P115_STORAGE_BUDGET_LIMIT':
             return 'Досягнуто місячного ліміту читання приватного сховища.', 429
-        if str(_error) == 'P115_ORIGINAL_EGRESS_BLOCKED':
-            return 'Читання оригіналів зі сховища призупинено через квоту. Доступні закешовані фото.', 429
         storage_failed = True
         return 'Запис не підтверджено. Потрібне відновлення з приватного сховища.', 503
 
@@ -541,7 +525,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
     @app.after_request
     def private(response):
         script_policy = " script-src 'self'; connect-src 'self';" if uploads or analysis_queue else ''
-        if not (request.endpoint == 'photo' and response.headers.get('Cache-Control') == 'private, no-cache'
+        if not (request.endpoint == 'photo' and request.args.get('thumbnail') == '1'
                 and response.status_code in (200, 304) and 'ETag' in response.headers):
             response.headers['Cache-Control'] = 'no-store'
         response.headers.update({'X-Content-Type-Options': 'nosniff',
@@ -549,10 +533,6 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         if render_origin:
             response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
-
-    @app.get('/assets/lotnexo-brand.js')
-    def lotnexo_brand_script():
-        return send_file(Path(__file__).with_name('lotnexo_brand.js'), mimetype='application/javascript')
 
     if uploads:
         from p107_upload import register_uploads
@@ -644,44 +624,21 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
 
     @app.get('/case/<case_id>/photo/<int:index>')
     def photo(case_id, index):
-        thumbnail = uploads and request.args.get('thumbnail') == '1'
-        if (thumbnail and uploads.lazy and case_id in uploads.legacy
-                and not (root / case_id / 'case.json').is_file()):
-            from p107_upload import unavailable_thumbnail
-
-            return unavailable_thumbnail()
-        if uploads and uploads.lazy and case_id in uploads.completed:
-            directory = case_directory(root, case_id)
-        else:
-            directory = get_case(case_id, hydrate=False)
-        if thumbnail:
+        directory = get_case(case_id, hydrate=False)
+        if uploads and request.args.get('thumbnail') == '1':
             from p107_upload import thumbnail_response
 
-            def local_photo(path, slot):
-                return uploads.photo_bytes(path, slot, allow_remote=False)
-
-            return thumbnail_response(directory, index, local_photo if uploads.lazy else None)
+            return thumbnail_response(directory, index, uploads.photo_bytes if uploads.lazy else None)
         if uploads and uploads.lazy:
-            from p107_upload import cache_thumbnail
-
             hashes = load(directory / 'case.json')['photo_sha256']
             if not 1 <= index <= len(hashes):
                 abort(404)
-            digest = hashes[index - 1]
-            etag = 'original-v1-' + digest
-            if request.if_none_match.contains_weak(etag):
-                response = app.response_class(status=304)
-                response.set_etag(etag)
-            else:
-                raw = uploads.photo_bytes(directory, index)
-                if raw is None or sha256(raw).hexdigest() != digest:
-                    abort(409, 'Контрольна сума оригіналу не збігається.')
-                cache_thumbnail(directory, index, digest, raw)
-                with Image.open(BytesIO(raw)) as image:
-                    mimetype = image.get_format_mimetype()
-                response = send_file(BytesIO(raw), mimetype=mimetype or 'application/octet-stream', etag=etag)
-            response.headers['Cache-Control'] = 'private, no-cache'
-            return response
+            raw = uploads.photo_bytes(directory, index)
+            if sha256(raw).hexdigest() != hashes[index - 1]:
+                abort(409, 'Контрольна сума оригіналу не збігається.')
+            with Image.open(BytesIO(raw)) as image:
+                mimetype = image.get_format_mimetype()
+            return send_file(BytesIO(raw), mimetype=mimetype or 'application/octet-stream')
         with ZipFile(directory / 'originals.zip') as archive:
             names = json.loads(archive.read('lot.json'))['photos']
             if not 1 <= index <= len(names):
@@ -736,11 +693,11 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         from tempfile import TemporaryDirectory
         from time import monotonic
         from p115_hybrid import ROLE_LABELS, prepare_hold
-        from p115_worker import card_lock
         from p1188_photo_quality import VisionQualityReview
+        from p115_worker import card_lock
         from s1_acceptance import StopRun
 
-        directory = get_case(case_id, hydrate=False)
+        directory = get_case(case_id)
         case = read_case(directory)
         if request.form.get('hold_sha256') != case['archive_sha256']:
             abort(409, 'Оновіть картку, щоб підтвердити поточний HOLD.')
@@ -751,42 +708,33 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             if (case['lot'], len(case['photo_sha256']), case['main_photo']) != ('LOT-001', 18, 18):
                 abort(409, 'Набір фотографій не відповідає уточненню.')
             overrides.update({'1': 'scale', '18': 'product'})
-        lock = card_lock(case_id)
-        if not lock.acquire(blocking=False):
-            abort(409, 'Картка вже обробляється. Дочекайтеся завершення та перевірте квитанцію.')
-        try:
-            with TemporaryDirectory() as work:
-                started = monotonic()
+        with card_lock(case_id), TemporaryDirectory() as work:
+            started = monotonic()
+            try:
+                prepared = prepare_hold(directory, photo_analysis(directory), Path(work), role_overrides=overrides)
+            except VisionQualityReview:
+                abort(409, 'Для аналізу потрібні щонайменше два чіткі різні ракурси товару. '
+                           'Додайте загальний кадр і фото з іншого боку або чітку деталь.')
+            except (ValueError, OSError, StopRun, TypeError):
+                abort(409, 'Не вдалося перевірити пакет або прив’язку до HOLD.')
+            receipt = prepared.receipt
+            receipt['prepare_ms'] = round((monotonic() - started) * 1000)
+            if hybrid_counter is not None:
                 try:
-                    if uploads and uploads.lazy:
-                        uploads.ensure_archive(case_id)
-                    prepared = prepare_hold(directory, photo_analysis(directory), Path(work), role_overrides=overrides)
-                except VisionQualityReview:
-                    abort(409, 'Для аналізу потрібні щонайменше два чіткі різні ракурси товару. '
-                               'Додайте загальний кадр і фото з іншого боку або чітку деталь.')
-                except (ValueError, OSError, StopRun, TypeError, BadZipFile):
-                    app.logger.warning("P109 preflight failed while verifying the HOLD or preparing the package")
-                    abort(409, 'Не вдалося перевірити пакет або прив’язку до HOLD.')
-                receipt = prepared.receipt
-                receipt['prepare_ms'] = round((monotonic() - started) * 1000)
-                if hybrid_counter is not None:
-                    try:
-                        receipt = hybrid_counter.receipt(prepared)
-                    except StopRun as error:
-                        reason = str(error)
-                        receipt |= {'status': ('RATE_UNVERIFIED' if reason == 'P109_CURRENT_PRICE_NOT_VERIFIED'
-                                                else 'COUNT_UNAVAILABLE')}
-                    except (ValueError, OSError):
-                        receipt |= {'status': 'COUNT_UNAVAILABLE'}
-            if github_bridge is not None:
-                try:
-                    job = github_bridge.stage(case_id, prepared)
-                except (RuntimeError, OSError, ValueError):
+                    receipt = hybrid_counter.receipt(prepared)
+                except StopRun as error:
+                    reason = str(error)
+                    receipt |= {'status': ('RATE_UNVERIFIED' if reason == 'P109_CURRENT_PRICE_NOT_VERIFIED'
+                                            else 'COUNT_UNAVAILABLE')}
+                except (ValueError, OSError):
                     receipt |= {'status': 'COUNT_UNAVAILABLE'}
-                else:
-                    return redirect(url_for('github_count_receipt', case_id=case_id, job=job), code=303)
-        finally:
-            lock.release()
+        if github_bridge is not None:
+            try:
+                job = github_bridge.stage(case_id, prepared)
+            except (RuntimeError, OSError, ValueError):
+                receipt |= {'status': 'COUNT_UNAVAILABLE'}
+            else:
+                return redirect(url_for('github_count_receipt', case_id=case_id, job=job), code=303)
         if request.accept_mimetypes.best == 'application/json':
             return jsonify(receipt)
         return render_template_string(HYBRID_RECEIPT, receipt=receipt, case_id=case_id, roles=ROLE_LABELS)
@@ -1161,7 +1109,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
                                       result=result, manual_labels=manual_labels, browse_evidence=active_browse_evidence(result or {}),
                                       receipt=(directory / 'validation.json').is_file(), labels=FIELD_LABELS,
                                       local_validation=(directory / 'local-validation.json').is_file(),
-                                      uploads=uploads is not None, analysis=analysis, photo_analysis_enabled=photo_analysis is not None,
+                                      uploads=uploads is not None, analysis=analysis,
                                       commercial=(('Категорія', 'category'), ('Ціна', 'valuation'), ('Доставка', 'shipping'),
                                                   ('Митниця', 'customs'), ('США та Україна', 'market_comparison'), ('Прибуток', 'profit'), ('Правила продажу', 'compliance')))
 
@@ -1371,7 +1319,7 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
             directories = sorted(set(directories) | {root / case for case in uploads.legacy})
         if not directories:
             abort(404, 'Збережених лотів ще немає.')
-        cards = [(get_case(directory.name, hydrate=False), read_card(directory)) for directory in directories]
+        cards = [(get_case(directory.name), read_card(directory)) for directory in directories]
         counts = Counter(lot_name(card['case']) for _, card in cards)
         created = datetime.now(ZoneInfo('Europe/Kyiv'))
         manifest = {'version': 1, 'created_at': created.isoformat(), 'lots': []}
@@ -1379,8 +1327,6 @@ def create_app(root, password, *, preview_origin=None, storage=None, render_orig
         try:
             with ZipFile(output, 'w', compression=ZIP_STORED) as backup:
                 for directory, card in cards:
-                    # Rehydrate and verify one HOLD at a time, stopping on the first failure.
-                    get_case(directory.name)
                     case = card['case']
                     lot = lot_name(case)
                     prefix = f'{lot}-{directory.name}/' if counts[lot] > 1 else ''
