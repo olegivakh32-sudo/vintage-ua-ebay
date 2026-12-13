@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import datetime, timezone
 from io import BytesIO
+from hashlib import sha256
 import json
 import os
 import re
@@ -16,6 +17,7 @@ def inspect(storage):
     entries = storage.inventory()
     total_metadata = 0
     rows = []
+    commitments = {}
     digest = re.compile(r'[a-f0-9]{64}')
 
     def read(name):
@@ -60,10 +62,16 @@ def inspect(storage):
             or not isinstance(order,list) or any(type(number) is not int for number in order)
             or sorted(order) != list(range(1,len(photos)+1)) or main not in order):
             raise BackupError('Invalid HOLD metadata')
+        if label in commitments:
+            raise BackupError('Duplicate HOLD label')
+        slots = ' '.join(f'{slot}:{photos[slot - 1]}' for slot in order)
+        commitments[label] = f'{label} {archive} {main} {slots}'
         rows.append({'lot':label,'photos':len(photos),'main_photo':main,
                      'shape_matches':EXPECTED.get(label)==(len(photos),main)})
     counts = Counter(row['lot'] for row in rows)
-    return {'objects':len(entries),'storage_object_bytes':sum(x['size'] for x in entries.values()),
+    manifest = 'LOTNEXO-HOLD-SHA256-V1\n' + '\n'.join(commitments[k] for k in sorted(commitments)) + '\n'
+    return {'hold_manifest_sha256':sha256(manifest.encode('ascii')).hexdigest(),
+            'objects':len(entries),'storage_object_bytes':sum(x['size'] for x in entries.values()),
             'metadata_bytes':total_metadata,'original_bytes_downloaded':0,'lots':sorted(rows,key=lambda r:r['lot']),
             'expected_owner_shape':counts==Counter(EXPECTED.keys()) and all(row['shape_matches'] for row in rows),
             'original_photo_hashes_recomputed':False}
@@ -72,9 +80,13 @@ def inspect(storage):
 def main():
     result = {'inventory':'NOT_RUN','quota':'UNVERIFIED','original_bytes_downloaded':0}
     destination = os.environ.get('P116_BACKUP_PROJECT')
+    result['quota_reason'] = ('DESTINATION_UNCONFIGURED' if not destination else
+                              'ALLOWANCE_MISSING' if not os.environ.get('P117_QUOTA_ALLOWANCE')
+                              else 'ALLOWANCE_INVALID_OR_EXPIRED')
     try:
         if destination:
             allowance = scheduled_quota_allowance(SOURCE,destination,datetime.now(timezone.utc))
+            result.pop('quota_reason')
             result['quota'] = {key:allowance[key] for key in ('source_egress','source_cached_egress',
                               'destination_egress','destination_cached_egress','destination_storage','expires_at')}
     except BackupError:
