@@ -43,6 +43,15 @@ CONCEPTS = {
     'teapot': Concept('teapot', ('tea pot', 'théière', 'Teekanne'), 'заварювальний чайник'),
 }
 
+# Leading descriptive adjectives may be peeled from a type. Functional
+# qualifiers, scope, negatives, quantities and construction variants stay.
+DESCRIPTIVE_PREFIXES = frozenset({
+    'decorative', 'ornamental', 'vintage', 'antique', 'colorful', 'colourful',
+    'декоративний', 'декоративна', 'декоративне', 'вінтажний', 'вінтажна',
+    'dekorativ', 'dekorative', 'dekorativer', 'dekoratives',
+})
+SEMANTIC_RULES = 'p11815-descriptive-prefix-v1'
+
 MODEL_PATTERN = re.compile(r'(?<!\w)[a-z]{2,}[ -]?\d{2,}[a-z0-9]*(?!\w)')
 
 
@@ -66,7 +75,7 @@ for code, concept in CONCEPTS.items():
 
 
 def concept_id(name):
-    return _ALIASES.get(normalize(name))
+    return parse_name(name).concept
 
 
 def search_names(name):
@@ -78,27 +87,67 @@ def search_names(name):
                                if candidate and normalize(candidate) != normalize(name)))
 
 
-def compare(left, right, *, left_model=None, right_model=None):
-    """Describe a relationship and preserve product-model conflicts independently of type."""
-    a, b = normalize(left), normalize(right)
-    if not a or not b:
+@dataclass(frozen=True)
+class ProductName:
+    base_type: str
+    concept: str | None
+    subtype_of: str | None
+    descriptive_prefixes: tuple[str, ...]
+    brand: str
+    models: frozenset[str]
+
+
+def parse_name(value, *, brand=None, model=None):
+    """Separate verified identity fields from a controlled product type phrase."""
+    text = normalize(value)
+    tokens = text.split()
+    explicit_brand = normalize(brand)
+    explicit_model = normalize(model)
+    if explicit_brand and text.startswith(explicit_brand + ' '):
+        tokens = tokens[len(explicit_brand.split()):]
+    if explicit_model:
+        # Remove only a separately supplied model, anchored at either end.
+        parts = ' '.join(tokens)
+        if parts.startswith(explicit_model + ' '):
+            tokens = tokens[len(explicit_model.split()):]
+        elif parts.endswith(' ' + explicit_model):
+            tokens = tokens[:-len(explicit_model.split())]
+    descriptive = []
+    while len(tokens) > 1 and tokens[0] in DESCRIPTIVE_PREFIXES:
+        descriptive.append(tokens.pop(0))
+    base = ' '.join(tokens)
+    concept = _ALIASES.get(base) or _ALIASES.get(text)
+    if concept:
+        base = normalize(CONCEPTS[concept].preferred)
+    models = (frozenset({model_key(model)}) if explicit_model
+              else frozenset(model_key(code) for code in MODEL_PATTERN.findall(text)))
+    parent = (CONCEPTS[concept].parent or None) if concept else None
+    return ProductName(base, concept, parent, tuple(descriptive), explicit_brand, models)
+
+
+def compare(left, right, *, left_model=None, right_model=None, left_brand=None, right_brand=None):
+    """Describe type agreement while preserving evidence of identity conflicts."""
+    a = parse_name(left, brand=left_brand, model=left_model)
+    b = parse_name(right, brand=right_brand, model=right_model)
+    if not a.base_type or not b.base_type:
         return 'UNKNOWN'
-    a_models = {model_key(left_model)} if left_model else {model_key(x) for x in MODEL_PATTERN.findall(a)}
-    b_models = {model_key(right_model)} if right_model else {model_key(x) for x in MODEL_PATTERN.findall(b)}
-    if a_models and b_models and a_models != b_models:
+    if a.models and b.models and a.models != b.models:
         return 'MODEL_CONFLICT'
-    a_code, b_code = _ALIASES.get(a), _ALIASES.get(b)
-    if a == b:
+    if a.brand and b.brand and a.brand != b.brand:
+        return 'BRAND_CONFLICT'
+    if normalize(left) == normalize(right):
         return 'EXACT'
-    if a_code and b_code:
-        if a_code == b_code:
+    if a.concept and b.concept:
+        if a.concept == b.concept:
             return 'EQUIVALENT'
-        a_parent, b_parent = CONCEPTS[a_code].parent, CONCEPTS[b_code].parent
-        if a_code == b_parent or b_code == a_parent:
+        if a.concept == b.subtype_of or b.concept == a.subtype_of:
             return 'BROADER_OR_NARROWER'
-        if a_parent and a_parent == b_parent:
+        if a.subtype_of and a.subtype_of == b.subtype_of:
             return 'RELATED_CATEGORY'
         return 'DISTINCT'
+    if a.base_type == b.base_type:
+        return 'EQUIVALENT'
+    # An unregistered, shared head noun is insufficient to collapse types.
     return 'UNKNOWN'
 
 
@@ -110,8 +159,9 @@ def score(value, references):
 
 def same_sale_identity(subject, comparable):
     relation = compare(subject.get('type'), comparable.get('type'),
-                       left_model=subject.get('model'), right_model=comparable.get('model'))
-    if relation in {'MODEL_CONFLICT', 'RELATED_CATEGORY', 'DISTINCT', 'BROADER_OR_NARROWER'}:
+                       left_model=subject.get('model'), right_model=comparable.get('model'),
+                       left_brand=subject.get('brand'), right_brand=comparable.get('brand'))
+    if relation in {'MODEL_CONFLICT', 'BRAND_CONFLICT', 'RELATED_CATEGORY', 'DISTINCT', 'BROADER_OR_NARROWER'}:
         return False
     left = subject.get('identity') or ''
     right = comparable.get('identity') or ''
