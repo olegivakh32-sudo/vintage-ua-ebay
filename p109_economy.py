@@ -21,7 +21,7 @@ from owner_photo_trial import verified_inputs
 from owner_photo_trial_live import APPROVAL, evidence_archive
 from s1_acceptance import COUNT_FIELDS, StopRun, durable_report, response_issue
 from terra_live_plan import API, TERRA, cost
-from visual_protocol import VISUAL_PROMPT, VISUAL_TEXT, machine_object, normalize_visual_analysis
+from visual_protocol import EVIDENCE_FIRST_VISUAL_PROMPT, VISUAL_PROMPT, VISUAL_TEXT, machine_object, normalize_visual_analysis
 
 CAP = TARGET = Decimal('0.05')
 INPUT_LIMIT = 36000
@@ -76,8 +76,9 @@ def verify_lineage_records(seal, original, mapping):
     return seal, {'source': original, 'candidate': seal, 'frames': mapping['frames']}
 
 
-def payload_for(photos):
-    content = [{'type': 'input_text', 'text': VISUAL_PROMPT}]
+def payload_for(photos, *, evidence_first=False):
+    prompt = EVIDENCE_FIRST_VISUAL_PROMPT if evidence_first else VISUAL_PROMPT
+    content = [{'type': 'input_text', 'text': prompt}]
     for index, path in enumerate(photos, 1):
         content.append({'type': 'input_text', 'text': f'SOURCE PHOTO #{index}'})
         uri = 'data:' + MIME[path.suffix] + ';base64,' + b64encode(path.read_bytes()).decode('ascii')

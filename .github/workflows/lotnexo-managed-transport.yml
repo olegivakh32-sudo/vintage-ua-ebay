@@ -377,3 +377,59 @@ jobs:
           check = ChecksArchive(os.environ['GH_TOKEN'], os.environ['GITHUB_SHA'], os.environ['GITHUB_RUN_ID'])
           check.save('SELFTEST', 'selftest', value)
           PYTHON
+
+  development-p1186-quote:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1186-quote' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [small, final]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install count-only dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/p1186-venv"
+          "$RUNNER_TEMP/p1186-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+      - name: Assemble the disjoint small photo sample
+        if: matrix.dataset == 'small'
+        env:
+          PYTHONPATH: .
+        run: |
+          umask 077
+          curl --fail --silent --show-error --location --max-time 35 \
+            https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip -o "$RUNNER_TEMP/p1186-coco.zip"
+          "$RUNNER_TEMP/p1186-venv/bin/python" - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          from scripts.p1186_cohorts import small_pack
+
+          root = Path(os.environ['RUNNER_TEMP'])
+          excluded = json.loads(Path('deploy/p115/p1186-coco-excluded.json').read_bytes())
+          small_pack(root / 'p1186-coco.zip', excluded, root / 'p1186-small')
+          PYTHON
+      - name: Count sealed requests at the free endpoint
+        env:
+          PYTHONPATH: .
+          DATASET: ${{ matrix.dataset }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          umask 077
+          if [ "$DATASET" = small ]; then
+            blind="$RUNNER_TEMP/p1186-small/blind.zip"
+            expected=1eb6014507077be03631b2b51e9cfd1e25cc99ec4b7e5e4f428267ccc7a30a79
+          else
+            blind=test_artifacts/recognition/lotnexo-f50-blind.zip
+            expected=ea96a8f8c68bd9e107261c29036a6d904aa7476cc9e9c79c71558548299fc32c
+          fi
+          "$RUNNER_TEMP/p1186-venv/bin/python" -B scripts/p1186_cohorts.py "$blind" \
+            --expected "$expected" --count-only --publish-check-receipts
+      - name: Clean temporary sample
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/p1186-small" "$RUNNER_TEMP/p1186-coco.zip"

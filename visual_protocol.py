@@ -84,6 +84,16 @@ or Not applicable. Record each readable scale or ruler reading independently. Us
 signed ruler endpoints in cm only. Leave unreadable axes out even when other measurements are present.
 Omit unknown observation rows. Do not estimate physical readings, research, price or assign a category."""
 
+# This version deliberately has a different request digest. Sealed P109 requests keep VISUAL_PROMPT.
+EVIDENCE_FIRST_VISUAL_PROMPT = VISUAL_PROMPT + """
+Before committing to an object type, compare the closest plausible alternative using evidence
+from another view. Check openings and closures, mounting and mating surfaces, and the
+arrangement of seams, cuffs and openings. Shape, decoration or colour alone cannot
+resolve purpose. If the useful views cannot separate plausible types, leave the exact
+type unresolved. Use named feature observations with the photo numbers and briefly
+describe the ambiguity in the Ukrainian summary. Keep visible label text literal."""
+
+
 VISUAL_TEXT = deepcopy(LEGACY_VISUAL_TEXT)
 _photo_properties = VISUAL_TEXT['format']['schema']['properties']
 _photo_properties['photos']['maxItems'] = 32
