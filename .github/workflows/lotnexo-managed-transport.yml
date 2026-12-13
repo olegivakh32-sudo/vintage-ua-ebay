@@ -157,6 +157,48 @@ jobs:
           "$RUNNER_TEMP/lotnexo-development-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
           "$RUNNER_TEMP/lotnexo-development-venv/bin/python" -B scripts/p1182_preflight.py "$RUNNER_TEMP/lotnexo-development" \
             --prepare test_artifacts/recognition/lotnexo-multiview-independent-blind.zip
+      - name: Check the public model tariff source
+        run: |
+          python3 - <<'PYTHON'
+          from html.parser import HTMLParser
+          import re
+          from urllib.error import HTTPError, URLError
+          from urllib.request import urlopen
+
+          class VisibleText(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.parts = []
+                  self.hidden = False
+
+              def handle_starttag(self, tag, attrs):
+                  if tag in ('style', 'script'):
+                      self.hidden = True
+
+              def handle_endtag(self, tag):
+                  if tag in ('style', 'script'):
+                      self.hidden = False
+
+              def handle_data(self, text):
+                  if not self.hidden:
+                      self.parts.append(text)
+
+          source = 'https://developers.openai.com/api/docs/models/gpt-6.1-terra'
+          try:
+              with urlopen(source, timeout=10) as response:
+                  if response.geturl() != source:
+                      print('::notice title=P118.3 tariff source::Unexpected redirect; review required')
+                  else:
+                      parsed = VisibleText()
+                      parsed.feed(response.read(2_000_000).decode('utf-8', errors='replace'))
+                      text = ' '.join(' '.join(parsed.parts).split())
+                      windows = re.findall(r'(?i)(?:input|output).{0,55}?\$[0-9]+(?:\.[0-9]+)?', text)
+                      safe = ', '.join(re.sub(r'[^A-Za-z0-9 .$/:,()-]', '', part) for part in windows[:10])
+                      print('::notice title=P118.3 tariff source::' + (safe or 'No reviewable price text'))
+          except (HTTPError, URLError, TimeoutError) as exc:
+              print('::notice title=P118.3 tariff source::Unavailable: ' + type(exc).__name__
+                    + ' ' + str(getattr(exc, 'code', '')))
+          PYTHON
       - name: Count tokens without generation and record the receipts
         env:
           PYTHONPATH: .
