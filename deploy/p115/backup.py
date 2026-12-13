@@ -1,7 +1,7 @@
 """P116 private backup. Run once on the protected GitHub runner."""
 import argparse
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import file_digest, sha256
 import json
 import os
@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from zipfile import ZipFile
 
 
 SOURCE = 'aiidxnltmeovcrrkipya'
@@ -109,6 +110,22 @@ class Storage:
             pass
 
 
+def verify_case_state(objects, case_id, photo_count, seal, default_order, default_main):
+    selection_path = objects / f'{case_id}-selection.json'
+    selected = json.loads(selection_path.read_bytes()) if selection_path.is_file() else {}
+    order = selected.get('photo_order', default_order)
+    main = selected.get('main_photo', default_main)
+    if (not isinstance(order, list) or any(type(number) is not int for number in order)
+            or sorted(order) != list(range(1, photo_count + 1))
+            or type(main) is not int or main not in order):
+        raise BackupError('Invalid restored HOLD selection')
+    card = objects / f'{case_id}-commercial.json'
+    if card.is_file():
+        content = json.loads(card.read_bytes())
+        if not isinstance(content, dict) or content.get('hold_archive_sha256', seal) != seal:
+            raise BackupError('Restored commercial card belongs to another HOLD')
+
+
 def verify_hold_parts(objects):
     completed = 0
     for final_path in sorted(objects.glob('*-final.json')):
@@ -137,6 +154,8 @@ def verify_hold_parts(objects):
                 part += 1
             if digest.hexdigest() != photo['sha256']:
                 raise BackupError('Reassembled photo digest mismatch')
+        verify_case_state(objects, case_id, len(photos), final['archive_sha256'],
+                          list(range(1, len(photos) + 1)), final['main_photo'])
         completed += 1
     for original in sorted(objects.glob('*-originals.zip')):
         case_id = original.name.removesuffix('-originals.zip')
@@ -144,6 +163,33 @@ def verify_hold_parts(objects):
         with original.open('rb') as stream:
             if file_digest(stream, 'sha256').hexdigest() != case['archive_sha256']:
                 raise BackupError('Legacy HOLD digest mismatch')
+        expected = case['photo_sha256']
+        if not isinstance(expected, list) or not 1 <= len(expected) <= 48:
+            raise BackupError('Invalid legacy HOLD photo count')
+        with ZipFile(original) as package:
+            content = package.infolist()
+            if len(content) != len(expected) + 1 or len({row.filename for row in content}) != len(content):
+                raise BackupError('Unexpected legacy ZIP members')
+            if package.getinfo('lot.json').file_size > 65536:
+                raise BackupError('Oversized legacy HOLD manifest')
+            sealed = json.loads(package.read('lot.json'))
+            names = sealed['photos']
+            if (sealed['lot'] != case['lot'] or not isinstance(names, list)
+                    or len(names) != len(expected) or len(set(names)) != len(names)):
+                raise BackupError('Invalid legacy HOLD manifest')
+            if [row['sha256'] for row in sealed['originals']] != expected:
+                raise BackupError('Legacy manifest disagrees with case')
+            for name, checksum in zip(names, expected):
+                if not re.fullmatch(r'photos/[0-9]{2}\.(?:jpg|jpeg|png|webp)', name):
+                    raise BackupError('Invalid legacy ZIP photo path')
+                if not 0 < package.getinfo(name).file_size <= 10 * MIB:
+                    raise BackupError('Invalid legacy ZIP photo size')
+                with package.open(name) as stream:
+                    if file_digest(stream, 'sha256').hexdigest() != checksum:
+                        raise BackupError('Legacy photo digest mismatch')
+        count = len(expected)
+        verify_case_state(objects, case_id, count, case['archive_sha256'],
+                          case['photo_order'], case['main_photo'])
         completed += 1
     if not completed:
         raise BackupError('No completed HOLD found in restored storage')
@@ -455,8 +501,41 @@ def verify_downloaded(path, manifest_sha256):
         print(f'PASS isolated restore objects={objects} holds={holds}')
 
 
+def scheduled_quota_allowance(source, destination, now):
+    """Load a current, scope-bound decision from an authorized quota monitor."""
+    try:
+        allowance = json.loads(need('P117_QUOTA_ALLOWANCE'))
+        checked = datetime.fromisoformat(allowance['checked_at'])
+        expiry = datetime.fromisoformat(allowance['expires_at'])
+        if (checked.tzinfo is None or expiry.tzinfo is None
+                or not checked <= now <= expiry - timedelta(minutes=15)
+                or expiry - checked > timedelta(hours=2)
+                or allowance['source_project'] != source or allowance['destination_project'] != destination
+                or allowance['both_free'] is not True or allowance['runner_free'] is not True):
+            raise ValueError
+        keys = ('source_egress', 'source_cached_egress', 'destination_egress',
+                'destination_cached_egress', 'destination_storage')
+        if any(type(allowance[key]) is not int or allowance[key] <= 0 for key in keys):
+            raise ValueError
+    except (KeyError, TypeError, ValueError) as error:
+        raise BackupError('Missing, expired or invalid scheduled free quota allowance') from error
+    return allowance
+
+
+def require_scheduled_capacity(allowance, source_bytes, snapshot_limit):
+    source_read = 2 * source_bytes + 8 * MIB
+    dest_read = snapshot_limit + 8 * MIB
+    dest_write = snapshot_limit + 2 * MIB
+    if (min(allowance['source_egress'], allowance['source_cached_egress']) < source_read
+            or min(allowance['destination_egress'], allowance['destination_cached_egress']) < dest_read
+            or allowance['destination_storage'] < dest_write):
+        raise BackupError('Scheduled backup exceeds verified free allowances')
+
+
+
 def main():
-    if need('P116_FREE_QUOTA_CHECKED_ON') != datetime.now(timezone.utc).date().isoformat():
+    now = datetime.now(timezone.utc)
+    if need('P116_FREE_QUOTA_CHECKED_ON') != now.date().isoformat():
         raise BackupError('Current free quota confirmation missing')
     limit = int(need('P116_MAX_BACKUP_MIB'))
     if not 1 <= limit <= 256:
@@ -466,6 +545,8 @@ def main():
     bucket = need('P116_BACKUP_BUCKET')
     if not re.fullmatch('[a-z0-9]{20}', destination) or destination == SOURCE or not re.fullmatch('[a-z0-9-]{3,63}', bucket):
         raise BackupError('Separate private backup project and bucket required')
+    allowance = scheduled_quota_allowance(SOURCE, destination, now)
+    require_scheduled_capacity(allowance, 0, limit)
     source = Storage(SOURCE, BUCKET, need('P116_SOURCE_STORAGE_KEY'),
                      api_key=os.environ.get('P116_SOURCE_STORAGE_API_KEY'))
     target = Storage(destination, bucket, need('P116_BACKUP_STORAGE_KEY'),
@@ -485,7 +566,10 @@ def main():
         raise BackupError('Incremental mode requires a prior manifest')
     base, base_index = photo_base_index(target, base_run, base_hash, fingerprint, incremental) if base_run else (None, {})
     selected = changed_objects(before, base_index['source_versions']) if incremental else {} if base else before
-    if not before or sum(row['size'] for row in selected.values()) >= limit:
+    selected_bytes = sum(row['size'] for row in selected.values())
+    if allowance:
+        require_scheduled_capacity(allowance, selected_bytes, limit)
+    if not before or selected_bytes >= limit:
         raise BackupError('Source storage exceeds approved size or is empty')
     with TemporaryDirectory(prefix='p116-', dir=need('RUNNER_TEMP')) as tmp:
         work = Path(tmp)
@@ -531,6 +615,8 @@ def main():
         index_file.write_text(json.dumps(index, sort_keys=True, separators=(',', ':')))
         if index_file.stat().st_size > min(part_limit, MIB):
             raise BackupError('Manifest exceeds bucket limit')
+        if allowance and datetime.now(timezone.utc) >= datetime.fromisoformat(allowance['expires_at']):
+            raise BackupError('Scheduled quota allowance expired before upload')
         for row in index['parts']:
             target.save(row['name'], split_dir / row['name'])
         downloaded = work / 'downloaded.gpg'
@@ -542,7 +628,8 @@ def main():
         target.save(index_file.name, index_file)
         if target.download(index_file.name, index_file.stat().st_size) != manifest_hash:
             raise BackupError('Stored manifest digest mismatch')
-        print(f"PASS backup {index_file.name} mode={index['mode']} objects={objects_count} holds={holds} parts={len(index['parts'])} "
+        verification = 'LAYER_VERIFIED restore=REQUIRES_CHAIN' if base else 'PASS backup'
+        print(f"{verification} {index_file.name} mode={index['mode']} objects={objects_count} holds={holds} parts={len(index['parts'])} "
               f"bytes={index['archive_bytes']} sha256={index['archive_sha256']} manifest_sha256={manifest_hash}")
 
 
