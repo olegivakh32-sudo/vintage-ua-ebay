@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: Registered transport job UUID or p116-backup
+        description: Registered job UUID, p116-backup, development:regression, or development:p1183
         type: string
         required: true
 permissions:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   transport:
-    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/p115-permanent-automation' && inputs.job != 'p116-backup' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/p115-permanent-automation' && inputs.job != 'p116-backup' && !startsWith(inputs.job, 'development:') && github.run_attempt == 1
     runs-on: ubuntu-24.04
     environment: p094-vision-pilot
     timeout-minutes: 15
@@ -69,7 +69,7 @@ jobs:
           }
           JS
   p115-count:
-    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job != 'p116-backup' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job != 'p116-backup' && !startsWith(inputs.job, 'development:') && github.run_attempt == 1
     runs-on: ubuntu-24.04
     environment: p094-vision-pilot
     timeout-minutes: 10
@@ -118,3 +118,59 @@ jobs:
           export P116_PG_BIN="$(pg_config --bindir)"
           export P116_SOURCE_CA=/etc/ssl/certs/ca-certificates.crt
           python3 -B deploy/p115/backup.py
+
+  development-regression:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:regression' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run development regression without credentials
+        env:
+          LOTNEXO_FREE_RESEARCH: '0'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lotnexo-development-venv"
+          "$RUNNER_TEMP/lotnexo-development-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt
+          "$RUNNER_TEMP/lotnexo-development-venv/bin/python" -B -m unittest discover
+
+  development-count:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1183' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare the approved public benchmark payloads
+        env:
+          PYTHONPATH: .
+        run: |
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/lotnexo-development-venv"
+          "$RUNNER_TEMP/lotnexo-development-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+          "$RUNNER_TEMP/lotnexo-development-venv/bin/python" -B scripts/p1182_preflight.py "$RUNNER_TEMP/lotnexo-development" \
+            --prepare test_artifacts/recognition/lotnexo-multiview-independent-blind.zip
+      - name: Count tokens without generation and record the receipts
+        env:
+          PYTHONPATH: .
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          set -o pipefail
+          umask 077
+          "$RUNNER_TEMP/lotnexo-development-venv/bin/python" -B scripts/p1182_preflight.py "$RUNNER_TEMP/lotnexo-development" --receipts-only
+          {
+            echo '### P118.3 count receipts'
+            echo '```json'
+            cat "$RUNNER_TEMP/lotnexo-development/budget.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove temporary photo payloads
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/lotnexo-development"
