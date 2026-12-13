@@ -225,3 +225,73 @@ jobs:
       - name: Remove temporary photo payloads
         if: always()
         run: rm -rf -- "${RUNNER_TEMP:?}/lotnexo-development"
+
+  development-p1184-reserve:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1184-once' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      run_id: ${{ steps.reserve.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the sealed payloads and ceiling without a provider key
+        env:
+          PYTHONPATH: .
+        run: |
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/p1184-venv"
+          "$RUNNER_TEMP/p1184-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+          "$RUNNER_TEMP/p1184-venv/bin/python" -B scripts/p1182_preflight.py "$RUNNER_TEMP/p1184-photos" \
+            --prepare test_artifacts/recognition/lotnexo-multiview-independent-blind.zip
+          "$RUNNER_TEMP/p1184-venv/bin/python" -B scripts/p1184_once.py "$RUNNER_TEMP/p1184-photos"
+      - name: Atomically reserve this one cohort
+        id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "/repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref=refs/heads/lotnexo-ledger-p1184-155221-v1 -f sha="$GITHUB_SHA" \
+            --jq '.ref' | grep -Fx refs/heads/lotnexo-ledger-p1184-155221-v1
+          echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Clean local payloads
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/p1184-photos"
+
+  development-p1184-paid:
+    needs: development-p1184-reserve
+    if: needs.development-p1184-reserve.outputs.run_id == github.run_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Rebuild and verify the sealed payloads
+        env:
+          PYTHONPATH: .
+        run: |
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/p1184-venv"
+          "$RUNNER_TEMP/p1184-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+          "$RUNNER_TEMP/p1184-venv/bin/python" -B scripts/p1182_preflight.py "$RUNNER_TEMP/p1184-photos" \
+            --prepare test_artifacts/recognition/lotnexo-multiview-independent-blind.zip
+      - name: Issue one metered P109 call per lot and export encrypted evidence
+        env:
+          PYTHONPATH: .
+          LOTNEXO_FREE_RESEARCH: '0'
+          P1184_RESERVATION_RUN: ${{ needs.development-p1184-reserve.outputs.run_id }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/p1184-venv/bin/python" -B scripts/p1184_once.py "$RUNNER_TEMP/p1184-photos" --execute
+      - name: Clean local payloads
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/p1184-photos"
