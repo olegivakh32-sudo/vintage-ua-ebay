@@ -582,7 +582,7 @@ jobs:
           umask 077
           python3 -m venv "$RUNNER_TEMP/modern50-venv"
           "$RUNNER_TEMP/modern50-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
-          command -v ffmpeg
+          "$RUNNER_TEMP/modern50-venv/bin/pip" install --disable-pip-version-check -q imageio-ffmpeg==0.6.0
           if [ "$BENCHMARK_JOB" = development:p1188-pilot-freeze ]; then
             "$RUNNER_TEMP/modern50-venv/bin/python" -B scripts/p1188_objectron.py --pilot
           else

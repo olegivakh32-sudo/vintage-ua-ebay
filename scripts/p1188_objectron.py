@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 import requests
+from imageio_ffmpeg import get_ffmpeg_exe
 
 from mobile_photos import image_sharpness
 from p110_photo_evidence import image_signature
@@ -42,15 +43,19 @@ def download(url, path, limit):
 
 
 def video_frames(path, root):
-    raw = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
-                                   '-of', 'default=noprint_wrappers=1:nokey=1', str(path)], timeout=10)
-    duration = float(raw)
+    ffmpeg = get_ffmpeg_exe()
+    result = subprocess.run([ffmpeg, '-nostdin', '-i', str(path)], capture_output=True, timeout=10)
+    timing = re.search(rb'Duration: (\d+):(\d+):(\d+(?:\.\d+)?)', result.stderr)
+    if not timing:
+        return []
+    hours, minutes, seconds = map(float, timing.groups())
+    duration = hours * 3600 + minutes * 60 + seconds
     if not 2 <= duration <= 35:
         return []
     result = []
     for slot, fraction in enumerate(FRACTIONS, 1):
         filename = root / f'{slot:02}.jpg'
-        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-ss', str(round(duration * fraction, 3)),
+        subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-ss', str(round(duration * fraction, 3)),
                         '-i', str(path), '-frames:v', '1', '-q:v', '2', str(filename)],
                        check=True, capture_output=True, timeout=15)
         with Image.open(filename) as image:
@@ -68,7 +73,11 @@ def stratum(category, target, split):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         index = root / 'index'
-        ix_sha = download(f'{HOST}/v1/index/{category}_annotations_{split}', index, 150000)
+        try:
+            ix_sha = download(f'{HOST}/v1/index/{category}_annotations_{split}', index, 150000)
+        except (OSError, ValueError, requests.RequestException) as error:
+            return {'category': category, 'split': split, 'target': target, 'selected': [],
+                    'error': type(error).__name__, 'http': getattr(getattr(error, 'response', None), 'status_code', None)}
         subjects = sorted(set(index.read_text().splitlines()),
                           key=lambda text: hashlib.sha256((('LOTNEXO Modern50 v1 ' if split == 'test' else 'LOTNEXO Pilot10 v1 ') + text).encode()).digest())
         selected, rejected, seen = [], 0, set()
