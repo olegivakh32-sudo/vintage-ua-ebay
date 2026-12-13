@@ -433,3 +433,64 @@ jobs:
       - name: Clean temporary sample
         if: always()
         run: rm -rf -- "${RUNNER_TEMP:?}/p1186-small" "$RUNNER_TEMP/p1186-coco.zip"
+
+  development-p1187-reserve:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1187-once' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      run_id: ${{ steps.reserve.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the six sealed requests without provider access
+        env:
+          PYTHONPATH: .
+        run: bash scripts/p1187_prepare.sh
+      - name: Create the one-use reservation
+        id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "/repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref=refs/heads/lotnexo-ledger-p1187-079869-v1 -f sha="$GITHUB_SHA" \
+            --jq '.ref' | grep -Fx refs/heads/lotnexo-ledger-p1187-079869-v1
+          echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Clean local source files
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/p1187-small" "$RUNNER_TEMP/p1187-coco.zip"
+
+  development-p1187-paid:
+    needs: development-p1187-reserve
+    if: needs.development-p1187-reserve.outputs.run_id == github.run_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Rebuild and recheck the exact paid requests
+        env:
+          PYTHONPATH: .
+        run: bash scripts/p1187_prepare.sh
+      - name: Execute six paid calls with verified encrypted checkpoints
+        env:
+          PYTHONPATH: .
+          GH_TOKEN: ${{ github.token }}
+          LOTNEXO_FREE_RESEARCH: '0'
+          P1187_RESERVATION_RUN: ${{ needs.development-p1187-reserve.outputs.run_id }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/p1187-venv/bin/python" -B scripts/p1187_once.py "$RUNNER_TEMP/p1187-small/blind.zip" --execute
+      - name: Clean local source files
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/p1187-small" "$RUNNER_TEMP/p1187-coco.zip"

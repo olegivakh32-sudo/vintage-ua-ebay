@@ -73,7 +73,7 @@ def small_pack(coco, excluded, output):
     (output / 'reference.json').write_text(json.dumps(refs, indent=2) + '\n')
 
 
-def quote_set(path, *, expected, key=None):
+def quote_set(path, *, expected, key=None, on_payload=None):
     if digest(path) != expected:
         raise ValueError('Blind dataset SHA-256 differs')
     count = CountOnly(key) if key else None
@@ -106,6 +106,8 @@ def quote_set(path, *, expected, key=None):
             derived, paths = verified_inputs(pack / 'candidate.zip', case)
             payload = payload_for(paths, evidence_first=True)
             checksum = payload_digest(payload)
+            if on_payload:
+                on_payload(label, payload, derived, len(names))
             tokens = exact_count(Prepared(payload, {}, {'payload_sha256': checksum}), count.post_count) if count else None
             rows.append({'lot': label, 'photos': len(names), 'payload_sha256': checksum,
                          'candidate_sha256': derived['archive_sha256'], 'input_tokens': tokens,

@@ -63,7 +63,7 @@ def envelope(public, body):
     return b64encode(sealed).decode('ascii')
 
 
-def execute(prepared, post, public, archive):
+def execute(prepared, post, public, archive, *, approved=APPROVED, count_run=COUNT_RUN):
     reserved = Decimal(0)
     for label, (payload, counted, photos) in prepared.items():
         tokens = counted['input_tokens']
@@ -73,7 +73,7 @@ def execute(prepared, post, public, archive):
 
         def reserve(amount):
             nonlocal reserved
-            if attempt['status'] != 'UNSENT' or amount != limit or reserved + amount > APPROVED:
+            if attempt['status'] != 'UNSENT' or amount != limit or reserved + amount > approved:
                 raise StopRun('P1184_RESERVATION_DENIED')
             reserved += amount
             attempt.update(status='IN_FLIGHT', reserved_usd=str(amount))
@@ -93,7 +93,7 @@ def execute(prepared, post, public, archive):
         fatal = False
         try:
             one_request(payload, send, reserve, record, limit, photo_count=photos, prior_count=tokens,
-                        input_ceiling=tokens, count_provenance={'count_run_id': COUNT_RUN})
+                        input_ceiling=tokens, count_provenance={'count_run_id': count_run})
             attempt['status'] = 'COMPLETE'
         except Exception as exc:
             attempt['error_class'] = type(exc).__name__
