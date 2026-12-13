@@ -522,3 +522,44 @@ jobs:
                   status = type(exc).__name__
               print(f'::notice title=P118.8 source {name}::{status}')
           PYTHON
+
+  development-p1188-candidates:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1188-candidates' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: p094-vision-pilot
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Collect licensed catalogue views without provider credentials
+        env:
+          PYTHONPATH: .
+        run: |
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/p1188-venv"
+          "$RUNNER_TEMP/p1188-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+          "$RUNNER_TEMP/p1188-venv/bin/python" -B scripts/p1188_commons.py "$RUNNER_TEMP/p1188"
+          "$RUNNER_TEMP/p1188-venv/bin/python" - "$RUNNER_TEMP/p1188/audit.json" <<'PYTHON'
+          import json, sys
+          from collections import Counter
+          from pathlib import Path
+          rows = json.loads(Path(sys.argv[1]).read_bytes())
+          summary = {'states':dict(Counter(row['result'] for row in rows)),
+                     'candidates':[[row['category'],row.get('lot'),row['result'],row.get('reason')] for row in rows]}
+          print('::notice title=P118.8 photo sourcing::' + json.dumps(summary, separators=(',', ':')))
+          PYTHON
+      - name: Count qualified packages without generation
+        env:
+          PYTHONPATH: .
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/p1188-venv/bin/python" -B scripts/p1188_quote.py "$RUNNER_TEMP/p1188"
+      - name: Publish count totals
+        run: echo "::notice title=P118.8 count summary::$(cat "$RUNNER_TEMP/p1188/count-summary.json")"
+      - name: Remove temporary photo files
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/p1188"

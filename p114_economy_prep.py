@@ -64,7 +64,10 @@ def prepare(directory, destination, audit, reviewed=(), *, photo_plan=None, sele
             name = f'photos/{slot:02d}.jpg'
             with PHOTO_DECODE_LOCK, Image.open(BytesIO(raw)) as original_image, BytesIO() as output:
                 # Keep a larger raster for reviewed measurement and marking evidence.
-                limit = 1536 if index in reviewed or index in plan['technical'] else 1152
+                if plan.get('vision_quality'):
+                    limit = 2048 if index in plan['technical'] else 1536
+                else:
+                    limit = 1536 if index in reviewed or index in plan['technical'] else 1152
                 if photo_plan is not None:
                     original_image.draft('RGB', (limit * 2, limit * 2))
                     original_image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
@@ -72,6 +75,11 @@ def prepare(directory, destination, audit, reviewed=(), *, photo_plan=None, sele
                 im.thumbnail((limit, limit), Image.Resampling.LANCZOS)
                 im.convert('RGB').save(output, 'JPEG', quality=94, subsampling=0, optimize=True)
                 compressed = output.getvalue()
+            if quality := plan.get('vision_quality'):
+                from p1188_photo_quality import verify_encoded
+
+                frame = next(row for row in quality['frames'] if row['photo'] == index)
+                verify_encoded(frame['source_size'], compressed, frame['role'], quality)
             digest = sha256(compressed).hexdigest()
             archive.writestr(ZipInfo(name), compressed)
             names_out.append(name)

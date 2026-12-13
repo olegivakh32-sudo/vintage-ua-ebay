@@ -32,7 +32,7 @@ ROLE_LABELS = {
 }
 
 
-def prepare_hold(directory, plan, work, *, role_overrides=None):
+def prepare_hold(directory, plan, work, *, role_overrides=None, legacy_fixture=False):
     audit = scan(directory / 'originals.zip', ocr=False)
     roles = dict(plan['roles'])
     commercial = directory / 'commercial.json'
@@ -62,7 +62,17 @@ def prepare_hold(directory, plan, work, *, role_overrides=None):
     preferred = priorities(slots, roles, reviewed)
     plan = plan | {'worker': slots, 'technical': [slot for slot in slots if slot in roles], 'roles': roles}
     pack = work / 'optimized'
-    receipt = prepare(directory, pack, audit, preferred, photo_plan=plan)
+    if legacy_fixture:
+        receipt = prepare(directory, pack, audit, preferred, photo_plan=plan)
+    else:
+        from p1188_photo_quality import choose
+
+        quality_roles = {slot: 'scale' if role == 'display' else role for slot, role in roles.items()}
+        quality = choose(directory / 'originals.zip', audit['seal'], quality_roles, slots)
+        plan = plan | {'roles': quality_roles, 'technical': [slot for slot in quality_roles
+                if quality_roles[slot] != 'product'], 'vision_quality': quality}
+        receipt = prepare(directory, pack, audit, preferred, photo_plan=plan, selected_indices=quality['selected'])
+        receipt['vision_quality'] = quality
     return build_payload(pack, audit['seal'], receipt, overrides, work)
 
 
@@ -89,6 +99,9 @@ def rebuild_counted(directory, quote, work):
     reviewed = [int(index) for index, role in overrides.items() if role != 'service']
     plan = {'hold_archive_sha256': source['archive_sha256'], 'worker': slots,
             'technical': [slot for slot in slots if slot in roles], 'roles': roles}
+    quality = quote.get('vision_quality')
+    if quality:
+        plan['vision_quality'] = quality
     pack = work / 'optimized'
     receipt = prepare(directory, pack, {'seal': source}, priorities(slots, roles, reviewed),
                       photo_plan=plan, selected_indices=slots)
