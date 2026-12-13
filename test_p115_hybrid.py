@@ -22,7 +22,7 @@ class HybridTests(TestCase):
             digest = load(case / 'case.json')['archive_sha256']
             plan = {'hold_archive_sha256': digest, 'worker': list(range(1, 8)),
                     'roles': {2: 'markings', 3: 'display', 4: 'ruler', 5: 'defect', 6: 'service'}}
-            prepared = prepare_hold(case, plan, root)
+            prepared = prepare_hold(case, plan, root, legacy_fixture=True)
             self.assertEqual(hold.read_bytes(), before)
             self.assertEqual(prepared.receipt['hold_sha256'], digest)
             self.assertEqual(prepared.receipt['source_indices'][:5], [1, 2, 3, 4, 5])
@@ -58,7 +58,7 @@ class HybridTests(TestCase):
             before = (case / 'originals.zip').read_bytes()
             seal = load(case / 'case.json')['archive_sha256']
             plan = {'hold_archive_sha256': seal, 'worker': list(range(1, 18)), 'roles': {18: 'ruler'}}
-            result = prepare_hold(case, plan, root, role_overrides={'1': 'scale', '18': 'product'})
+            result = prepare_hold(case, plan, root, role_overrides={'1': 'scale', '18': 'product'}, legacy_fixture=True)
             self.assertEqual(result.receipt['source_indices'][:2], [18, 1])
             self.assertEqual(result.receipt['source_roles']['18'], 'product')
             self.assertEqual(result.receipt['source_roles']['1'], 'scale')

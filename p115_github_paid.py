@@ -55,6 +55,9 @@ class Paid:
         quote = self.bridge.store.command('read', id=quote_id)
         if not quote or quote['state'] != 'COUNTED' or quote['case'] != case_id:
             raise ValueError('Missing exact count')
+        quality = quote['receipt'].get('vision_quality')
+        if not quality or quality.get('status') != 'PHOTO_QUALITY_PASSED':
+            raise ValueError('Fresh photo quality review and exact count required')
         with TemporaryDirectory() as work:
             derived = rebuild_counted(directory, quote['receipt'], Path(work))
         job = uuid4().hex
