@@ -565,7 +565,7 @@ jobs:
         run: rm -rf -- "${RUNNER_TEMP:?}/p1188"
 
   development-p1188-modern-freeze:
-    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1188-modern-freeze' && github.run_attempt == 1
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && (inputs.job == 'development:p1188-modern-freeze' || inputs.job == 'development:p1188-pilot-freeze') && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     permissions:
@@ -577,9 +577,14 @@ jobs:
       - name: Freeze frames and provenance without provider access
         env:
           PYTHONPATH: .
+          BENCHMARK_JOB: ${{ inputs.job }}
         run: |
           umask 077
           python3 -m venv "$RUNNER_TEMP/modern50-venv"
           "$RUNNER_TEMP/modern50-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
           command -v ffmpeg
-          "$RUNNER_TEMP/modern50-venv/bin/python" -B scripts/p1188_objectron.py
+          if [ "$BENCHMARK_JOB" = development:p1188-pilot-freeze ]; then
+            "$RUNNER_TEMP/modern50-venv/bin/python" -B scripts/p1188_objectron.py --pilot
+          else
+            "$RUNNER_TEMP/modern50-venv/bin/python" -B scripts/p1188_objectron.py
+          fi

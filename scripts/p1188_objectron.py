@@ -1,5 +1,6 @@
 """Seal a distinct, public Objectron test-only catalogue of multi-angle frames."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -63,13 +64,13 @@ def video_frames(path, root):
     return result
 
 
-def stratum(category, target):
+def stratum(category, target, split):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         index = root / 'index'
-        ix_sha = download(f'{HOST}/v1/index/{category}_annotations_test', index, 150000)
+        ix_sha = download(f'{HOST}/v1/index/{category}_annotations_{split}', index, 150000)
         subjects = sorted(set(index.read_text().splitlines()),
-                          key=lambda text: hashlib.sha256(('LOTNEXO Modern50 v1 ' + text).encode()).digest())
+                          key=lambda text: hashlib.sha256((('LOTNEXO Modern50 v1 ' if split == 'test' else 'LOTNEXO Pilot10 v1 ') + text).encode()).digest())
         selected, rejected, seen = [], 0, set()
         for subject in subjects[:target * 4]:
             if not re.fullmatch(rf'{category}/batch-\d+/\d+', subject):
@@ -92,13 +93,18 @@ def stratum(category, target):
                     {k: v for k, v in row.items() if k != 'signature'} for row in frames]})
             if len(selected) == target:
                 break
-    return {'category': category, 'index_sha256': ix_sha, 'target': target, 'rejected': rejected, 'selected': selected}
+    return {'category': category, 'split': split, 'index_sha256': ix_sha, 'target': target, 'rejected': rejected, 'selected': selected}
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pilot', action='store_true')
+    args = parser.parse_args()
+    quotas = {category: 2 if category == 'laptop' else 1 for category in STRATA} if args.pilot else STRATA
+    label, split = ('Pilot10', 'train') if args.pilot else ('Modern50', 'test')
     with ThreadPoolExecutor(max_workers=3) as executor:
-        for result in executor.map(lambda row: stratum(*row), STRATA.items()):
-            print('::notice title=P118.8 Modern50 stratum::' +
+        for result in executor.map(lambda row: stratum(*row, split), quotas.items()):
+            print(f'::notice title=P118.8 {label} stratum::' +
                   json.dumps(result, separators=(',', ':')), flush=True)
 
 
