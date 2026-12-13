@@ -171,6 +171,15 @@ jobs:
             cat "$RUNNER_TEMP/lotnexo-development/budget.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          python3 - "$RUNNER_TEMP/lotnexo-development/budget.json" <<'PYTHON'
+          import json
+          import sys
+          from pathlib import Path
+
+          data = json.loads(Path(sys.argv[1]).read_text())
+          note = json.dumps(data, separators=(',', ':'))
+          print("::notice title=P118.3 count receipt::" + note.replace("%", "%25"))
+          PYTHON
       - name: Remove temporary photo payloads
         if: always()
         run: rm -rf -- "${RUNNER_TEMP:?}/lotnexo-development"
