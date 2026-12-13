@@ -295,3 +295,50 @@ jobs:
       - name: Clean local payloads
         if: always()
         run: rm -rf -- "${RUNNER_TEMP:?}/p1184-photos"
+
+  development-p1184-retrieve:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1184-retrieve' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: write
+    steps:
+      - name: Recover encrypted receipts from the existing paid job log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          gh run view 49047956542 --repo "$GITHUB_REPOSITORY" --job 150869946694 --log > "$RUNNER_TEMP/p1184-recovery.log"
+          python3 - "$RUNNER_TEMP/p1184-recovery.log" "$RUNNER_TEMP/p1184-check.json" <<'PYTHON'
+          import json, os, re, sys
+          from pathlib import Path
+          log = Path(sys.argv[1]).read_text()
+          records = {}
+          for line in log.splitlines():
+              found = re.search(r'P118\.4 (MV-\d{3}) encrypted receipt::([A-Za-z0-9+/=]+)', line)
+              if not found:
+                  continue
+              lot, token = found.groups()
+              records[lot] = max(token, records.get(lot, ''), key=len)
+          notes = []
+          for lot, value in sorted(records.items()):
+              print(lot, 'encrypted length', len(value))
+              for part, start in enumerate(range(0, len(value), 3000), 1):
+                  notes.append({'path': '.github/workflows/lotnexo-managed-transport.yml', 'start_line': 1,
+                                'end_line': 1, 'annotation_level': 'notice', 'title': f'{lot} part {part:03}',
+                                'message': value[start:start+3000]})
+          if len(records) != 10 or min(map(len, records.values())) <= 4096 or len(notes) > 50:
+              raise SystemExit('Full encrypted receipts were not available in the existing job log')
+          body = {'name': 'P118.4 recovered encrypted receipts', 'head_sha': os.environ['GITHUB_SHA'],
+                  'status':'completed','conclusion':'success',
+                  'output':{'title':'P118.4 recovery','summary':'Encrypted chunks from original run 49047956542.',
+                            'annotations':notes}}
+          Path(sys.argv[2]).write_text(json.dumps(body))
+          PYTHON
+          gh api --method POST "/repos/$GITHUB_REPOSITORY/check-runs" \
+            --input "$RUNNER_TEMP/p1184-check.json" --jq '.id'
+      - name: Remove temporary encrypted files
+        if: always()
+        run: rm -f -- "${RUNNER_TEMP:?}/p1184-recovery.log" "$RUNNER_TEMP/p1184-check.json"
