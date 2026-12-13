@@ -5,6 +5,7 @@ from math import isclose
 
 from identity_evidence import normalized_claim
 from product_evidence import PHYSICAL_FIELDS, concise_type, photo_numbers
+from product_semantics import concept_id
 
 IDENTITY_FIELDS = ('type', 'brand', 'model', 'manufacturer', 'material', 'country', 'period', 'condition', 'defect')
 DOCUMENTED = {'CATALOGUE_REFERENCE', 'CORROBORATED_REFERENCE'}
@@ -18,7 +19,13 @@ def _value_key(field, value):
             return format(number, '.8g') if 0 < number < float('inf') else ''
         except (ValueError, TypeError):
             return ''
-    return normalized_claim(concise_type(value) if field == 'type' else str(value))
+    if field == 'type':
+        cleaned = concise_type(value)
+        concept = concept_id(cleaned)
+        if concept:
+            return f'concept:{concept}'
+        return normalized_claim(cleaned)
+    return normalized_claim(str(value))
 
 
 def _specific_type(groups):

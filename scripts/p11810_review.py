@@ -133,7 +133,9 @@ def review(rows, quotes, *, rebuilt=None):
                 data.update(vision_type=vision, vision_correct=match(vision, reference['identity']),
                             multisource_type=kind, multisource_correct=match(kind, reference['identity']),
                             ocr_frames=album['frames_with_ocr'], fields=audit['fields'], seo=seo,
-                            research=card['research'], public_requests=network[start:])
+                            research=card['research'], commercial=card.get('commercial', {}),
+                            measurement_references=card.get('measurement_references', {}),
+                            public_requests=network[start:])
             results[lot] = data
     return {'lots': results, 'vision_correct': sum(x.get('vision_correct', False) for x in results.values()),
             'multisource_correct': sum(x.get('multisource_correct', False) for x in results.values()),

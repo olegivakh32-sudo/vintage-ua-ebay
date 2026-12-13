@@ -268,10 +268,11 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
                    for item in attribute.get('evidence', [])):
             confirmed.pop(field, None)
     markings = tuple(line for line in str(card.get('ocr') or '').splitlines() if line)
-    plan = query_plan(identity, markings, confirmed.get('brand', ''), confirmed.get('model', ''))
-    regional_phrase = evidence_phrase(' '.join(filter(None, (identity, confirmed.get('brand'), confirmed.get('model')))), evidence)
+    discovery_identity = identity or (supplied.get('discovery_identity') or '')
+    plan = query_plan(discovery_identity, markings, confirmed.get('brand', ''), confirmed.get('model', ''))
+    regional_phrase = evidence_phrase(' '.join(filter(None, (discovery_identity, confirmed.get('brand'), confirmed.get('model')))), evidence)
     sources = public_urls(urls_from_card(card))
-    visual_plan = visual_search_plan(identity, evidence)
+    visual_plan = visual_search_plan(discovery_identity, evidence)
     regional = list({row['url']: row for phrase in [regional_phrase, *(row['phrase'] for row in visual_plan)]
                      for row in regional_queries(phrase)}.values())
     cached = cache.exchange(plan, (), now=time())
@@ -300,8 +301,8 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
     listing_leads = []
     observed_offers = []
     if online and photo_audit:
-        visual_phrase = next((row['phrase'] for row in visual_plan if row['kind'] == 'VISIBLE_FEATURE'), identity)
-        ua_phrase = ukrainian_query(visual_phrase) or ukrainian_query(identity)
+        visual_phrase = next((row['phrase'] for row in visual_plan if row['kind'] == 'VISIBLE_FEATURE'), discovery_identity)
+        ua_phrase = ukrainian_query(visual_phrase) or ukrainian_query(discovery_identity)
         candidate_images = supplied.get('candidate_images') or []
         if not candidate_images and ua_phrase:
             listing_leads = discover_olx_listings(ua_phrase)
@@ -316,15 +317,17 @@ def audit(card, review, ledger, supplied, cache, *, today, online=False):
 
     # Public search records are discovery leads. The verified datasets below
     # require matched sale terms or independently reviewed active offers.
-    completed_discovery = discover_ebay_completed(supplied.get('sale_identity') or identity) if online else {
-        'status': 'OFFLINE', 'urls': []}
+    sale_identity = supplied.get('sale_identity') or identity
+    completed_discovery = discover_ebay_completed(sale_identity) if online and sale_identity else {
+        'status': 'NO_VERIFIED_QUERY' if online else 'OFFLINE', 'urls': []}
     observed = {row['url']: row for row in observed_offers if row.get('price') and row.get('currency') == 'UAH'}
     verified_offers = supplied.get('active_offers') or []
     # If an independently reviewed offer was re-read, reject a changed asking price.
     verified_offers = [row for row in verified_offers if row.get('url') not in observed
                        or amount(row.get('item_price')) == amount(observed[row['url']]['price'])]
     subject = {'identity': supplied.get('sale_identity') or identity,
-               'condition': card.get('condition'), 'completeness': card.get('completeness')}
+               'condition': card.get('condition'), 'completeness': card.get('completeness'),
+               **{field: confirmed.get(field) for field in ('type', 'brand', 'model')}}
     from lotnexo_markets import active_asking_estimate, compare_markets
 
     if supplied.get('sale_scope_verified') is True:

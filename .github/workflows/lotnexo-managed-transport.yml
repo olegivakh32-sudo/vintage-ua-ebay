@@ -755,3 +755,66 @@ jobs:
         run: |
           umask 077
           "$RUNNER_TEMP/p11812-venv/bin/python" -B -m scripts.p11812_once --execute
+
+  development-p11814-reserve:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p11814-once' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      run_id: ${{ steps.reserve.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify previous paid scope, current prices, sources and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          evidence=$(gh run view 49076402034 --repo "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[].name|select(startswith("LOTNEXO evidence ") and endswith(" final"))]|sort|join(",")')
+          test "$evidence" = "LOTNEXO evidence 49076402034 MV-901 final,LOTNEXO evidence 49076402034 MV-905 final,LOTNEXO evidence 49076402034 MV-909 final"
+          completed=$(gh run view 49103846981 --repo "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[].name|select(startswith("LOTNEXO evidence ") and endswith(" admitted"))]|sort|join(",")')
+          test "$completed" = "LOTNEXO evidence 49103846981 MV-902 admitted,LOTNEXO evidence 49103846981 MV-903 admitted,LOTNEXO evidence 49103846981 MV-904 admitted,LOTNEXO evidence 49103846981 MV-906 admitted"
+          python3 -m venv "$RUNNER_TEMP/p11814-venv"
+          "$RUNNER_TEMP/p11814-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+          "$RUNNER_TEMP/p11814-venv/bin/python" -B -m scripts.p11814_once
+      - name: Reserve the three-lot scope exactly once
+        id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "/repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref=refs/heads/lotnexo-ledger-p11814-04968125-v1 -f sha="$GITHUB_SHA" \
+            --jq '.ref' | grep -Fx refs/heads/lotnexo-ledger-p11814-04968125-v1
+          echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+
+  development-p11814-paid:
+    needs: development-p11814-reserve
+    if: needs.development-p11814-reserve.outputs.run_id == github.run_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install reproducible image and OCR tools
+        run: |
+          command -v tesseract || (sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr)
+          python3 -m venv "$RUNNER_TEMP/p11814-venv"
+          "$RUNNER_TEMP/p11814-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+      - name: Evaluate each sealed lot before admitting the next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          P11814_RESERVATION_RUN: ${{ needs.development-p11814-reserve.outputs.run_id }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/p11814-venv/bin/python" -B -m scripts.p11814_once --execute

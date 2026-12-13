@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from commercial_evidence import normalized
 from market_evidence import completed_sale_valuation, same_sale_quantity
 from market_profit import RATE_URL, amount
+from product_semantics import same_sale_identity
 
 
 def ukrainian_sales(records, subject, *, as_of):
@@ -20,7 +21,8 @@ def ukrainian_sales(records, subject, *, as_of):
         if (row.get('currency') != 'UAH' or row.get('status') != 'SOLD'
                 or row.get('verification') != 'MARKETPLACE_COMPLETED_SALE'
                 or not same_sale_quantity(row, subject)
-                or tuple(normalized(row.get(field) or '') for field in match_fields) != key):
+                or not same_sale_identity(subject, row)
+                or tuple(normalized(row.get(field) or '') for field in match_fields[1:]) != key[1:]):
             continue
         price = amount(row.get('item_price_uah'))
         try:
@@ -78,7 +80,8 @@ def active_asking_estimate(records, subject, *, region, as_of):
         for row in records[:60]:
             if (row.get('status') != 'ACTIVE' or row.get('currency') != currency
                     or row.get('verification') != 'INDEPENDENT_REVIEW'
-                    or tuple(normalized(row.get(field) or '') for field in fields) != key):
+                    or not same_sale_identity(subject, row)
+                    or tuple(normalized(row.get(field) or '') for field in fields[1:]) != key[1:]):
                 continue
             try:
                 url = urlsplit(row['url'])

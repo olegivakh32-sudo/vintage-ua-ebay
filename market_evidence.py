@@ -58,6 +58,8 @@ def same_sale_quantity(record, subject):
 
 def completed_sale_valuation(records, subject, *, as_of):
     """Estimate USD item value from an independently verified completed-sale dataset."""
+    from product_semantics import same_sale_identity
+
     fields = ('identity', 'condition', 'completeness')
     key = tuple(str(subject.get(field) or '').strip().casefold() for field in fields)
     result = {'status': 'NEEDS_MATCHED_SALES', 'currency': 'USD', 'price': None, 'sales': []}
@@ -68,7 +70,8 @@ def completed_sale_valuation(records, subject, *, as_of):
         if (not isinstance(row, dict) or row.get('status') != 'SOLD' or row.get('currency') != 'USD'
                 or row.get('verification') != 'MARKETPLACE_COMPLETED_SALE'
                 or not same_sale_quantity(row, subject)
-                or tuple(str(row.get(field) or '').strip().casefold() for field in fields) != key):
+                or not same_sale_identity(subject, row)
+                or tuple(str(row.get(field) or '').strip().casefold() for field in fields[1:]) != key[1:]):
             continue
         url = row.get('url')
         if not isinstance(url, str) or not url.startswith('https://'):

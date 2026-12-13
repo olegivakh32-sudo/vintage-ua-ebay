@@ -7,6 +7,7 @@ import re
 from commercial_evidence import archive_search, catalogue_fallback, query_plan
 from p111_research import met_discovery
 from p112_visual_search import discover_olx_status
+from product_semantics import search_names
 
 
 def fragment(value):
@@ -25,6 +26,12 @@ def hypotheses(identity, evidence, fields, proof):
     rows = [('identity', identity),
             ('structure', ' '.join(features[:2])),
             ('construction', ' '.join(filter(None, [material, *features[-2:]])))]
+    typed = fields.get('type') if (proof.get('type') or {}).get('status') in {
+        'DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE'} else None
+    identifiers = [fragment(fields.get(field)) for field in ('brand', 'model')
+                   if (proof.get(field) or {}).get('status') in {'DIRECT_EVIDENCE', 'DOCUMENTED_REFERENCE'}]
+    rows.extend(('semantic_alias', ' '.join(filter(None, [alias, *identifiers])))
+                for alias in search_names(typed or identity))
     result = {}
     for kind, phrase in rows:
         if phrase and len(phrase) <= 160:

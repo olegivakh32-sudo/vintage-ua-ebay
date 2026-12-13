@@ -282,6 +282,8 @@ def _hold_identity_value(evidence, attributes, field):
 
 def hold_seo_preview(review):
     """Build internal SEO text from checked fields, without pricing or shipping guesses."""
+    from product_semantics import compare
+
     kind = review['type']
     if not kind:
         return None
@@ -313,7 +315,8 @@ def hold_seo_preview(review):
         if model_title and not re.search(r'(?<![\w-])' + re.escape(model_title) + r'(?![\w-])', identity, re.I):
             identity = f'{identity} {model_title}'
         full_identity = review.get('identity_review')
-        description_title = (identity if full_identity or normalized_claim(kind) in normalized_claim(identity)
+        same_type = compare(kind, commercial_name) in {'EXACT', 'EQUIVALENT'}
+        description_title = (identity if full_identity or same_type or normalized_claim(kind) in normalized_claim(identity)
                              else f'{identity} {kind}')
         if len(description_title) <= 80:
             title = description_title

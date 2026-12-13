@@ -82,13 +82,16 @@ def upper(row):
     return (RATES[2] * row['input_tokens'] + RATES[3] * OUTPUT_LIMIT) / MICRO
 
 
-def run(remaining, send, save, evaluate):
-    if set(remaining) & set(STAGE_ONE) or len(remaining) != 7 or sum(upper(row) for _, row, _ in remaining.values()) != CAP:
+def run(remaining, send, save, evaluate, *, scope=None, cap=CAP, gate_key='multisource_correct',
+        notice='P118.12 lot gate'):
+    if scope is None:
+        scope = tuple(f'MV-{i}' for i in range(901, 911) if f'MV-{i}' not in STAGE_ONE)
+    if tuple(remaining) != scope or sum(upper(row) for _, row, _ in remaining.values()) != cap:
         raise ValueError('Unexpected authorization scope')
     spend = Decimal(0)
     for lot, (payload, count, photos) in remaining.items():
         reserved = upper(count)
-        if spend + reserved > CAP:
+        if spend + reserved > cap:
             raise ValueError('Budget exhausted before request')
         request_sha = sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
         state = {'lot': lot, 'count': count, 'reserved_usd': str(reserved), 'status': 'IN_FLIGHT', 'sent': False,
@@ -122,9 +125,9 @@ def run(remaining, send, save, evaluate):
                    if row['status'] == 200 and row['host'] in {
                        'archive.org', 'www.wikidata.org', 'openaccess-api.clevelandart.org',
                        'collectionapi.metmuseum.org', 'www.olx.ua'}}
-        passed = assessed['multisource_correct'] and len(sources) >= 2
-        print('::notice title=P118.12 lot gate::' + json.dumps({
-            'lot': lot, 'passed': passed, 'multisource_correct': assessed['multisource_correct'],
+        passed = assessed[gate_key] and len(sources) >= 2
+        print(f'::notice title={notice}::' + json.dumps({
+            'lot': lot, 'passed': passed, 'identification_correct': assessed[gate_key],
             'sources': sorted(sources), 'usage_usd': str(amount)}), flush=True)
         if not passed:
             return False

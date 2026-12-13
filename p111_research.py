@@ -10,6 +10,7 @@ import requests
 
 from market_profit import amount
 from product_codes import canonical_gtin
+from product_semantics import compare, model_key
 
 
 UKRAINIAN_TERMS = {
@@ -83,7 +84,7 @@ def compare_verified_analogues(rows, subject, photo_hashes):
     """Keep model references, specimen evidence, and estimates distinct."""
     accepted, rejected = [], 0
     measures = defaultdict(dict)
-    identity = (key(subject.get('brand')), key(subject.get('model')))
+    identity = (key(subject.get('brand')), model_key(subject.get('model')))
     seen = set()
     for row in rows[:40]:
         try:
@@ -96,15 +97,20 @@ def compare_verified_analogues(rows, subject, photo_hashes):
                     row.get('provenance') != 'INDEPENDENT_REVIEW' or row.get('contradictions')):
                 raise ValueError
             exact_photo = bool(row.get('asset_sha256') and row['asset_sha256'] in photo_hashes)
-            exact_model = (all(identity) and identity == (key(row.get('brand')), key(row.get('model')))
+            exact_model = (all(identity) and identity == (key(row.get('brand')), model_key(row.get('model')))
                            and row.get('variant_verified') is True and row.get('quantity') == 1)
+            type_relation = compare(subject.get('type'), row.get('type'),
+                                    left_model=subject.get('model'), right_model=row.get('model'))
+            if type_relation in {'MODEL_CONFLICT', 'RELATED_CATEGORY', 'DISTINCT'}:
+                raise ValueError
             if not (exact_photo or exact_model):
                 raise ValueError
         except (ValueError, TypeError, KeyError):
             rejected += 1
             continue
         seen.add(source_id)
-        accepted.append({'url': row['url'], 'match': 'EXACT_PHOTO' if exact_photo else 'EXACT_VARIANT'})
+        accepted.append({'url': row['url'], 'match': 'EXACT_PHOTO' if exact_photo else 'EXACT_VARIANT',
+                         'type_relation': type_relation})
         if row.get('measurement_basis') != 'ITEM_ONLY':
             continue
         for name in ('length_cm', 'width_cm', 'height_cm', 'weight_kg'):
