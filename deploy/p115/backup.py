@@ -522,15 +522,64 @@ def scheduled_quota_allowance(source, destination, now):
     return allowance
 
 
-def require_scheduled_capacity(allowance, source_bytes, snapshot_limit):
+def require_scheduled_capacity(allowance, source_bytes, snapshot_limit, *, ancestor_bytes=0):
     source_read = 2 * source_bytes + 8 * MIB
-    dest_read = snapshot_limit + 8 * MIB
+    dest_read = snapshot_limit + ancestor_bytes + 8 * MIB
     dest_write = snapshot_limit + 2 * MIB
     if (min(allowance['source_egress'], allowance['source_cached_egress']) < source_read
             or min(allowance['destination_egress'], allowance['destination_cached_egress']) < dest_read
             or allowance['destination_storage'] < dest_write):
         raise BackupError('Scheduled backup exceeds verified free allowances')
 
+
+
+def stage_restore_chain(target, link, directory, allowance, selected_bytes, limit):
+    """Stage only a pinned ancestor chain with enough verified destination egress."""
+    directory.mkdir()
+    manifests = []
+    seen = set()
+    while link:
+        name, checksum = link['manifest'], link['sha256']
+        if (len(manifests) >= 7 or name in seen
+                or not re.fullmatch(r'p116-[0-9]{1,24}\.manifest\.json', name)
+                or not re.fullmatch(r'[a-f0-9]{64}', checksum)):
+            raise BackupError('Invalid or cyclic restore chain')
+        seen.add(name)
+        with target.request('GET', f'object/authenticated/{target.bucket}/{name}') as reply:
+            raw = reply.read(MIB + 1)
+        if len(raw) > MIB or sha256(raw).hexdigest() != checksum:
+            raise BackupError('Ancestor manifest SHA-256 mismatch')
+        index = json.loads(raw)
+        if index.get('version') != 1 or name != f"p116-{index.get('run')}.manifest.json":
+            raise BackupError('Invalid restore-chain manifest')
+        mode = index.get('mode')
+        if mode not in ('full', 'incremental', 'database-only'):
+            raise BackupError('Invalid restore-chain mode')
+        if (type(index.get('archive_bytes')) is not int or not 0 < index['archive_bytes'] <= 256 * MIB
+                or not isinstance(index.get('parts'), list)
+                or not 1 <= len(index['parts']) <= 1024):
+            raise BackupError('Ancestor archive limit exceeded')
+        (directory / name).write_bytes(raw)
+        manifests.append(index)
+        link = None if mode == 'full' else index['base']
+
+    require_scheduled_capacity(allowance, selected_bytes, limit,
+                               ancestor_bytes=sum(index['archive_bytes'] for index in manifests))
+    for index in manifests:
+        parts = index['parts']
+        run = index['run']
+        if (any(type(row.get('bytes')) is not int or not 0 < row['bytes'] <= 40_000_000
+                or row.get('name') != f'p116-{run}.part{number:04d}'
+                or not re.fullmatch(r'[a-f0-9]{64}', row.get('sha256') or '')
+                for number, row in enumerate(parts, 1))
+                or sum(row['bytes'] for row in parts) != index['archive_bytes']):
+            raise BackupError('Ancestor part bounds are invalid')
+        for row in parts:
+            if datetime.now(timezone.utc) >= datetime.fromisoformat(allowance['expires_at']):
+                raise BackupError('Quota allowance expired during restore staging')
+            with (directory / row['name']).open('xb') as output:
+                if target.download(row['name'], row['bytes'], output) != row['sha256']:
+                    raise BackupError('Ancestor part SHA-256 mismatch')
 
 
 def main():
@@ -617,18 +666,27 @@ def main():
             raise BackupError('Manifest exceeds bucket limit')
         if allowance and datetime.now(timezone.utc) >= datetime.fromisoformat(allowance['expires_at']):
             raise BackupError('Scheduled quota allowance expired before upload')
+        chain_dir = work / 'restore-chain'
+        if base:
+            stage_restore_chain(target, index['base'], chain_dir, allowance, selected_bytes, limit)
+        objects_count, holds = verify_restore(encrypted, work, key, bin_dir,
+                                              local_index=index, chain_dir=chain_dir)
+        if not holds:
+            raise BackupError('Complete isolated HOLD restoration was not verified')
+        if datetime.now(timezone.utc) >= datetime.fromisoformat(allowance['expires_at']):
+            raise BackupError('Quota allowance expired before upload')
         for row in index['parts']:
             target.save(row['name'], split_dir / row['name'])
         downloaded = work / 'downloaded.gpg'
+        # The downloaded bytes must match the already restored ciphertext exactly.
         assemble_parts(index, downloaded, lambda row, out: target.download(row['name'], row['bytes'], out))
-        objects_count, holds = verify_restore(downloaded, work, key, bin_dir)
 
         # Commit only after the private copy has passed the complete restore.
         manifest_hash = sha256(index_file.read_bytes()).hexdigest()
         target.save(index_file.name, index_file)
         if target.download(index_file.name, index_file.stat().st_size) != manifest_hash:
             raise BackupError('Stored manifest digest mismatch')
-        verification = 'LAYER_VERIFIED restore=REQUIRES_CHAIN' if base else 'PASS backup'
+        verification = 'PASS backup'
         print(f"{verification} {index_file.name} mode={index['mode']} objects={objects_count} holds={holds} parts={len(index['parts'])} "
               f"bytes={index['archive_bytes']} sha256={index['archive_sha256']} manifest_sha256={manifest_hash}")
 
