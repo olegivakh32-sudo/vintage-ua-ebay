@@ -494,3 +494,31 @@ jobs:
       - name: Clean local source files
         if: always()
         run: rm -rf -- "${RUNNER_TEMP:?}/p1187-small" "$RUNNER_TEMP/p1187-coco.zip"
+
+  development-p1188-source-probe:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p1188-source-probe' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check authorised public benchmark photo sources without credentials
+        run: |
+          python3 - <<'PYTHON'
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, urlopen
+
+          sources = {
+              'Commons': 'https://commons.wikimedia.org/w/api.php?action=query&list=categorymembers&cmtitle=Category:Canon_EOS_600D&cmtype=file&cmlimit=5&format=json',
+              'YCB': 'https://ycb-benchmarks.s3.amazonaws.com/data/objects.json',
+              'Objectron': 'https://storage.googleapis.com/objectron/v1/index/chair_annotations_train',
+          }
+          for name, url in sources.items():
+              try:
+                  with urlopen(Request(url, headers={'User-Agent': 'LOTNEXO/1.0 benchmark (github.com/olegivakh32-sudo/vintage-ua-ebay)'}), timeout=10) as response:
+                      status = response.status
+              except HTTPError as exc:
+                  status = exc.code
+              except (URLError, TimeoutError) as exc:
+                  status = type(exc).__name__
+              print(f'::notice title=P118.8 source {name}::{status}')
+          PYTHON
