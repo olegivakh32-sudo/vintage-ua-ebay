@@ -152,7 +152,7 @@ class CountOnly:
         self._key = key
         self.rates_path = Path(rates_path) if rates_path else None
 
-    def _post_count(self, path, wire):
+    def post_count(self, path, wire):
         if path != '/responses/input_tokens':
             raise ValueError('P115_COUNT_ENDPOINT_DENIED')
         with requests.post(API + '/responses/input_tokens', json=wire,
@@ -163,7 +163,7 @@ class CountOnly:
             return response.json()
 
     def receipt(self, prepared):
-        tokens = exact_count(prepared, self._post_count)
+        tokens = exact_count(prepared, self.post_count)
         try:
             rate = json.loads(self.rates_path.read_bytes()) if self.rates_path else {}
             require_rate_check(rate, datetime.now(timezone.utc))
