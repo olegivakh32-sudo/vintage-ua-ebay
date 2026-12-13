@@ -65,6 +65,7 @@ def envelope(public, body):
 
 def execute(prepared, post, public, archive, *, approved=APPROVED, count_run=COUNT_RUN):
     reserved = Decimal(0)
+    completed = {}
     for label, (payload, counted, photos) in prepared.items():
         tokens = counted['input_tokens']
         limit = Decimal(tokens + 12_000) / 1_000_000
@@ -107,6 +108,8 @@ def execute(prepared, post, public, archive, *, approved=APPROVED, count_run=COU
             archive.save(label, 'final', envelope(public, attempt))
         if fatal:
             raise StopRun('P1184_STOPPED_PENDING_RECONCILIATION')
+        completed[label] = attempt
+    return completed
 
 
 def main():

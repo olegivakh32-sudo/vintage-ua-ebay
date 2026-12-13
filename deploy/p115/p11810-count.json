@@ -1,0 +1,121 @@
+{
+  "run": 49075471696,
+  "job": 150958373617,
+  "model": "gpt-6.1-terra",
+  "rate_checked_on": "2026-12-13",
+  "rate_source": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+  "input_rate_per_million_usd": "1.00",
+  "output_rate_per_million_usd": "5.00",
+  "output_tokens_per_lot": 2400,
+  "summary": {
+    "lots": 10,
+    "photos": 24,
+    "input_tokens": 38485,
+    "maximum_usd": "0.158485",
+    "eligible_under_18000": true,
+    "paid_requests": 0,
+    "budget_reserved": false
+  },
+  "lots": [
+    {
+      "lot": "MV-901",
+      "photos": 2,
+      "payload_sha256": "90fc6873d4178cb747b811a1c24b0020d2b72f5d90aa104d3d27179e310d7e4d",
+      "candidate_sha256": "266b458d9cc9c878db71b4a16fe3243d4d8a701c23bb43e4096e9f21369b0c8e",
+      "input_tokens": 4841,
+      "maximum_micros": 16841,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-902",
+      "photos": 2,
+      "payload_sha256": "26c9fe7a49823568a98bc232f8b9131aa55b79dba0b228b77200ffff410081a4",
+      "candidate_sha256": "d39f41f11fefa2f26083a08ab8ce3baec94b2b1895064b4dcece71c2930e2fe3",
+      "input_tokens": 4611,
+      "maximum_micros": 16611,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-903",
+      "photos": 2,
+      "payload_sha256": "657f8423d468486a6c36b8d1f36f313110bcef68e67a6bda64365f0f27f23ca2",
+      "candidate_sha256": "8851226e5a2f7f80b711dd4e471bdfbbca6978e356b9fb54dac8ace86691e313",
+      "input_tokens": 5647,
+      "maximum_micros": 17647,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-904",
+      "photos": 2,
+      "payload_sha256": "9246bc125b593e50a9658db85656e13472ea58f150594f56ee1d18105e37109a",
+      "candidate_sha256": "3348ce89fd9526951d39346502afaf154a15783b78fb32afc2468cba8c2a50ea",
+      "input_tokens": 3033,
+      "maximum_micros": 15033,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-905",
+      "photos": 3,
+      "payload_sha256": "20fd6e4041e2de2fa68f965fac9bf0f369af1aaf27715013660af491ebb1da7f",
+      "candidate_sha256": "001c95747dde6bc45c38455638d8b734fe5c95123e7c71f917a21bd4a1ff99e6",
+      "input_tokens": 3595,
+      "maximum_micros": 15595,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-906",
+      "photos": 3,
+      "payload_sha256": "581f2375f6cc3260e09f13f1d56ae3e06045893099e90b7a03dc3e2469adcced",
+      "candidate_sha256": "8168aed85e8172f8dbbf802efca97f312aa9ba9135b50a6d7b544ca7181db37d",
+      "input_tokens": 2705,
+      "maximum_micros": 14705,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-907",
+      "photos": 3,
+      "payload_sha256": "5a7c3d0f13c2034c8a73d791f5f1cbf6362f2a57c72004afc8c5a84dace55104",
+      "candidate_sha256": "f1c9ca13deec536f8b2cd2f216de7d3570478d8ab86385e0d0d1babe135b48e5",
+      "input_tokens": 4040,
+      "maximum_micros": 16040,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-908",
+      "photos": 2,
+      "payload_sha256": "3fde535816618004d99b5715b50994b63430cbff5ccc9f0bee0a9c10a82c18e0",
+      "candidate_sha256": "4c0078744352dcc39dc6124a5e3b4c6de7b92b5cca39d401dd790338bfdbe6bd",
+      "input_tokens": 3265,
+      "maximum_micros": 15265,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-909",
+      "photos": 3,
+      "payload_sha256": "66b5d86994f71e5b64f8dc9658ebb3b064a2f78ded75d1c3c69ac1a2997c39e6",
+      "candidate_sha256": "1ef4a66578696c013da5118bd029bf0eed9fa4944376ddf71f80f1466cfd05ce",
+      "input_tokens": 3108,
+      "maximum_micros": 15108,
+      "paid_requests": 0,
+      "budget_reserved": false
+    },
+    {
+      "lot": "MV-910",
+      "photos": 2,
+      "payload_sha256": "113b38fe7ee4f7464c2920edcd1d6b5de2c712aa0fc67ecc3865cfe4113eea61",
+      "candidate_sha256": "374c8e131ae3702583c8f7cc7d5ccd480ed50b860851b99d02f44ae464d3ec28",
+      "input_tokens": 3640,
+      "maximum_micros": 15640,
+      "paid_requests": 0,
+      "budget_reserved": false
+    }
+  ]
+}

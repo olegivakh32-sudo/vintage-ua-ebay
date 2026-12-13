@@ -635,3 +635,62 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/p1189-public-venv"
           "$RUNNER_TEMP/p1189-public-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
           "$RUNNER_TEMP/p1189-public-venv/bin/python" -B scripts/p1189_open_candidates.py
+
+  development-p11810-reserve:
+    if: github.repository_id == '1360288723' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/p115-permanent-automation' && inputs.job == 'development:p11810-once' && github.actor_id == '326086844' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      run_id: ${{ steps.reserve.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the sealed ten-lot inputs without provider access
+        env:
+          PYTHONPATH: .
+        run: |
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/p11810-venv"
+          "$RUNNER_TEMP/p11810-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+          "$RUNNER_TEMP/p11810-venv/bin/python" -B scripts/p11810_once.py
+      - name: Create the single cohort reservation
+        id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "/repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref=refs/heads/lotnexo-ledger-p11810-158485-v1 -f sha="$GITHUB_SHA" \
+            --jq '.ref' | grep -Fx refs/heads/lotnexo-ledger-p11810-158485-v1
+          echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+
+  development-p11810-paid:
+    needs: development-p11810-reserve
+    if: needs.development-p11810-reserve.outputs.run_id == github.run_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    environment: p094-vision-pilot
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install reproducible photo tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/p11810-venv"
+          "$RUNNER_TEMP/p11810-venv/bin/pip" install --disable-pip-version-check -q -r requirements.txt Pillow==13.0.0
+      - name: Execute Stage 1 and require three valid responses before Stage 2
+        env:
+          PYTHONPATH: .
+          GH_TOKEN: ${{ github.token }}
+          LOTNEXO_FREE_RESEARCH: '0'
+          P11810_RESERVATION_RUN: ${{ needs.development-p11810-reserve.outputs.run_id }}
+          P094_PILOT_OPENAI_API_KEY: ${{ secrets.P094_PILOT_OPENAI_API_KEY }}
+        run: |
+          umask 077
+          "$RUNNER_TEMP/p11810-venv/bin/python" -B scripts/p11810_once.py --execute
