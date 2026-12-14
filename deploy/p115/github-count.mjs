@@ -138,6 +138,21 @@ async function readEbay(payload) {
         const tree = await get(prefix + '/get_default_category_tree_id', {marketplace_id:'EBAY_US'});
         if (!/^\d+$/.test(tree.categoryTreeId) || !tree.categoryTreeVersion) throw new Error();
         const root = prefix + '/category_tree/' + tree.categoryTreeId;
+        async function readLeaf(id) {
+            if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error();
+            const subtree = await get(root + '/get_category_subtree',{category_id:id});
+            const leaf = subtree.categorySubtreeNode;
+            if (leaf?.leafCategoryTreeNode !== true || String(leaf.category.categoryId)!==id
+                || String(subtree.categoryTreeVersion)!==String(tree.categoryTreeVersion)
+                || String(subtree.categoryTreeId)!==String(tree.categoryTreeId)) throw new Error();
+            const aspects=(await get(root+'/get_item_aspects_for_category',{category_id:id})).aspects;
+            const policies=(await get('/sell/metadata/v1/marketplace/EBAY_US/get_item_condition_policies',
+                {filter:'categoryIds:{'+id+'}'})).itemConditionPolicies;
+            const policy = policies.find(entry=>String(entry.categoryId)===id);
+            if (!Array.isArray(aspects) || typeof policy?.itemConditionRequired !== 'boolean') throw new Error();
+            return {id,name:leaf.category.categoryName,tree_id:String(tree.categoryTreeId),
+                tree_version:String(tree.categoryTreeVersion),aspects,condition_policy:policy};
+        }
         let id = payload.category_id;
         let candidates = [];
         if (!id) {
@@ -157,21 +172,17 @@ async function readEbay(payload) {
                     env:{PATH:process.env.PATH}});
             if (selection.status !== 0) throw new Error();
             id = selection.stdout.trim();
-            if (!id) return {candidates, ...await market()};
+            if (!id) {
+                const ids = [...new Set(candidates.map(candidate => candidate.id))].slice(0,2);
+                const [marketEvidence, leaves] = await Promise.all([
+                    market(), Promise.allSettled(ids.map(readLeaf))
+                ]);
+                const candidate_metadata = leaves.flatMap(leaf => leaf.status === 'fulfilled' ? [leaf.value] : []);
+                return {candidates, ...marketEvidence, candidate_metadata};
+            }
         }
-        if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error();
-        const subtree = await get(root + '/get_category_subtree',{category_id:id});
-        const leaf = subtree.categorySubtreeNode;
-        if (leaf?.leafCategoryTreeNode !== true || String(leaf.category.categoryId)!==id
-            || String(subtree.categoryTreeVersion)!==String(tree.categoryTreeVersion)
-            || String(subtree.categoryTreeId)!==String(tree.categoryTreeId)) throw new Error();
-        const aspects=(await get(root+'/get_item_aspects_for_category',{category_id:id})).aspects;
-        const policies=(await get('/sell/metadata/v1/marketplace/EBAY_US/get_item_condition_policies',
-            {filter:'categoryIds:{'+id+'}'})).itemConditionPolicies;
-        const policy = policies.find(entry=>String(entry.categoryId)===id);
-        if (!Array.isArray(aspects) || typeof policy?.itemConditionRequired !== 'boolean') throw new Error();
-        return {candidates,...await market(id),metadata:{id,name:leaf.category.categoryName,tree_id:String(tree.categoryTreeId),
-            tree_version:String(tree.categoryTreeVersion),aspects,condition_policy:policy}};
+        const [metadata, marketEvidence] = await Promise.all([readLeaf(id), market(id)]);
+        return {candidates, ...marketEvidence, metadata};
     } catch (error) {
         return {candidates:[], category_status:Number.isInteger(error?.status) ? 'HTTP_' + error.status : 'UNAVAILABLE',
             ...await market()};
