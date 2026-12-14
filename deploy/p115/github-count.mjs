@@ -110,8 +110,10 @@ async function readEbay(payload) {
         const base = payload.market_query;
         const refined = payload.refined_query || base;
         let browse = await readBrowse(get, refined, categoryId, facts, base);
-        if (refined !== base && browse.status === 'NO_MATCHES')
+        if (refined !== base && (browse.status === 'NO_MATCHES' || browse.status === 'NO_VERIFIED_QUERY'))
             browse = await readBrowse(get, base, categoryId, facts);
+        if (categoryId && browse.status === 'NO_MATCHES')
+            browse = await readBrowse(get, base, null, facts);
         if (!payload.search_image) return {browse, analogues:await researchAnalogues(browse.offers, [], get, context)};
         const image = payload.search_image;
         if (typeof image !== 'string' || image.length > 700000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
@@ -140,7 +142,11 @@ async function readEbay(payload) {
         let candidates = [];
         if (!id) {
             if (typeof payload.identity !== 'string' || payload.identity.length > 80) throw new Error();
-            const suggested = await get(root + '/get_category_suggestions', {q:payload.category_query || payload.identity});
+            const categoryPath = root + '/get_category_suggestions';
+            const categoryQuery = payload.category_query || payload.identity;
+            let suggested = await get(categoryPath, {q:categoryQuery});
+            if (!suggested.categorySuggestions?.length && categoryQuery !== payload.identity)
+                suggested = await get(categoryPath, {q:payload.identity});
             candidates = (suggested.categorySuggestions || []).slice(0,5)
                 .map(row=>({id:String(row.category.categoryId),name:row.category.categoryName,
                     ancestors:(row.categoryTreeNodeAncestors || []).map(node=>node.categoryName)
