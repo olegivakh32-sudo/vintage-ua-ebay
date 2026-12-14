@@ -69,7 +69,10 @@ export async function researchAnalogues(text, image, get, context = {}) {
                 return expectedWords.size && reportedWords.size &&
                     ![...expectedWords].some(token=>reportedWords.has(token));
             }).map(row=>row.name);
-            return {...offer,specifics,conflicts};
+            const sellerId = typeof item.seller?.username === 'string' ? item.seller.username.slice(0,80) : '';
+            const condition = typeof item.condition === 'string' ? item.condition.slice(0,80) : '';
+            return {...offer,specifics,conflicts,
+                ...(sellerId && condition ? {seller_id:sellerId, condition} : {})};
         } catch {
             return offer;
         }
