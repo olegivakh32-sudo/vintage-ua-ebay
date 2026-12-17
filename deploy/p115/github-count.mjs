@@ -50,6 +50,7 @@ function callback(operation, token, data) {
 
 let token;
 let countMode = false;
+let transportMode = 'unknown';
 const ebayBase = 'https://api.ebay.com';
 async function readBrowse(get, query, categoryId, facts = [], requiredQuery = query) {
     if (typeof query !== 'string' || !query.trim() || query.length > 160)
@@ -201,6 +202,7 @@ try {
         return {payload: JSON.parse(bytes.toString('ascii')), hash, mode: response.headers.get('x-lotnexo-mode')};
     });
     const {payload, hash, mode} = claim;
+    transportMode = mode;
     if (mode === 'ebay') {
         const [result] = await step('ebay_read_only', () => readEbay(payload));
         await step('ebay_receipt', () => callback('ebay-finish', token, {payload_sha256: hash, metadata: result}));
@@ -251,6 +253,9 @@ try {
     if (countMode && token) {
         try { await step('reject', () => callback('reject', token)); } catch {}
     }
-    console.error(`LOTNEXO count-only bridge did not complete. phase=${failure}`);
+    console.error(`LOTNEXO managed transport did not complete. mode=${transportMode} phase=${failure}`);
+    if (transportMode === 'paid' && failure === 'provider_paid_once') {
+        console.error('Paid request outcome is unknown. Reconcile provider billing and request ID; do not retry automatically.');
+    }
     process.exitCode = 1;
 }
